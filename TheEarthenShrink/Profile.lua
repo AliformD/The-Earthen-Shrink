@@ -170,6 +170,14 @@ function P.Player()
     if p.spellHit > 30 then p.spellHit = p.hit end      -- not a sane % (some clients); use melee hit
     if p.spellHit < p.hit then p.spellHit = p.hit end   -- Forever: one combined hit
 
+    -- Strength, Agility and Intellect as the game shows them (with buffs).
+    -- The Sim Lab uses them to take buffs out ("Gear only") and for talents
+    -- that turn Intellect into attack power or spell power.
+    for key, i in pairs({ str = 1, agi = 2, int = 4 }) do
+        local _, eff = ns.try(UnitStat, "player", i)
+        p[key] = ns.clean(eff)
+    end
+
     local base, pos, neg = ns.try(UnitAttackPower, "player")
     p.ap = (ns.clean(base) or 0) + (ns.clean(pos) or 0) + (ns.clean(neg) or 0)
     p.weapon = P.ReadWeapon("player")

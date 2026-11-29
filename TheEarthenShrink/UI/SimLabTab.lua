@@ -104,17 +104,38 @@ local function buildItemBox(page, width)
 
     page.itemName = W.OneLine(W.Text(box, "GameFontNormal", nil, "LEFT"))
     page.itemName:SetPoint("TOPLEFT", btn, "TOPRIGHT", 10, -3)
-    page.itemName:SetPoint("RIGHT", -210, 0)
+    page.itemName:SetPoint("RIGHT", -416, 0)
     page.itemSub = W.OneLine(W.Text(box, "GameFontDisableSmall", nil, "LEFT"))
     page.itemSub:SetPoint("BOTTOMLEFT", btn, "BOTTOMRIGHT", 10, 3)
-    page.itemSub:SetPoint("RIGHT", -210, 0)
+    page.itemSub:SetPoint("RIGHT", -416, 0)
 
     page.clear = W.Button(box, "Clear", 80)
     page.clear:SetPoint("RIGHT", -8, 0)
     page.clear:SetScript("OnClick", function() T.Clear() end)
+    -- With buffs / Gear only: are buffs you have on right now counted?
+    page.buffMode = W.Button(box, "", 100)
+    page.buffMode:SetPoint("RIGHT", page.clear, "LEFT", -6, 0)
+    page.buffMode:SetScript("OnClick", function() T.ToggleBuffs() end)
+    page.buffMode:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        T.BuffTooltip(GameTooltip, T.buffInfo)
+        GameTooltip:Show()
+    end)
+    page.buffMode:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    -- Who you fight: same level mob or boss. Here (not only in the Weights
+    -- view) so you can see it on every view (Angel, 2026-11-29).
+    page.targetMode = W.Button(box, "", 100)
+    page.targetMode:SetPoint("RIGHT", page.buffMode, "LEFT", -6, 0)
+    page.targetMode:SetScript("OnClick", function() T.ToggleTarget() end)
+    page.targetMode:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        T.TargetTooltip(GameTooltip)
+        GameTooltip:Show()
+    end)
+    page.targetMode:SetScript("OnLeave", function() GameTooltip:Hide() end)
     -- Rings, trinkets and one-hand weapons fit in two slots.
     page.otherSlot = W.Button(box, "Other slot", 110)
-    page.otherSlot:SetPoint("RIGHT", page.clear, "LEFT", -6, 0)
+    page.otherSlot:SetPoint("RIGHT", page.targetMode, "LEFT", -6, 0)
     page.otherSlot:SetScript("OnClick", function()
         local it = T.item
         if it and it.slots and #it.slots > 1 then
@@ -457,6 +478,124 @@ end
 ---------------------------------------------------------------------------
 -- Update
 ---------------------------------------------------------------------------
+
+-- Buffs: "With buffs" (what the game shows right now) or "Gear only"
+-- (buffs like Arcane Intellect, food, world buffs and campfires taken out).
+function T.GearOnly() return ns.db().simBuffs == "gear" end
+
+function T.ToggleTarget()
+    local db = ns.db()
+    db.simTarget = (db.simTarget == "boss") and "same" or "boss"
+    if T.page then T.Update(T.page) end
+end
+
+function T.TargetTooltip(tt)
+    local boss = ns.db().simTarget == "boss"
+    tt:AddLine("Who you're fighting: " .. (boss and "Boss (+3 levels)" or "Same level mob"), 1, 1, 1)
+    tt:AddLine("Bosses are 3 levels higher than you, so you miss them more and the hit cap is higher. This changes every number in the Sim Lab (Now and Try), not other tabs.", 1, 0.82, 0, true)
+    tt:AddLine("Click to switch to " .. (boss and "a mob your level." or "a boss."), 0.12, 1, 0)
+    W.AddNote(tt, "🔶 Miss chances are Classic numbers: melee 5% (same level) / 9% (boss), spells 3% / 16% you can remove, plus 1% that always misses.")
+end
+
+function T.ToggleBuffs()
+    local db = ns.db()
+    db.simBuffs = (db.simBuffs == "gear") and "with" or "gear"
+    if T.page then T.Update(T.page) end
+end
+
+-- Your real character for the "Now" column. Returns the profile and info
+-- about the buffs: { gear = bool, used = stat buffs, list = all buffs, why }.
+function T.Baseline()
+    local db = ns.db()
+    local S = ns.SimMath
+    local p = ns.Profile.Player()
+    -- Same target as "Try" (Sim Lab apply sets it too), so a boss target
+    -- doesn't make every spell look 10% worse with no changes.
+    p.target = db.simTarget or "same"
+    local info = { gear = T.GearOnly(), used = {}, list = {}, why = {} }
+    if not ns.BuffMath then return p, info end
+    local removal, list, used = ns.BuffMath.Removal(p)
+    info.list, info.used = list, used
+    if info.gear and next(removal) then
+        -- Take the buff stats out with the same rules as the sliders, and
+        -- your REAL talents (so Mental Quickness etc. lose the right amount).
+        local g, why = S.Apply(p, removal, { mentalDex = S.Talent("MD").real or 0, mentalQuick = S.Talent("MQ").real or 0 })
+        g.source, g.talentPoints = p.source, p.talentPoints
+        info.why = why
+        p = g
+    end
+    return p, info
+end
+
+-- Tooltip for the buff button and the buff row.
+function T.BuffTooltip(tt, info)
+    info = info or { used = {}, list = {}, why = {} }
+    tt:AddLine(info.gear and "Gear only" or "With your buffs", 1, 1, 1)
+    if info.gear then
+        tt:AddLine("\"Now\" is your gear and talents only. Buffs you have on right now are taken out, so your numbers don't change when a buff runs out.", 1, 0.82, 0, true)
+    else
+        tt:AddLine("\"Now\" is exactly what the game shows right now, buffs included.", 1, 0.82, 0, true)
+    end
+    tt:AddLine(" ")
+    if #info.used == 0 then
+        tt:AddLine("No buff on you changes your stats right now.", 0.6, 0.6, 0.6, true)
+    else
+        tt:AddLine(info.gear and "Taken out" or "Buffs counted in your stats", 1, 0.82, 0)
+        for _, b in ipairs(info.used) do
+            tt:AddDoubleLine("   " .. b.name, ns.BuffMath.Describe(b), 0.91, 0.89, 0.78, 1, 1, 1)
+        end
+        if info.gear and #info.why > 0 then
+            tt:AddLine(" ")
+            tt:AddLine("What that takes away", 1, 0.82, 0)
+            for _, l in ipairs(info.why) do tt:AddLine(l, 0.91, 0.89, 0.78, true) end
+        end
+    end
+    local other = {}
+    for _, b in ipairs(info.list) do if not b.stats then other[#other + 1] = b.name end end
+    if #other > 0 then
+        tt:AddLine(" ")
+        tt:AddLine("No stats found in: " .. table.concat(other, ", "), 0.6, 0.6, 0.6, true)
+    end
+    tt:AddLine(" ")
+    tt:AddLine("Click to switch between With buffs and Gear only.", 0.12, 1, 0)
+    W.AddNote(tt, "🔶 Stats are read from each buff's text. /es buffs shows what was read, so you can check it.")
+end
+
+-- Rows at the top of a list that say what "Now" means.
+function T.ContextRows(info, p)
+    local rows = {}
+    if info and (#info.used > 0 or info.gear) then
+        local n = #info.used
+        local text
+        if info.gear then
+            text = n > 0 and ("Gear only: %d buff%s taken out"):format(n, n == 1 and "" or "s") or "Gear only (no stat buffs on you)"
+        else
+            text = ("With your buffs (%d)"):format(n)
+        end
+        rows[#rows + 1] = {
+            header = text, headerIcon = "Interface\\Icons\\Spell_Holy_WordFortitude",
+            headerRight = info.gear and "click: with buffs" or "click: gear only",
+            onClick = function() T.ToggleBuffs() end,
+            tooltip = function(tt) T.BuffTooltip(tt, info) end,
+        }
+    end
+    if p and p.target == "boss" then
+        rows[#rows + 1] = {
+            header = "Target: boss (+3 levels)", headerIcon = "Interface\\Icons\\Ability_Hunter_SniperShot",
+            headerRight = "click: same level",
+            onClick = function()
+                ns.db().simTarget = "same"
+                if T.page then T.Update(T.page) end
+            end,
+            tooltip = function(tt)
+                tt:AddLine("Who you're fighting", 1, 1, 1)
+                tt:AddLine("Now and Try are both against a boss 3 levels above you: spells miss more, so they are lower than on the Spells tab (which uses a mob your level).", 1, 0.82, 0, true)
+                tt:AddLine("Click to go back to a mob your level.", 0.12, 1, 0)
+            end,
+        }
+    end
+    return rows
+end
 
 local function change(now, try, decimals)
     if not now or not try then return "", nil end
@@ -960,11 +1099,7 @@ function T.CritHitRows(rows, w, q, real)
     rows[#rows + 1] = {
         icon = "Interface\\Icons\\Ability_Hunter_SniperShot", name = "Target: " .. target.name,
         sub = "click to switch same level / boss", cols = { "", "", "switch" }, colColors = { nil, nil, W.GOLD },
-        onClick = function()
-            local db = ns.db()
-            db.simTarget = (db.simTarget == "boss") and "same" or "boss"
-            T.Update(T.page)
-        end,
+        onClick = function() T.ToggleTarget() end,
         tooltip = function(tt)
             tt:AddLine("Who you're fighting", 1, 1, 1)
             tt:AddLine("Bosses are 3 levels higher than you, so you miss them more and the hit cap is higher. This changes every number in the Sim Lab, not other tabs.", 1, 0.82, 0, true)
@@ -1215,6 +1350,9 @@ end
 ---------------------------------------------------------------------------
 
 local STAT_ROWS = {
+    { "Strength", "str", 0, "Interface\\Icons\\Spell_Nature_Strength" },
+    { "Agility", "agi", 0, "Interface\\Icons\\Spell_Holy_BlessingOfAgility" },
+    { "Intellect", "int", 0, "Interface\\Icons\\Spell_Holy_MagicalSentry" },
     { "Attack Power", "ap", 0, "Interface\\Icons\\Ability_Warrior_BattleShout" },
     { "Spell Power", function(x) return x.sp and x.sp.Nature end, 0, "Interface\\Icons\\Spell_Nature_StarFall" },
     { "Healing", "healing", 0, "Interface\\Icons\\Spell_Nature_HealingTouch" },
@@ -1228,6 +1366,7 @@ local function statRows(p, q, why)
     local rows = {}
     for _, s in ipairs(STAT_ROWS) do
         local get = type(s[2]) == "function" and s[2] or function(x) return x[s[2]] end
+        if get(p) ~= nil then   -- skip stats the game didn't give us
         local va, vb = get(p) or 0, get(q) or 0
         local unit = s[5] or ""
         local d = vb - va
@@ -1238,10 +1377,12 @@ local function statRows(p, q, why)
             colColors = { W.GREY, W.WHITE, dCol },
             tooltip = function(tt)
                 tt:AddDoubleLine(s[1], f(vb, s[3]) .. unit, 1, 1, 1, 1, 1, 1)
-                tt:AddDoubleLine("Now (from the game)", f(va, s[3]) .. unit, 1, 0.82, 0, 1, 1, 1)
+                tt:AddDoubleLine(T.GearOnly() and "Now (gear only, buffs taken out)" or "Now (from the game, with your buffs)",
+                    f(va, s[3]) .. unit, 1, 0.82, 0, 1, 1, 1)
                 addWhy(tt, why)
             end,
         }
+        end
     end
     return rows
 end
@@ -1290,7 +1431,12 @@ function T.Update(page)
     end
     page.fight:Set(ns.Rotation.FightSeconds(), false)
 
-    local p = ns.Profile.Player()
+    -- "Now": your character, against the same target as "Try", with or
+    -- without the buffs you have on right now.
+    local p, buffInfo = T.Baseline()
+    T.buffInfo = buffInfo
+    page.buffMode:SetText(buffInfo.gear and "Gear only" or "With buffs")
+    page.targetMode:SetText(p.target == "boss" and "|cffff8000vs Boss +3|r" or "vs Same level")
     local opts = S.TalentOpts()
     opts.weapon = T.item and T.item.weapon
     local q, why = S.Apply(p, T.add, opts)
@@ -1306,6 +1452,11 @@ function T.Update(page)
         rows = spellRows(p, q, why, metric)
     else
         rows = totalRows(p, q, why, opts)
+    end
+    -- The first rows say what "Now" means (buffs, target).
+    if viewId ~= "weights" then
+        local top = T.ContextRows(buffInfo, p)
+        for i = #top, 1, -1 do table.insert(rows, 1, top[i]) end
     end
     page.list:SetRows(rows)
 end
