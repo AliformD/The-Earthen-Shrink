@@ -129,10 +129,10 @@ function T.Update(page)
     for _, e in ipairs(entries) do
         if e.c and not e.locked then
             maxHpm = math.max(maxHpm, e.c.hpm)
-            if e.c.useful and (not best or e.c.hpm > best.c.hpm) then best = e end
             if not bestHps or e.c.hps > bestHps.c.hps then bestHps = e end
         end
     end
+    best = ns.SpellMath.PickBestPerMana(entries, "hpm", function(e) return not e.locked end)
     page.chips[1]:Set("Healing power", f(p.healing or 0))
     page.chips[2]:Set("Most healing per mana", best and (best.spell.name .. " R" .. best.rank.rank .. ": " .. f(best.c.hpm, 2)) or "-",
         best and W.GREEN or nil)
