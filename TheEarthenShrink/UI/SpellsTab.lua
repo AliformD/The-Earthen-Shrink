@@ -84,8 +84,7 @@ local function extraSub(e, refDmg)
         local n = ns.TotemMath.FireNovaBreakpoint(c, refDmg)
         return n and (" · |cffffd100worth it at " .. n .. "+ enemies|r") or ""
     elseif e.spell.kind == "shield" then
-        local n = ns.TotemMath.ShieldBreakpoint(c, refDmg)
-        return (" · %d charges"):format(c.charges) .. (n and (" · |cffffd100needs %d to pay off|r"):format(n) or "")
+        return (" · %d balls per cast · DPS: mob hits every %ss"):format(c.charges, f(c.swing, 1))
     elseif e.spell.kind == "strike" then
         return " · weapon hit"
     end
@@ -128,12 +127,18 @@ local function makeRow(e, p, best, maxDpm, refDmg)
             if c and spell.kind == "spell" then
                 W.AddMath(tt, ns.SpellMath.Explain(spell, rank, c))
             elseif c and spell.kind == "shield" then
-                W.AddMath(tt, {
-                    { "Damage per charge", f(c.perCharge, 1) },
-                    ("%d charges × %s = %s if every charge goes off"):format(c.charges, f(c.perCharge, 1), f(c.expected)),
-                    ("%s ÷ %s mana = %s damage per mana"):format(f(c.expected, 1), f(c.mana), f(c.dpm, 2)),
-                    "DPS here = damage per second of your time spent casting it.",
-                })
+                local L = {
+                    { "Damage per ball", f(c.perCharge, 1) },
+                    ("One cast = %d balls. %d × %s = %s damage at most"):format(c.charges, c.charges, f(c.perCharge, 1), f(c.expected)),
+                    ("%s ÷ %s mana = %s damage per mana (only if all %d balls go off)"):format(f(c.expected, 1), f(c.mana), f(c.dpm, 2), c.charges),
+                    "Recasting with balls left only tops you up to 3, for the full mana.",
+                    " ",
+                }
+                for _, l in ipairs(ns.SpellMath.ShieldSwingLines(c)) do L[#L + 1] = l end
+                L[#L + 1] = ("The DPS column uses one hit every %s sec. Change it with /es swing 1.7"):format(f(c.swing, 1))
+                L[#L + 1] = " "
+                L[#L + 1] = "The buff lasts 10 min, so it's best when you have spare mana, or time to get mana back before the next fight."
+                W.AddMath(tt, L)
             elseif c and spell.kind == "strike" then
                 local lines = {
                     ("%s%% weapon damage (%s)"):format(f(c.pct * 100), c.pctFromGame and "from the tooltip" or "guess, not from the tooltip"),

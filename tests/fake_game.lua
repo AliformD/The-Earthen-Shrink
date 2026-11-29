@@ -1000,3 +1000,44 @@ do
   assert(math.abs(ss.normal * ss.critMult - ss.expected) < 1e-9 and ss.crit > ss.normal, "Stormstrike: average of normal and crit")
   print("dps column tests passed")
 end
+-- Lightning Shield: one cast = 3 balls at most, DPS from the mob's swing speed
+do
+  local p = ns.Profile.Player()
+  local ls = ns.SpellData.Best("LS", p.level)
+  local c = ns.SpellMath.CalcShield(ns.RANKS_BY_KEY.LS, ls, p)
+  assert(c.charges == 3 and math.abs(c.expected - c.perCharge * 3) < 1e-9, "max per cast = 3 balls")
+  assert(math.abs(c.dps - c.perCharge / 2.0) < 1e-9 and c.every == 2.0, "default: mob hits every 2 sec")
+  SlashCmdList.THEEARTHENSHRINK("swing 1.7")
+  local c2 = ns.SpellMath.CalcShield(ns.RANKS_BY_KEY.LS, ls, p)
+  assert(math.abs(c2.dps - c2.perCharge / 1.7) < 1e-9, "/es swing changes shield DPS")
+  assert(math.abs(c2.dpm - c.dpm) < 1e-9, "damage per mana doesn't depend on swing speed")
+  SlashCmdList.THEEARTHENSHRINK("swing 99")   -- out of range: ignored
+  assert(ns.SpellMath.EnemySwing() == 1.7)
+  -- Sim Lab mix: one cast per fight, a slow mob in a short fight pops fewer balls
+  SlashCmdList.THEEARTHENSHRINK("swing 4")
+  local function lsPart(fight)
+    for _, part in ipairs(ns.Rotation.Total(p, { fight = fight }).parts) do if part.key == "LS" then return part end end
+  end
+  local short, long = lsPart(10), lsPart(30)
+  assert(short.sub:find("2 of 3"), short.sub)
+  assert(long.sub:find("3 of 3"), long.sub)
+  assert(math.abs(long.mana * 30 - ls.mana) < 1e-6, "one cast's mana per fight")
+  SlashCmdList.THEEARTHENSHRINK("swing 2")
+  -- No "needs N to pay off" text anywhere
+  SlashCmdList.THEEARTHENSHRINK("spells"); ns.UI.Update()
+  SlashCmdList.THEEARTHENSHRINK("totems"); ns.UI.Update()
+  for _, id in ipairs({ "spells", "totems" }) do
+    for _, r in ipairs(TheEarthenShrinkFrame.pages[id].list.rows) do
+      if r._shown and not r.data.header then
+        assert(not r.sub._text:find("pay off"), r.sub._text)
+        if r.name._text == "Lightning Shield" then
+          local cols = {}
+          for _, t in ipairs(r.cols) do cols[#cols+1] = tostring(t._text) end
+          print(id .. ": " .. r.sub._text .. " | " .. table.concat(cols, " / "))
+          tlines = {}; r.data.tooltip(GameTooltip); for _, l in ipairs(tlines) do print("     tt: " .. l) end
+        end
+      end
+    end
+  end
+end
+print("lightning shield tests passed")

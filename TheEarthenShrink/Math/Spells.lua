@@ -295,21 +295,54 @@ end
 ---------------------------------------------------------------------------
 -- Lightning Shield and Stormstrike
 ---------------------------------------------------------------------------
-M.RULES.shieldCoef = 0.33     -- 🔶 share of spell power per Lightning Shield charge
+M.RULES.shieldCoef = 0.33     -- 🔶 share of spell power per Lightning Shield ball
+M.RULES.enemySwing = 2.0      -- 🔶 seconds between a mob's hits, if not set
 
+-- How often the mob hits you (each hit pops one ball). /es swing changes it.
+function M.EnemySwing()
+    local v = tonumber(ns.db().enemySwing)
+    if not v or v <= 0 then v = M.RULES.enemySwing end
+    return v
+end
+
+-- Lightning Shield (Angel, in game 2026-11-12 and 2026-11-29):
+-- * Every cast gives you exactly 3 balls (never more).
+-- * Each time something hits you, one ball strikes it and goes away.
+-- * Casting it again while balls are left only tops you back up to 3,
+--   but you pay the full mana. So the most you can get for one cast is
+--   3 balls, and only if you let all 3 go off before you recast.
+-- * The buff lasts 10 min, so it's mostly worth it with spare mana, or
+--   when you'll have time to drink / regen before the next fight.
+-- So we treat it as: one press = up to 3 balls of damage for its mana.
+-- How FAST that damage comes depends on how fast the mob swings at you.
 function M.CalcShield(spell, rank, p)
     rank = ns.TalentMods and ns.TalentMods.AdjustRank(rank, p) or rank
     if not rank or not rank.shield or not rank.mana or rank.mana <= 0 then return nil end
     local R, sh = M.RULES, rank.shield
     local sp = ns.db().tooltipIncludesSpellPower and 0 or ((p.sp and p.sp.Nature) or 0)
-    local c = { mana = rank.mana, charges = sh.charges }
+    local c = { mana = rank.mana, charges = sh.charges or 3 }
     c.perCharge = (sh.dmg + sp * R.shieldCoef) * (1 + (p.spellCrit or 0) / 100 * R.spellCritBonus)
-    c.expected = c.perCharge * sh.charges        -- all charges used before it ends
+    c.expected = c.perCharge * c.charges       -- the most one press can do
     c.dpm = c.expected / rank.mana
     c.time = R.gcd
-    c.dps = c.expected / R.gcd                   -- damage per second of YOUR time spent casting it
+    -- DPS: one ball every time the mob hits you.
+    c.swing = M.EnemySwing()
+    c.every = c.swing
+    c.dps = c.perCharge / c.swing
+    c.lasts = c.charges * c.swing               -- seconds until all balls are gone
     c.manaPct = p.mana and p.mana > 0 and rank.mana / p.mana * 100 or nil
     return c
+end
+
+-- Shield DPS for a few mob swing speeds (for the tooltips).
+M.SHIELD_SWINGS = { 1.5, 2.0, 2.5, 3.0 }
+function M.ShieldSwingLines(c)
+    local L = { "How fast the damage comes depends on how fast the mob hits you:" }
+    for _, s in ipairs(M.SHIELD_SWINGS) do
+        L[#L + 1] = { ("Mob hits every %s sec"):format(ns.fmt(s, 1)),
+            ("%s DPS, all %d balls gone in %s sec"):format(ns.fmt(c.perCharge / s, 1), c.charges, ns.fmt(c.charges * s, 1)) }
+    end
+    return L
 end
 
 -- Stormstrike weapon damage share. Used only if the tooltip doesn't give a %.
