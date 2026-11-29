@@ -220,8 +220,83 @@ function M.Explain(spell, rank, c)
     if c.penalty < 1 then
         lines[#lines + 1] = ("Low rank: gets only %s%% of spell power (old Classic rule, not tested yet)"):format(f(c.penalty * 100))
     end
-    if spell.aoe then lines[#lines + 1] = "Per enemy hit. 3 enemies = 3× the damage." end
+    if c.aoeLines then
+        lines[#lines + 1] = " "
+        for _, l in ipairs(c.aoeLines) do lines[#lines + 1] = l end
+        lines[#lines + 1] = { ("Average per cast, %d enemies"):format(c.enemies), f(c.expected, 1) }
+        lines[#lines + 1] = ("Per mana %s, DPS %s (all enemies together)"):format(f(c.dpm, 2), f(c.dps, 1))
+    elseif spell.aoe then
+        lines[#lines + 1] = "Per enemy hit. Change the enemies with the button at the bottom."
+    end
     return lines
+end
+
+---------------------------------------------------------------------------
+-- Enemies: spells that hit more than one enemy
+---------------------------------------------------------------------------
+-- One setting for the whole addon: how many enemies are in the fight. The
+-- Spells tab has a button for it (/es aoe 3 too). The Weapon Buffs tab's
+-- best setup uses it for Magma Totem.
+M.MAX_ENEMIES = 5
+function M.Enemies() return math.max(1, math.min(M.MAX_ENEMIES, math.floor(tonumber(ns.db().enemies) or 1))) end
+function M.SetEnemies(n)
+    ns.db().enemies = math.max(1, math.min(M.MAX_ENEMIES, math.floor(tonumber(n) or 1)))
+    ns.refresh("settings")
+end
+
+-- 🔶 Chain Lightning: used only if its tooltip doesn't say. Old Classic
+-- rules: 3 targets in all, each jump does 30% less than the one before.
+M.RULES.chainTargets = 3
+M.RULES.chainJumpLoss = 0.30
+
+-- Reads Chain Lightning's jump rules from its tooltip text.
+-- Returns targets, loss (0.3 = 30%), fromGame.
+function M.ChainRules(rank)
+    local d = rank and rank.desc or ""
+    local targets = tonumber(d:match("(%d+) total targets") or d:match("[Aa]ffects (%d+) ") or d:match("up to (%d+) ")) or nil
+    local loss = tonumber(d:match("[Ee]ach jump reduces the damage by (%d+)%%") or d:match("(%d+)%% less damage") or "")
+    return targets or M.RULES.chainTargets, loss and loss / 100 or M.RULES.chainJumpLoss, targets ~= nil and loss ~= nil
+end
+
+-- How many "single hits" one cast is worth on n enemies.
+-- Returns mult, hits (enemies really hit), lines for the tooltip.
+-- nil for spells that only ever hit one enemy.
+function M.AoeHits(spell, rank, n)
+    local f = ns.fmt
+    if spell.key == "CL" then
+        local maxT, loss, fromGame = M.ChainRules(rank)
+        local hits = math.min(n, maxT)
+        local mult, each, L = 0, 1, {}
+        local parts = {}
+        for i = 1, hits do
+            mult = mult + each
+            parts[#parts + 1] = f(each * 100) .. "%"
+            each = each * (1 - loss)
+        end
+        L[#L + 1] = ("%d enemies: hits %d (%s) = %s× one hit"):format(n, hits, table.concat(parts, " + "), f(mult, 2))
+        L[#L + 1] = ("Up to %d targets, each jump %s%% less%s"):format(maxT, f(loss * 100),
+            fromGame and " (from the tooltip)" or " (|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t tooltip didn't say, old Classic rule)")
+        return mult, hits, L
+    elseif spell.aoe or spell.key == "MT" then
+        return n, n, { ("Hits every enemy near it: %d enemies = %d× the damage"):format(n, n) }
+    end
+    return nil
+end
+
+-- Changes a calc (from M.Calc) to n enemies. Keeps the one-enemy numbers
+-- in c.single so breakpoints can still compare per enemy.
+function M.ApplyEnemies(spell, rank, c, n)
+    if not c then return c end
+    local mult, hits, lines = M.AoeHits(spell, rank, n)
+    if not mult then return c end
+    c.single = { expected = c.expected, dpm = c.dpm, dps = c.dps, dpsCasting = c.dpsCasting }
+    c.enemies, c.hits, c.aoeMult, c.aoeLines = n, hits, mult, lines
+    c.expected = c.expected * mult
+    c.dpm = c.dpm * mult
+    c.dps = c.dps * mult
+    if c.dpsCasting then c.dpsCasting = c.dpsCasting * mult end
+    if c.dmgPerBar then c.dmgPerBar = c.dmgPerBar * mult end
+    return c
 end
 
 ---------------------------------------------------------------------------

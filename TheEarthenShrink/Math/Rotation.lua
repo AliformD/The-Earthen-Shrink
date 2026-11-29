@@ -128,9 +128,8 @@ local function meleeParts(q, opts, out)
         dps = swingDps, mana = 0, every = q.weapon.speed,
         lines = {
             ("One swing every %s sec, %s%% land, crits counted"):format(f(q.weapon.speed, 2), f(ctx.land * 100)),
-            ctx.bothTotems and "Windfury + Flametongue Totem both on: only one counts" or
-                (ctx.totem and "Includes Windfury Totem in your group" or ""),
-            (ctx.ftTotem and not ctx.bothTotems) and "Includes Flametongue Totem fire on each hit" or "",
+            ctx.totem and "Includes Windfury Totem" or "",
+            ctx.ftTotem and "Includes Flametongue Totem fire on each hit" or "",
             fl and ("Flurry %d: +%s%% speed, on %s%% of the time = %s× swings%s"):format(fl.points, f(fl.pct),
                 f(fl.uptime * 100), f(flurry, 3), fl.fromText and "" or " |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t") or "",
             { "DPS", f(swingDps, 1) },
@@ -241,11 +240,10 @@ end
 
 -- Your fire totem. opts.fireTotem picks it: "ST" (Searing), "MT" (Magma,
 -- hits opts.targets enemies), "FTT" / "none" (no damage totem; Flametongue
--- Totem is already in your weapon swings). Not given: Searing, unless the
--- Flametongue Totem setting is on.
+-- Totem is already in your weapon swings). Not given: Searing.
 local function totemPart(q, out, opts)
     local which = opts and opts.fireTotem
-    if not which then which = ns.db().ftTotem and "none" or "ST" end
+    if not which then which = "ST" end
     if which ~= "ST" and which ~= "MT" then return end
     local rank = best(which, q)
     local t = rank and rank.totem
