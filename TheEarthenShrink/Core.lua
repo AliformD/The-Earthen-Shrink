@@ -6,7 +6,7 @@
 -- Think of it like a static class in C# that every file can add methods to.
 
 local ADDON, ns = ...
-ns.VERSION = "0.17.0"
+ns.VERSION = "0.18.0"
 
 ---------------------------------------------------------------------------
 -- Small helpers
@@ -220,6 +220,9 @@ SlashCmdList.THEEARTHENSHRINK = function(msg)
     msg = (msg or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
     if msg == "" then
         ns.UI.Toggle()
+    elseif msg == "export" or msg:match("^export%s") then
+        -- Saves your spells, talents (every rank) and stats to a file.
+        ns.Export.Slash(msg:match("^export%s+(.*)$"))
     elseif msg == "sim" or msg == "simlab" then
         ns.UI.Show("simlab")
     elseif msg == "test" or msg == "sptest" or msg == "coef" then

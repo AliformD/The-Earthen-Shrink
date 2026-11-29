@@ -1291,3 +1291,15 @@ do
   SL.SetView("total")
   print("talents in the math tests passed")
 end
+
+-- /es export: saves spells, talents and stats to EarthenShrinkExportDB
+date = date or os.date
+SlashCmdList.THEEARTHENSHRINK("export")
+local p = PENDING or {}; PENDING = {}; for _, fn in ipairs(p) do fn() end
+assert(EarthenShrinkExportDB and EarthenShrinkExportDB.exports.default, "no export saved")
+local d = EarthenShrinkExportDB.exports.default
+print("export: spells", #d.spellbook, "errors", #d.errors, "level", d.player.level)
+SlashCmdList.THEEARTHENSHRINK("export status")
+SlashCmdList.THEEARTHENSHRINK("export clear")
+assert(EarthenShrinkExportDB == nil)
+print("export tests passed")
