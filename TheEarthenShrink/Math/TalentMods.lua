@@ -320,6 +320,12 @@ local function addTalent(c, name, max, text, textPoints, byRankTexts)
     end
 end
 
+-- Talents that have their own math in Math/Rotation.lua, so the general
+-- text reader must not ALSO read them. Maelstrom Weapon's "reduce the cast
+-- time and Mana cost of your next Lightning Bolt spell by 20%" is per
+-- stack, not "Lightning Bolt is always 20% cheaper".
+TM.OWN_MATH = { ["Maelstrom Weapon"] = true }
+
 local function scan()
     local c = { mods = {}, unread = {}, real = nil }
     local TL = ns.Talents
@@ -337,7 +343,7 @@ local function scan()
     --    as always on.)
     for _, d in ipairs(ns.TALENT_DATA or {}) do
         done[d.name] = true
-        if not d.active and d.ranks[#d.ranks] and d.ranks[#d.ranks] ~= "" then
+        if not d.active and not TM.OWN_MATH[d.name] and d.ranks[#d.ranks] and d.ranks[#d.ranks] ~= "" then
             addTalent(c, d.name, d.max, d.ranks[#d.ranks], d.max, d.ranks)
         end
     end
@@ -611,6 +617,38 @@ function TM.Summary(p)
     end
     if #names == 0 then return "no talent found that changes these spells", "ok" end
     return #parts > 0 and table.concat(parts, ", ") or "none of: " .. table.concat(names, ", "), "ok"
+end
+
+---------------------------------------------------------------------------
+-- A number from one talent's own text, for the points someone has
+---------------------------------------------------------------------------
+-- Uses the game's text for that exact rank (Data/TalentData.lua), so
+-- 3 points of Ancestral Knowledge reads "by 6%", not the rank 1 "2%".
+--   name    = talent name, n = points (0 or nil gives 0)
+--   pattern = a Lua pattern with one number capture, like "by (%d+)%%"
+-- Returns the number (0 if no points or not found), and true if it came
+-- from the game's text.
+function TM.RankNumber(name, n, pattern)
+    n = tonumber(n) or 0
+    if n <= 0 then return 0, false end
+    for _, d in ipairs(ns.TALENT_DATA or {}) do
+        if d.name == name then
+            local text = d.ranks[math.min(n, #d.ranks)]
+            local v = text and tonumber(text:lower():match(pattern))
+            return v or 0, v ~= nil
+        end
+    end
+    return 0, false
+end
+
+-- Points in one talent for profile p (Sim Lab / inspect), and your real
+-- points (or their real ones when inspecting).
+function TM.PointsIn(name, p)
+    return (pointsFor(p))[name] or 0
+end
+function TM.RealPointsIn(name, p)
+    local real = (p and p.realTalentPoints) or TM.RealPoints() or {}
+    return real[name] or 0
 end
 
 -- Talents whose text /es talents prints, to check against the game.

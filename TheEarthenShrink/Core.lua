@@ -6,7 +6,7 @@
 -- Think of it like a static class in C# that every file can add methods to.
 
 local ADDON, ns = ...
-ns.VERSION = "0.21.0"
+ns.VERSION = "0.22.0"
 
 ---------------------------------------------------------------------------
 -- Small helpers
@@ -80,6 +80,8 @@ local DEFAULTS = {
     -- included), "gear" = buffs you have on right now taken out.
     simBuffs = "with",
     simUseFlameShock = true,
+    simUseEarthShock = true,
+    simCooldowns = false,
 
     -- The totem rules are settled now (game released), so they aren't
     -- settings any more: see Math/Imbues.lua and Math/Setup.lua.
