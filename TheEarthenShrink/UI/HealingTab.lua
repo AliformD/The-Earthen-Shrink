@@ -84,11 +84,19 @@ local function makeRow(e, p, best, maxHpm)
             if rank.desc then tt:AddLine(rank.desc, 1, 0.82, 0, true) end
             tt:AddLine(" ")
             if c then
-                local h = rank.heal
+                local used = c.rankUsed or rank
+                local h = used.heal
+                -- Talents (Purification, Tidal Mastery, cast time and cost talents).
+                if used.talent and #used.talent.lines > 0 then
+                    W.AddMath(tt, used.talent.lines)
+                    tt:AddLine(" ")
+                end
                 W.AddMath(tt, {
-                    { "Base heal (tooltip)", h.min == h.max and f(h.min) or (f(h.min) .. " to " .. f(h.max)) },
+                    { used.talent and math.abs(used.talent.power - 1) > 1e-9 and "Base heal (after talents)" or "Base heal (tooltip)", h.min == h.max and f(h.min) or (f(h.min) .. " to " .. f(h.max)) },
                     ("%s avg + %s healing power × %s = %s"):format(f(c.avgBase, 1), f(c.bonus), f(c.coef, 3), f(c.avgBase + c.bonus * c.coef, 1)),
-                    ("× crit chance %s%% → %s per cast%s"):format(f(p.spellCrit or 0, 1), f(c.expected, 1), h.hot and " (plus the heal over time)" or ""),
+                    ("× crit chance %s%%%s → %s per cast%s"):format(f(c.crit or p.spellCrit or 0, 1),
+                        (c.critFromTalents or 0) ~= 0 and (" (+%s%% from talents)"):format(f(c.critFromTalents, 1)) or "",
+                        f(c.expected, 1), h.hot and " (plus the heal over time)" or ""),
                     ("%s ÷ %s mana = %s healing per mana"):format(f(c.expected, 1), f(c.mana), f(c.hpm, 2)),
                     ("%s ÷ %s sec = %s healing per second"):format(f(c.expected, 1), f(c.time, 1), f(c.hps, 1)),
                 })

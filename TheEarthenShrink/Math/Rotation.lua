@@ -309,6 +309,26 @@ local function healPart(q, out)
 end
 
 ---------------------------------------------------------------------------
+-- Mana Tide Totem
+---------------------------------------------------------------------------
+-- Angel (2026-11-29): a Resto talent gives you Mana Tide Totem, which
+-- gives a big chunk of mana when you drop it. How much comes from its
+-- tooltip. Returns nil if this character doesn't have it.
+-- { gain = mana it gives, cost = its mana cost, net = gain - cost, rank }
+function R.ManaTide(q)
+    if q.talentPoints and (q.talentPoints["Mana Tide Totem"] or 0) <= 0 then return nil end
+    local rank = ns.SpellData.Best("MTT", q.level or 60, q)
+    local t = rank and rank.totem
+    if not (t and t.mana) then return nil end
+    local perTick = t.manaIsPercent and (q.mana or 0) * t.mana / 100 or t.mana
+    local ticks = (t.duration and t.interval and t.interval > 0) and math.floor(t.duration / t.interval + 0.5) or 1
+    local out = { rank = rank, perTick = perTick, ticks = ticks, cost = rank.mana or 0 }
+    out.gain = perTick * ticks
+    out.net = out.gain - out.cost
+    return out
+end
+
+---------------------------------------------------------------------------
 -- The total
 ---------------------------------------------------------------------------
 
@@ -336,14 +356,32 @@ function R.Total(q, opts)
 
     -- Mana: can you keep this up for the whole fight? If not, every part
     -- that costs mana gets cut down to what your mana bar pays for.
-    -- 🔶 Mana coming back during the fight (Spirit, Mana Spring) isn't counted.
+    -- Mana that comes back WHILE you fight counts too: your normal regen
+    -- times the share your talents keep going (Mindfulness, Improved
+    -- Stormstrike; see SimMath.CombatRegen). 🔶 Mana Spring isn't counted.
     local fight = opts.fight or R.FightSeconds()
     local perSec = 0
     for _, p in ipairs(parts) do perSec = perSec + (p.mana or 0) end
     local res = { parts = parts, unit = style.unit, style = style, fight = fight }
+    local regen = ns.SimMath and ns.SimMath.CombatRegen(q) or { share = 0, from = {} }
+    res.regenInfo = regen
+    res.regen = regen.perSec or 0
+    res.regenInFight = res.regen * fight
     res.manaNeed = perSec * fight
-    res.manaHave = q.mana or 0
+    res.manaBar = q.mana or 0
+    res.manaHave = res.manaBar + res.regenInFight
     res.manaFactor = res.manaNeed > 0 and math.min(1, res.manaHave / res.manaNeed) or 1
+    res.spendPerSec = perSec
+    -- Mana Tide Totem (Resto talent): a big chunk of mana when you drop
+    -- it. Its cooldown is long, so it isn't counted in one short fight;
+    -- it's added to "how long until you run out" below instead.
+    res.tide = R.ManaTide(q)
+    -- Fighting non-stop from a full mana bar: how long until it's empty?
+    -- nil = never (your regen pays for everything).
+    local net = perSec - res.regen
+    if net > 1e-9 then
+        res.oom = (res.manaBar + (res.tide and res.tide.net or 0)) / net
+    end
     local total = 0
     for _, p in ipairs(parts) do
         p.fullDps = p.dps
@@ -380,6 +418,10 @@ R.WEIGHTS = {
       icon = "Interface\\Icons\\Ability_Marksmanship" },
     { key = "wdps", label = "Weapon DPS",      step = 2,  pawn = "Dps",
       icon = "Interface\\Icons\\INV_Sword_04" },
+    -- Spirit: only counts when mana runs short in a fight, and then only
+    -- the part of your regen that keeps going while you fight.
+    { key = "spi",  label = "Spirit",          step = 10, pawn = "Spirit",
+      icon = "Interface\\Icons\\Spell_Nature_ManaRegenTotem" },
     { key = "sta",  label = "Stamina",         pawn = "Stamina", estimate = true,
       icon = "Interface\\Icons\\Spell_Holy_WordFortitude" },
 }
@@ -421,7 +463,9 @@ function R.Weights(p, add, opts)
                 local d = (part.dps - before) / w.step
                 if math.abs(d) > 1e-6 then byPart[#byPart + 1] = { name = part.name, gain = d } end
             end
-            out.rows[w.key] = { def = w, gain = gain, byPart = byPart, manaFactor = t.manaFactor }
+            out.rows[w.key] = { def = w, gain = gain, byPart = byPart, manaFactor = t.manaFactor,
+                regenGain = (t.regen - now.regen) / w.step, oom = t.oom, oomNow = now.oom,
+                regenKnown = now.regenInfo.how ~= "unknown" }
         end
     end
     -- Melee crit only and spell crit only, for the detail tooltip.

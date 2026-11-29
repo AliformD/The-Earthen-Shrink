@@ -27,6 +27,10 @@ S.RULES = {
     -- 15% each, 3 ranks = 10% each). The talent's own text wins when the
     -- addon can read it (see MentalQuickRatio).
     mentalQuickSpPerIntMax = 0.30,
+    -- 🔶 Mana back per second for 1 Spirit, OLD CLASSIC Shaman rule
+    -- (Spirit ÷ 5 every 2 sec). Only used until the addon has seen your
+    -- Spirit change in game and measured it (see S.RegenPerSpirit).
+    regenPerSpirit = 0.1,
 }
 
 ---------------------------------------------------------------------------
@@ -189,7 +193,102 @@ S.STATS = {
 function S.Empty()
     local add = {}
     for _, st in ipairs(S.STATS) do add[st.key] = 0 end
+    add.spi = 0     -- no slider (no room), but items and the weights use it
     return add
+end
+
+---------------------------------------------------------------------------
+-- Mana coming back during a fight (Spirit, Mindfulness, Improved Stormstrike)
+---------------------------------------------------------------------------
+-- Angel (2026-11-29): Mindfulness lets 50% of your mana regen keep going
+-- while you cast, and with Improved Stormstrike too it's 100%. Then
+-- Spirit keeps working in a fight, so it's worth more.
+--
+-- How much 1 Spirit gives: the addon MEASURES it on your character. Every
+-- time it reads your stats it saves (Spirit, mana regen). When your Spirit
+-- changes (a buff, a new item) and nothing else did, the change in regen
+-- divided by the change in Spirit is the real Forever number. Until then
+-- it uses the old Classic rule (🔶 RULES.regenPerSpirit).
+
+function S.LearnRegen(p)
+    if not (p and p.regenBase and p.spi and p.int and p.level) then return end
+    local db = ns.db()
+    db.regenSamples = db.regenSamples or {}
+    local list = db.regenSamples
+    local last = list[#list]
+    if last and last.level == p.level and last.int == p.int and last.spi == p.spi then return end
+    list[#list + 1] = { level = p.level, int = p.int, spi = p.spi, base = p.regenBase }
+    while #list > 12 do table.remove(list, 1) end
+end
+
+-- Mana per second from 1 Spirit. Returns the number and where it came
+-- from: "measured" (your own character) or "rule" (🔶 old Classic rule).
+function S.RegenPerSpirit(level, int)
+    local list = ns.db().regenSamples or {}
+    for i = #list, 2, -1 do
+        local a = list[i]
+        if a.level == level and (int == nil or a.int == int) then
+            for j = i - 1, 1, -1 do
+                local b = list[j]
+                if b.level == a.level and b.int == a.int and math.abs(a.spi - b.spi) >= 3 then
+                    local slope = (a.base - b.base) / (a.spi - b.spi)
+                    if slope > 0 and slope < 2 then return slope, "measured" end
+                end
+            end
+        end
+    end
+    return S.RULES.regenPerSpirit, "rule"
+end
+
+-- Mana back per second WHILE FIGHTING for profile q.
+-- Returns a table: perSec (nil if we can't tell), share (0 to 1 of your
+-- normal regen that keeps going), from (talents that give it), and how.
+--   * You, talents as they are: the game's own number (GetManaRegen).
+--   * Sim Lab: that number, changed by the extra Spirit and by any
+--     talent change (more share = more of your normal regen).
+--   * Inspected players: the game won't tell us their regen, so nil.
+function S.CombatRegen(q)
+    local TM = ns.TalentMods
+    local out = { share = 0, from = {} }
+    if not TM then return out end
+    local shareMine = TM.RegenShare(nil)
+    out.share, out.from = TM.RegenShare(q.talentPoints)
+    local origBase = q.regenBase and (q.regenBase - (q.regenAdd or 0)) or nil
+    if not origBase then out.how = "unknown"; return out end
+    local extra = (q.regenAdd or 0) * out.share
+    if q.regenCasting then
+        out.perSec = math.max(0, q.regenCasting + (out.share - shareMine) * origBase + extra)
+        out.how = "game"
+        -- The game's own share, to show (and check the talent text with).
+        out.gameShare = origBase > 0 and q.regenCasting / origBase or nil
+    else
+        out.perSec = math.max(0, origBase * out.share + extra)
+        out.how = "talents"
+    end
+    out.base = q.regenBase
+    return out
+end
+
+-- Lines that explain your mana regen (for /es talents and tooltips).
+function S.RegenLines(p)
+    local f, L = ns.fmt, {}
+    local r = S.CombatRegen(p)
+    if not p.regenBase then
+        L[#L + 1] = "Mana regen: the game didn't tell us (GetManaRegen)."
+        return L, r
+    end
+    L[#L + 1] = { "Mana back when not casting", f(p.regenBase, 2) .. " a sec" }
+    if p.regenCasting then
+        L[#L + 1] = { "Mana back while casting (game)", ("%s a sec (%s%%)"):format(f(p.regenCasting, 2),
+            f(p.regenBase > 0 and p.regenCasting / p.regenBase * 100 or 0)) }
+    end
+    local names = {}
+    for _, t in ipairs(r.from) do names[#names + 1] = ("%s %d (%s%%)"):format(t.talent, t.points, f(t.pct)) end
+    L[#L + 1] = { "Talents that keep regen going", #names > 0 and table.concat(names, ", ") or "none" }
+    local per, src = S.RegenPerSpirit(p.level, p.int)
+    L[#L + 1] = { "1 Spirit", ("%s mana a sec (%s)"):format(f(per, 3),
+        src == "measured" and "measured on your character" or "🔶 old Classic rule until your Spirit changes in game") }
+    return L, r
 end
 
 -- Returns a copy of profile p with the extra stats in "add".
@@ -267,6 +366,17 @@ function S.Apply(p, add, opts)
     q.mana = math.max(0, (p.mana or 0) + manaFromInt)
     if manaFromInt ~= 0 then note(("%s Intellect × %s = %s mana"):format(f(add.int), f(R.manaPerInt), f(manaFromInt))) end
 
+    -- Spirit: more mana back (see S.CombatRegen). Only if the game told us
+    -- your regen to begin with.
+    if p.spi then q.spi = p.spi + (add.spi or 0) end
+    if (add.spi or 0) ~= 0 and p.regenBase then
+        local per, src = S.RegenPerSpirit(p.level, p.int)
+        q.regenAdd = add.spi * per
+        q.regenBase = p.regenBase + q.regenAdd
+        note(("%s Spirit × %s = %s mana a sec when not casting (%s)"):format(f(add.spi), f(per, 3), f(q.regenAdd, 2),
+            src == "measured" and "measured" or "🔶 old Classic rule"))
+    end
+
     q.hit = (p.hit or 0) + (add.hit or 0)
     q.spellHit = (p.spellHit or 0) + (add.hit or 0)
     q.healing = math.max(0, (p.healing or 0) + (add.heal or 0) + spFromInt)
@@ -325,7 +435,7 @@ end
 
 -- Item stat keys that map onto a slider. Spell power lines in this era say
 -- "damage and healing", so they move both the Spell Power and Healing sliders.
-local ITEM_TO_SLIDER = { str = { "str" }, agi = { "agi" }, int = { "int" }, sp = { "sp", "heal" }, heal = { "heal" },
+local ITEM_TO_SLIDER = { str = { "str" }, agi = { "agi" }, int = { "int" }, spi = { "spi" }, sp = { "sp", "heal" }, heal = { "heal" },
                          ap = { "ap" }, crit = { "crit" }, hit = { "hit" } }
 
 -- new = stats of the item you're trying, old = the item it would replace.
@@ -355,9 +465,7 @@ function S.ItemDelta(new, old, slot)
         end
     end
     -- Stats that don't change damage, shown as a note.
-    for _, k in ipairs({ "sta", "spi" }) do
-        local d = (new[k] or 0) - (old[k] or 0)
-        if d ~= 0 then other[#other + 1] = (d > 0 and "+" or "") .. d .. (k == "sta" and " Stamina" or " Spirit") end
-    end
+    local dSta = (new.sta or 0) - (old.sta or 0)
+    if dSta ~= 0 then other[#other + 1] = (dSta > 0 and "+" or "") .. dSta .. " Stamina" end
     return add, weapon, other
 end

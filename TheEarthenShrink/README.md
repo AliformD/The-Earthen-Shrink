@@ -71,6 +71,21 @@ The shaman changes are live (Angel saw them in game on 2026-11-13). What changed
 
 Not in the math: **Maelstrom Weapon** (its proc chance went down in the patch; the addon doesn't use it yet).
 
+## Talents in the math (v0.16.0)
+
+Angel asked (2026-11-29) for more talents to count, for you **and** for players you inspect. The addon still reads **how much** each talent does from the talent's own text in the game, so nothing here is a typed-in number. What it can read now:
+
+- **Stronger spells and totems** (like before): Improved Lightning Shield (Lightning Shield balls), Purification ("your healing spells"), and talents that make Mana Spring or Healing Stream Totem stronger.
+- **Cheaper spells and totems**: talents that say "mana cost of your totems" or "of your healing spells" now count for every totem or every heal.
+- **Faster casts**: "reduces the casting time of your Healing Wave by 0.1 sec" style talents change the cast time (and so the DPS / HPS).
+- **More crit on some spells**: Tidal Mastery style "critical effect chance of your healing spells". The game's crit number doesn't include these, so the addon adds them on top.
+- **Mana regen while fighting**: Mindfulness and Improved Stormstrike ("N% of your mana regeneration continues while casting"). The Sim Lab now counts mana that comes back during the fight, and has a new **Spirit** weight and a "Fighting non-stop, you run out after" row (Total view).
+- **Mana Tide Totem**: if you have it, its mana is added to "how long until you run out".
+
+How much 1 Spirit gives: the addon **measures** it on your character. When your Spirit changes (a buff, a new item) and your Intellect stays the same, it divides the change in mana regen by the change in Spirit. Until then it uses the old Classic rule (🔶 0.1 mana a second per Spirit).
+
+`/es talents` prints what it read from each of these talents and your mana regen as the game reports it. 🔶 To check in game: the exact talent texts, whether your tooltips already include these talents (the addon assumes yes, like Elemental Weapons), and whether your regen while casting really shows 100% with Mindfulness + Improved Stormstrike.
+
 ## What the DPS column means (Spells tab)
 
 **DPS = the damage per second you get if you cast that spell every time it's ready.** It used to divide every instant spell by the 1.5 sec global cooldown, as if you could cast it back to back, which made shocks and Stormstrike look far too strong. Now it divides by the slowest of:
@@ -98,7 +113,7 @@ Hover a row to see the parts: a normal hit, a crit, the average for your crit ch
 | `/es minimap` | Show or hide the minimap button |
 | `/es minimap reset` | Put the minimap button back in its first spot and unlock it |
 | `/es buffs` | Print each buff on you and the stats the addon read from it (to check what "Gear only" takes out) |
-| `/es talents` | Print which of your talents change the spells and weapon buffs the addon uses, and by how much (read from each talent's text) |
+| `/es talents` | Print which of your talents change the spells, totems, weapon buffs and mana regen the addon uses, and by how much (read from each talent's text), plus your mana regen as the game reports it |
 | `/es check` | Print what the addon could read from the game (helps find problems) |
 | `/es sound` (or `on` / `off`) | Turn the Windfury proc sound on or off (on by default) |
 | `/es sound test` | Test mode: prints what the game tells the addon, so you can see if Windfury procs are detected |

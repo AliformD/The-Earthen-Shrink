@@ -144,6 +144,12 @@ function SD.ParseTotem(kind, text)
     if not text then return nil end
     local lower = text:lower()
     local out = { duration = lasts(lower) }
+    -- Older wording: "at the feet of the caster for 12 sec that ..."
+    if not out.duration then
+        local m = lower:match("caster for " .. NUM .. " min")
+        local sec = lower:match("caster for " .. NUM .. " sec")
+        out.duration = (m and tonumber(m) * 60) or tonumber(sec)
+    end
     out.interval = tonumber(lower:match("every " .. NUM .. " sec")) or (lower:match("every second") and 1) or nil
     if kind == "dmg" or kind == "aoe" then
         local a, b = lower:match(NUM .. " to " .. NUM .. " %a+ damage")

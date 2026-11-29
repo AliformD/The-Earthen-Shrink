@@ -115,6 +115,14 @@ function M.Coefficients(spell, rank)
     return directC, dotC, penalty, src
 end
 
+-- Crit chance (in %) for one spell: the game's number plus talents that
+-- only touch some spells (Tidal Mastery on heals, for example). Those
+-- aren't in the game's crit number. See Math/TalentMods.lua.
+function M.SpellCrit(rank, profile)
+    local extra = rank and rank.talent and rank.talent.crit or 0
+    return math.max(0, (profile.spellCrit or 0) + extra), extra
+end
+
 -- Everything about one spell rank for one character.
 -- Returns nil if the game didn't give us enough to calculate.
 function M.Calc(spell, rank, profile)
@@ -134,7 +142,7 @@ function M.Calc(spell, rank, profile)
     local direct = avgBase + sp * directC
     local dot = d.dot and (dotBase + sp * dotC) or 0
     local hit = ns.HitCrit.SpellHitChance(profile)
-    local critMult = 1 + (profile.spellCrit or 0) / 100 * R.spellCritBonus
+    local critMult = 1 + M.SpellCrit(rank, profile) / 100 * R.spellCritBonus
 
     local c = {}
     c.sp, c.directC, c.dotC, c.penalty, c.coefSource = sp, directC, dotC, penalty, src
@@ -283,9 +291,10 @@ function M.CalcHeal(spell, rank, p)
     -- the Sim Lab's Healing slider changes it (it didn't before v0.10).
     local inTip = ns.db().tooltipIncludesSpellPower and (rank.healRead or p.healingNow or 0) or 0
     local bonus = p.healing or 0
-    local c = { coef = coef, bonus = bonus, inTip = inTip, time = cast, mana = rank.mana }
+    local c = { coef = coef, bonus = bonus, inTip = inTip, time = cast, mana = rank.mana, rankUsed = rank }
     c.avgBase = math.max(0, (h.min + h.max) / 2 - inTip * coef)
-    c.expected = (c.avgBase + bonus * coef) * (1 + (p.spellCrit or 0) / 100 * R.healCritBonus) + (h.hot or 0)
+    c.crit, c.critFromTalents = M.SpellCrit(rank, p)
+    c.expected = (c.avgBase + bonus * coef) * (1 + c.crit / 100 * R.healCritBonus) + (h.hot or 0)
     c.hpm = c.expected / rank.mana
     c.hps = c.expected / cast
     c.manaPct = p.mana and p.mana > 0 and rank.mana / p.mana * 100 or nil
@@ -321,7 +330,7 @@ function M.CalcShield(spell, rank, p)
     local R, sh = M.RULES, rank.shield
     local sp = ns.db().tooltipIncludesSpellPower and 0 or ((p.sp and p.sp.Nature) or 0)
     local c = { mana = rank.mana, charges = sh.charges or 3 }
-    c.perCharge = (sh.dmg + sp * R.shieldCoef) * (1 + (p.spellCrit or 0) / 100 * R.spellCritBonus)
+    c.perCharge = (sh.dmg + sp * R.shieldCoef) * (1 + M.SpellCrit(rank, p) / 100 * R.spellCritBonus)
     c.expected = c.perCharge * c.charges       -- the most one press can do
     c.dpm = c.expected / rank.mana
     c.time = R.gcd
