@@ -433,7 +433,7 @@ function TM.AdjustRank(rank, p)
             L[#L + 1] = { "Cast time", ("%s sec (%s%s sec)"):format(ns.fmt(c.cast, 2), castDelta > 0 and "+" or "", ns.fmt(castDelta, 2)) }
         end
         if math.abs(crit) > 1e-9 then L[#L + 1] = { "Extra crit chance from talents", ("+%s%%"):format(ns.fmt(crit, 1)) } end
-        L[#L + 1] = "🔶 Read from the talent text. Assumes the text shows the total for your points."
+        L[#L + 1] = "|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t Read from the talent text. Assumes the text shows the total for your points."
     end
     if unread then
         local names = {}

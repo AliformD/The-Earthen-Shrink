@@ -236,7 +236,7 @@ function T.TalentTooltip(tt, key)
             ns.fmt(per * 100, 1), src == "talent" and "read from the talent's text" or "30% at max rank, as Angel saw in game after the patch"), 0.91, 0.89, 0.78, true)
     end
     if not info.maxFromGame then
-        tt:AddLine(("🔶 Max %d points is a guess; the game's number is used when the addon can read it."):format(info.max), 0.6, 0.6, 0.6, true)
+        tt:AddLine(("|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t Max %d points is a guess; the game's number is used when the addon can read it."):format(info.max), 0.6, 0.6, 0.6, true)
     end
     W.AddNote(tt, "Tick = you have it. Slider = how many points. Change them to test a different build; \"Real\" goes back to your character's talents.")
 end
@@ -256,7 +256,7 @@ function T.BuffTalentLines(tt, name)
         end
     end
     if found then
-        tt:AddLine("Read from the talent's text in the game. 🔶 Assumes the text shows the total for your points (or 1 point if you have none).", 0.6, 0.6, 0.6, true)
+        tt:AddLine("Read from the talent's text in the game. |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t Assumes the text shows the total for your points (or 1 point if you have none).", 0.6, 0.6, 0.6, true)
     else
         tt:AddLine("The addon couldn't read a % for this talent from the game yet, so changing it does nothing here. /es talents shows what it read.", 1, 0.5, 0, true)
     end
@@ -335,7 +335,7 @@ local function buildSliders(page, top, height)
         tooltip = function(tt)
             tt:AddLine("Fight length", 1, 1, 1)
             tt:AddLine("How long one fight lasts: 10 to 30 sec, like killing mobs while questing. In a longer fight your mana can run out, so Intellect (more mana) is worth more.", 1, 0.82, 0, true)
-            W.AddNote(tt, "Mana you get back while fighting (Spirit, with Mindfulness / Improved Stormstrike) is counted. 🔶 Mana Spring isn't yet.")
+            W.AddNote(tt, "Mana you get back while fighting (Spirit, with Mindfulness / Improved Stormstrike) is counted. |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t Mana Spring isn't yet.")
         end,
     })
     page.fight:SetPoint("TOPLEFT", 10, y - 39)
@@ -494,7 +494,7 @@ function T.TargetTooltip(tt)
     tt:AddLine("Who you're fighting: " .. (boss and "Boss (+3 levels)" or "Same level mob"), 1, 1, 1)
     tt:AddLine("Bosses are 3 levels higher than you, so you miss them more and the hit cap is higher. This changes every number in the Sim Lab (Now and Try), not other tabs.", 1, 0.82, 0, true)
     tt:AddLine("Click to switch to " .. (boss and "a mob your level." or "a boss."), 0.12, 1, 0)
-    W.AddNote(tt, "🔶 Miss chances are Classic numbers: melee 5% (same level) / 9% (boss), spells 3% / 16% you can remove, plus 1% that always misses.")
+    W.AddNote(tt, "|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t Miss chances are Classic numbers: melee 5% (same level) / 9% (boss), spells 3% / 16% you can remove, plus 1% that always misses.")
 end
 
 function T.ToggleBuffs()
@@ -558,7 +558,7 @@ function T.BuffTooltip(tt, info)
     end
     tt:AddLine(" ")
     tt:AddLine("Click to switch between With buffs and Gear only.", 0.12, 1, 0)
-    W.AddNote(tt, "🔶 Stats are read from each buff's text. /es buffs shows what was read, so you can check it.")
+    W.AddNote(tt, "|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t Stats are read from each buff's text. /es buffs shows what was read, so you can check it.")
 end
 
 -- Rows at the top of a list that say what "Now" means.
@@ -709,7 +709,7 @@ local function spellRows(p, q, why, metric)
                     end
                 end
                 addWhy(tt, why)
-                W.AddNote(tt, "Weapon buffs are in the Weapon buff view. 🔶 Classic rules: 14 attack power = 1 DPS, 5% miss, 5% dodge.")
+                W.AddNote(tt, "Weapon buffs are in the Weapon buff view. |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t Classic rules: 14 attack power = 1 DPS, 5% miss, 5% dodge.")
             end,
         }
     end
@@ -975,7 +975,7 @@ local function totalRows(p, q, why, opts)
                     tt:AddLine(("Mana runs out: only %s%% of this fits in the fight."):format(f(b.manaFactor * 100)), 1, 0.5, 0, true)
                 end
                 addWhy(tt, why)
-                W.AddNote(tt, "Spell numbers come from your tooltips. How often each is used, misses and crits are old Classic rules (🔶) until tested in Forever.")
+                W.AddNote(tt, "Spell numbers come from your tooltips. How often each is used, misses and crits are old Classic rules (|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t) until tested in Forever.")
             end,
         }
     end
@@ -1000,7 +1000,7 @@ local function totalRows(p, q, why, opts)
             tt:AddDoubleLine(("Mana back in %s sec of fighting"):format(f(b.fight)), ("%s (%s a sec)"):format(f(b.regenInFight or 0), f(b.regen or 0, 2)), 1, 0.82, 0, 1, 1, 1)
             tt:AddLine(" ")
             W.AddMath(tt, (ns.SimMath.RegenLines(q)))
-            W.AddNote(tt, "🔶 Mana Spring isn't counted yet. Change the fight length on the left.")
+            W.AddNote(tt, "|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t Mana Spring isn't counted yet. Change the fight length on the left.")
         end,
     }
     -- Fighting non-stop: how long until the mana bar is empty?
@@ -1024,7 +1024,7 @@ local function totalRows(p, q, why, opts)
             if b.oom then
                 tt:AddLine(("%s ÷ (%s - %s) = %s sec"):format(f((b.manaBar or 0) + (b.tide and b.tide.net or 0)), f(b.spendPerSec, 1), f(b.regen, 2), f(b.oom)), 0.91, 0.89, 0.78, true)
             end
-            W.AddNote(tt, "🔶 Mana Spring isn't counted yet.")
+            W.AddNote(tt, "|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t Mana Spring isn't counted yet.")
         end,
     }
 
@@ -1068,12 +1068,12 @@ end
 
 -- Plain words for what each stat does.
 local WHAT = {
-    str = "Strength gives attack power (🔶 2 per Strength): every melee hit, Stormstrike and Windfury.",
-    agi = "Agility gives melee crit (🔶 20 Agility = 1%). It doesn't help spells.",
+    str = "Strength gives attack power (|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t 2 per Strength): every melee hit, Stormstrike and Windfury.",
+    agi = "Agility gives melee crit (|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t 20 Agility = 1%). It doesn't help spells.",
     int = "Intellect does several things at once: more mana, spell crit, spell power (Mental Quickness) and attack power (Mental Dexterity). All of them are in this one number.",
     sp = "Spell power makes shocks, Lightning Shield, totems, Lightning Bolt and Flametongue fire hit harder.",
     heal = "Healing makes your heals bigger. Items that say \"damage and healing\" give you this AND Spell Power; Pawn counts both.",
-    ap = "Attack power: every melee hit, Stormstrike and the weapon buffs (🔶 14 attack power = 1 weapon DPS).",
+    ap = "Attack power: every melee hit, Stormstrike and the weapon buffs (|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t 14 attack power = 1 weapon DPS).",
     crit = "Crit CHANCE: how often a hit is a critical hit. Blizzard says Forever combines melee and spell crit, so 1% from gear helps both.",
     hit = "Hit CHANCE: fewer misses. Blizzard says Forever combines melee and spell hit, so 1% from gear helps both. It also means more Windfury procs, because only a hit that lands can proc.",
     wdps = "The DPS number on a weapon. Only counts for your main hand.",
@@ -1114,13 +1114,13 @@ function T.PercentNote(tt, key, q)
         tt:AddDoubleLine("1% melee crit from Agility", f(c.agi, 1) .. " Agility", 1, 0.82, 0, 1, 1, 1)
         tt:AddDoubleLine("1% spell crit from Intellect", f(c.int, 1) .. " Intellect", 1, 0.82, 0, 1, 1, 1)
         tt:AddLine(c.agiFromGame and c.intFromGame and "|cff1eff00Both read from the game.|r"
-            or "|cffff8000🔶 Classic rule (the game didn't tell us), not checked in Forever.|r", 1, 1, 1, true)
+            or "|cffff8000|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t Classic rule (the game didn't tell us), not checked in Forever.|r", 1, 1, 1, true)
     else
         local melee, spell = H.Caps(q)
         tt:AddDoubleLine("Your hit now", f(q.hit or 0, 1) .. "%", 1, 0.82, 0, 1, 1, 1)
-        tt:AddDoubleLine("Melee hit cap (" .. H.Target(q).short .. ")", f(melee) .. "% 🔶", 1, 0.82, 0, 1, 1, 1)
-        tt:AddDoubleLine("Spell hit cap (" .. H.Target(q).short .. ")", f(spell) .. "% 🔶", 1, 0.82, 0, 1, 1, 1)
-        tt:AddLine("Past a cap, more hit does nothing there, so this weight drops. 🔶 Caps are Classic numbers: Blizzard hasn't announced Forever's.", 0.91, 0.89, 0.78, true)
+        tt:AddDoubleLine("Melee hit cap (" .. H.Target(q).short .. ")", f(melee) .. "% |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t", 1, 0.82, 0, 1, 1, 1)
+        tt:AddDoubleLine("Spell hit cap (" .. H.Target(q).short .. ")", f(spell) .. "% |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t", 1, 0.82, 0, 1, 1, 1)
+        tt:AddLine("Past a cap, more hit does nothing there, so this weight drops. |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t Caps are Classic numbers: Blizzard hasn't announced Forever's.", 0.91, 0.89, 0.78, true)
     end
 end
 
@@ -1139,7 +1139,7 @@ function T.CritHitRows(rows, w, q, real)
         tooltip = function(tt)
             tt:AddLine("Who you're fighting", 1, 1, 1)
             tt:AddLine("Bosses are 3 levels higher than you, so you miss them more and the hit cap is higher. This changes every number in the Sim Lab, not other tabs.", 1, 0.82, 0, true)
-            W.AddNote(tt, "🔶 Miss chances are Classic numbers: melee 5% (same level) / 9% (boss), spells 3% / 16% you can remove, plus 1% that always misses.")
+            W.AddNote(tt, "|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t Miss chances are Classic numbers: melee 5% (same level) / 9% (boss), spells 3% / 16% you can remove, plus 1% that always misses.")
         end,
     }
 
@@ -1151,7 +1151,7 @@ function T.CritHitRows(rows, w, q, real)
     local sText = capLine("spells", spell)
     rows[#rows + 1] = {
         icon = "Interface\\Icons\\Ability_Marksmanship", name = ("Hit: you have %s%%, cap %s%% / %s%%"):format(f(hit, 1), f(melee), f(spell)),
-        sub = mText .. " · " .. sText .. " 🔶", cols = { "", "", "" },
+        sub = mText .. " · " .. sText .. " |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t", cols = { "", "", "" },
         tooltip = function(tt)
             tt:AddLine("Hit chance and the hit cap", 1, 1, 1)
             tt:AddLine("Every attack can miss. Hit from gear, talents and your race takes misses away, 1% at a time. When you have enough that you never miss, you're \"hit capped\" and more hit does nothing.", 1, 0.82, 0, true)
@@ -1175,8 +1175,8 @@ function T.CritHitRows(rows, w, q, real)
             tt:AddDoubleLine("Spell cap vs " .. target.short, f(spell) .. "%", 1, 0.82, 0, 1, 1, 1)
             tt:AddLine(" ")
             tt:AddLine("That's why hit can be worth a lot now and almost nothing later: the Hit chance weight above already counts how far you are from the caps.", 0.91, 0.89, 0.78, true)
-            tt:AddLine("Dodges (5% 🔶) are not misses: hit doesn't remove them.", 0.91, 0.89, 0.78, true)
-            W.AddNote(tt, "🔶 Blizzard hasn't announced Forever's hit caps. These are Classic numbers. Forever also replaces weapon skill with Expertise (not counted here).")
+            tt:AddLine("Dodges (5% |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t) are not misses: hit doesn't remove them.", 0.91, 0.89, 0.78, true)
+            W.AddNote(tt, "|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t Blizzard hasn't announced Forever's hit caps. These are Classic numbers. Forever also replaces weapon skill with Expertise (not counted here).")
         end,
     }
 
@@ -1190,13 +1190,13 @@ function T.CritHitRows(rows, w, q, real)
             tt:AddLine("Crit chance vs crit damage", 1, 1, 1)
             tt:AddLine("Crit CHANCE is how OFTEN a hit is a critical hit. Crit DAMAGE is how BIG a critical hit is. Gear in Forever gives crit chance. Nothing here changes crit damage.", 1, 0.82, 0, true)
             tt:AddLine(" ")
-            tt:AddDoubleLine("Melee crit does", "double (+100%) 🔶", 1, 0.82, 0, 1, 1, 1)
-            tt:AddDoubleLine("Spell crit does", "1.5× (+50%) 🔶", 1, 0.82, 0, 1, 1, 1)
+            tt:AddDoubleLine("Melee crit does", "double (+100%) |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t", 1, 0.82, 0, 1, 1, 1)
+            tt:AddDoubleLine("Spell crit does", "1.5× (+50%) |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t", 1, 0.82, 0, 1, 1, 1)
             tt:AddLine(" ")
             tt:AddLine("Where crit chance comes from:", 1, 1, 1)
-            tt:AddDoubleLine("   Agility → melee crit", ("%s Agility = 1%%"):format(f(c.agi, 1)), 0.91, 0.89, 0.78, 1, 1, 1)
-            tt:AddDoubleLine("   Intellect → spell crit", ("%s Intellect = 1%%"):format(f(c.int, 1)), 0.91, 0.89, 0.78, 1, 1, 1)
-            tt:AddDoubleLine("   Gear crit → both", "1% = 1%", 0.91, 0.89, 0.78, 1, 1, 1)
+            tt:AddDoubleLine("   Agility gives melee crit", ("%s Agility = 1%%"):format(f(c.agi, 1)), 0.91, 0.89, 0.78, 1, 1, 1)
+            tt:AddDoubleLine("   Intellect gives spell crit", ("%s Intellect = 1%%"):format(f(c.int, 1)), 0.91, 0.89, 0.78, 1, 1, 1)
+            tt:AddDoubleLine("   Gear crit gives both", "1% = 1%", 0.91, 0.89, 0.78, 1, 1, 1)
             tt:AddLine(" ")
             tt:AddLine(("So 1%% crit from gear is worth a lot more than 1 Intellect, but you'd need about %s Intellect to get the same 1%% spell crit, and those %s Intellect also give mana, attack power and spell power. Per POINT, Intellect still wins."):format(f(c.int), f(c.int)), 0.91, 0.89, 0.78, true)
             if fl then
@@ -1206,8 +1206,8 @@ function T.CritHitRows(rows, w, q, real)
                 tt:AddLine(" ")
                 tt:AddLine("No Flurry found in your talents. If you take Flurry, crit gets worth more (faster swings after a crit).", 0.6, 0.6, 0.6, true)
             end
-            W.AddNote(tt, (c.agiFromGame and c.intFromGame) and "Agility/Intellect numbers read from the game. Crit damage (×2 / ×1.5) is a Classic number 🔶."
-                or "🔶 Agility/Intellect per 1% and crit damage are Classic numbers: the game didn't tell us, and they're not checked in Forever yet.")
+            W.AddNote(tt, (c.agiFromGame and c.intFromGame) and "Agility/Intellect numbers read from the game. Crit damage (×2 / ×1.5) is a Classic number |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t."
+                or "|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t Agility/Intellect per 1% and crit damage are Classic numbers: the game didn't tell us, and they're not checked in Forever yet.")
         end,
     }
 end
@@ -1251,7 +1251,7 @@ local function weightRows(p, q, opts)
         row.tooltip = function(tt)
             tt:AddDoubleLine(def.label, weight and ("weight " .. f(weight, 2)) or "", 1, 1, 1, 0.12, 1, 0)
             if r.estimate then
-                tt:AddLine("Stamina gives health (🔶 10 per point), not damage, so the addon can't measure it like the others.", 1, 0.82, 0, true)
+                tt:AddLine("Stamina gives health (|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t 10 per point), not damage, so the addon can't measure it like the others.", 1, 0.82, 0, true)
                 tt:AddLine(("We set it to %s of %s: low enough that it never beats a damage stat, high enough to pick the tougher item when two items are close. It's our estimate, not game data."):format(
                     f(Ro.RULES.staminaShare, 2), base), 0.91, 0.89, 0.78, true)
                 return
@@ -1305,7 +1305,7 @@ local function weightRows(p, q, opts)
             tt:AddLine("Pawn scale", 1, 1, 1)
             tt:AddLine("Click, then press Ctrl+C. In Pawn: Scale tab, Import, paste with Ctrl+V.", 1, 0.82, 0, true)
             tt:AddLine(pawn, 0.91, 0.89, 0.78, true)
-            W.AddNote(tt, "🔶 This is Pawn's own scale format from the Classic-era addon. We haven't checked that Pawn runs in Forever, or that it reads Forever's \"crit by 1%\" lines as CritRating. Hover an item after importing to check.")
+            W.AddNote(tt, "|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t This is Pawn's own scale format from the Classic-era addon. We haven't checked that Pawn runs in Forever, or that it reads Forever's \"crit by 1%\" lines as CritRating. Hover an item after importing to check.")
         end,
     }
     rows[#rows + 1] = {
@@ -1336,12 +1336,12 @@ local function weightRows(p, q, opts)
             if r and r.byPart then
                 for _, bp in ipairs(r.byPart) do
                     rows[#rows + 1] = {
-                        icon = def.icon, name = ("1 %s → %s"):format(def.label, bp.name),
+                        icon = def.icon, name = ("1 %s: %s"):format(def.label, bp.name),
                         sub = "part of the one number above",
                         cols = { "", f(bp.gain, 3) .. " " .. unit, w.unitGain > 0 and f(bp.gain / w.unitGain, 2) or "?" },
                         colColors = { nil, W.GREY, W.GREY },
                         tooltip = function(tt)
-                            tt:AddLine(("1 %s → %s"):format(def.label, bp.name), 1, 1, 1)
+                            tt:AddLine(("1 %s: %s"):format(def.label, bp.name), 1, 1, 1)
                             tt:AddLine(("These rows add up to the %s weight above. They show WHERE the value comes from: a part you use a lot (or that hits hard) gets a bigger share. A part you use rarely, like Flame Shock once every 12 sec, only gets a small share."):format(def.label), 1, 0.82, 0, true)
                         end,
                     }

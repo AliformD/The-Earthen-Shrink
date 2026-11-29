@@ -65,7 +65,7 @@ end
 function M.RepeatReason(spell, c)
     local f = M.Secs
     if c.everyWhy == "dot" then
-        return ("It burns for %s sec. Casting it again sooner just replaces it, so: once every %s sec 🔶"):format(M.Secs(c.every), M.Secs(c.every))
+        return ("It burns for %s sec. Casting it again sooner just replaces it, so: once every %s sec |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t"):format(M.Secs(c.every), M.Secs(c.every))
     elseif c.everyWhy == "cooldown" then
         if M.SHOCKS[spell.key] then
             return ("All shocks share one %s sec cooldown, so: once every %s sec"):format(M.Secs(c.cooldown), M.Secs(c.every))
@@ -193,7 +193,7 @@ function M.Explain(spell, rank, c)
     -- Crits: a normal hit, a crit, and the average of the two for your crit chance.
     if c.direct > 0 then
         lines[#lines + 1] = { "Normal hit", f(c.direct, 1) }
-        lines[#lines + 1] = { ("Crit hit (+%s%% 🔶)"):format(f(M.RULES.spellCritBonus * 100)), f(c.direct * (1 + M.RULES.spellCritBonus), 1) }
+        lines[#lines + 1] = { ("Crit hit (+%s%% |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t)"):format(f(M.RULES.spellCritBonus * 100)), f(c.direct * (1 + M.RULES.spellCritBonus), 1) }
         lines[#lines + 1] = ("Average with your crit chance: × %s, and × %s%% chance to hit"):format(f(c.critMult, 3), f(c.hit * 100))
     else
         lines[#lines + 1] = ("× %s%% chance to hit"):format(f(c.hit * 100))
@@ -201,7 +201,7 @@ function M.Explain(spell, rank, c)
     if d.dot then
         lines[#lines + 1] = { "Lands right away", f(c.instant, 1) }
         lines[#lines + 1] = { ("Then over %s sec"):format(f(d.dotSec)), ("%s (%s a sec)"):format(f(c.overTime, 1), f(c.overTime / d.dotSec, 1)) }
-        lines[#lines + 1] = "The part over time can't crit (🔶 old Classic rule)."
+        lines[#lines + 1] = "The part over time can't crit (|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t old Classic rule)."
     end
     lines[#lines + 1] = { "Average per cast", f(c.expected, 1) }
     lines[#lines + 1] = ("%s ÷ %s mana = %s damage per mana"):format(f(c.expected, 1), f(c.mana), f(c.dpm, 2))
@@ -211,6 +211,11 @@ function M.Explain(spell, rank, c)
     if c.every > c.time + 0.05 then
         lines[#lines + 1] = ("It only takes %s sec of your time. The other %s sec are free for other spells."):format(
             M.Secs(c.time), M.Secs(c.every - c.time))
+    end
+    -- Burst: damage per second of YOUR time (the Burst column).
+    lines[#lines + 1] = ("Burst: %s ÷ %s sec of your time = %s"):format(f(c.expected, 1), M.Secs(c.time), f(c.dpsCasting, 1))
+    if c.time > M.RULES.gcd + 0.05 then
+        lines[#lines + 1] = "While you cast it, your weapon doesn't swing (|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t old Classic rule)."
     end
     if c.penalty < 1 then
         lines[#lines + 1] = ("Low rank: gets only %s%% of spell power (old Classic rule, not tested yet)"):format(f(c.penalty * 100))
@@ -384,6 +389,37 @@ function M.CalcStrike(spell, rank, p)
     c.dpsCasting = c.expected / c.time
     c.manaPct = p.mana and p.mana > 0 and rank.mana / p.mana * 100 or nil
     return c
+end
+
+-- Stormstrike's bonus: "+20% damage to your next Lightning Bolt, Chain
+-- Lightning or Earth Shock for 12 sec". Used only if the tooltip doesn't say.
+M.RULES.strikeBonus = 0.20
+
+-- What that bonus is worth, if your next spell is your best Earth Shock.
+-- Earth Shock is the one an Enhancement shaman really casts after
+-- Stormstrike: the bonus lasts 12 sec and shocks are ready every 6 sec,
+-- so there's always time for one.
+-- Returns nil if you don't know Earth Shock yet (or it can't be read).
+-- The Sim Lab doesn't use this; it only changes the Spells tab.
+function M.StrikeBonus(rank, p)
+    local pct, fromGame = M.RULES.strikeBonus, false
+    local n = rank and rank.desc and rank.desc:match("by (%d+)%%")
+    if n then pct, fromGame = tonumber(n) / 100, true end
+    local spell = ns.RANKS_BY_KEY and ns.RANKS_BY_KEY.ES
+    if not spell then return nil end
+    local best, bestRank
+    for _, r in ipairs(ns.SpellData.Ranks("ES")) do
+        if not (r.level and r.level > (p.level or 0)) then
+            local c = M.Calc(spell, r, p)
+            if c and (not best or c.expected > best.expected) then best, bestRank = c, r end
+        end
+    end
+    if not best then return nil end
+    return {
+        pct = pct, fromGame = fromGame,
+        shock = best.expected, shockRank = bestRank.rank,
+        value = best.expected * pct,
+    }
 end
 
 ---------------------------------------------------------------------------

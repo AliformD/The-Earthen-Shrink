@@ -149,7 +149,7 @@ function SU.Rows(p)
             icon = ns.SpellData.Best(e.buff, p.level or 1, p) and ns.SpellData.Best(e.buff, p.level or 1, p).icon,
             name = SU.Label(e) .. tags,
             sub = (diff < -0.05 and ("%s DPS less than the best solo"):format(f(-diff, 1)) or "your whole damage mix")
-                .. (e.member > 0 and (" · totem gives each other melee +%s DPS 🔶"):format(f(e.member, 1)) or ""),
+                .. (e.member > 0 and (" · totem gives each other melee +%s DPS |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t"):format(f(e.member, 1)) or ""),
             cols = { f(e.solo, 1), f(e.group, 1) },
             colColors = { isSolo and W.GREEN or W.WHITE, isGroup and W.GREEN or W.WHITE },
             meter = topSolo > 0 and math.max(0, e.solo) / topSolo or nil,
@@ -166,7 +166,7 @@ function SU.Rows(p)
                 end
                 tt:AddDoubleLine("Group total", f(e.group, 1) .. " DPS", 1, 0.82, 0, 0.12, 1, 0)
                 W.AddNote(tt, "Rules (Angel, in game after the patch): the totem that matches your weapon buff stacks with it, but a player only gets ONE of Windfury Totem or Flametongue Totem. Flametongue Totem takes your Fire spot, so no Searing or Magma with it.")
-                W.AddNote(tt, "🔶 Other melee use YOUR weapon and attack power as a stand-in. Totem mana for Windfury/Flametongue Totem isn't counted. Maelstrom Weapon isn't in the math yet.")
+                W.AddNote(tt, "|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t Other melee use YOUR weapon and attack power as a stand-in. Totem mana for Windfury/Flametongue Totem isn't counted. Maelstrom Weapon isn't in the math yet.")
             end,
         }
     end

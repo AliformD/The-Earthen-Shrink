@@ -5,6 +5,11 @@
 -- DPS = damage per second if you cast it every time it's ready, so cooldowns
 -- (shocks 6 sec, Stormstrike 8 sec) and damage over time count
 -- (see SpellMath.RepeatTime).
+-- Burst = damage per second of YOUR time: damage ÷ the seconds it takes you
+-- (cast time, or the 1.5 sec global cooldown). This is where Stormstrike
+-- shines: it's instant and your weapon keeps swinging.
+-- Stormstrike's numbers include its +20% on your next Earth Shock
+-- (SpellMath.StrikeBonus). The Earth Shock rows don't, so it's counted once.
 -- "Best per mana" only counts ranks you'd really cast: a rank needs at least
 -- half the DPS of that spell's top rank (so Lightning Bolt Rank 1 is shown
 -- but never picked). If two ranks are within 3% per mana, the one that does
@@ -26,19 +31,40 @@ local SCHOOL_COLOR = {
 local DIM = { 0.45, 0.45, 0.45 }
 
 local COLS = {
-    { title = "Level", width = 40 },
-    { title = "Mana", width = 46 },
-    { title = "% Mana", width = 52 },
-    { title = "Damage", width = 56 },
-    { title = "Per Mana", width = 60 },
-    { title = "DPS", width = 50 },
+    { title = "Level", width = 34 },
+    { title = "Mana", width = 42 },
+    { title = "% Mana", width = 48 },
+    { title = "Damage", width = 52 },
+    { title = "Per Mana", width = 56 },
+    { title = "DPS", width = 46, tip = { "DPS",
+        "Damage per second if this was the ONLY thing you pressed, every time it's ready.",
+        "Spells with a cooldown look low here (Stormstrike 8 sec, shocks 6 sec), because you'd be waiting the rest of the time.",
+        "In a real fight you fill that waiting time with other spells, so look at Burst too." } },
+    { title = "Burst", width = 46, tip = { "Burst",
+        "Damage per second of YOUR time: damage ÷ the seconds it takes you (its cast time, or the 1.5 sec global cooldown).",
+        "Higher = more damage for the time you spend pressing it.",
+        "Instant attacks like Stormstrike don't stop your weapon swings, so their time is extra cheap." } },
 }
 
 -- Which calc to use for each kind of spell.
 local function calc(spell, rank, p)
     if spell.kind == "spell" then return ns.SpellMath.Calc(spell, rank, p) end
     if spell.kind == "shield" then return ns.SpellMath.CalcShield(spell, rank, p) end
-    if spell.kind == "strike" then return ns.SpellMath.CalcStrike(spell, rank, p) end
+    if spell.kind == "strike" then
+        local c = ns.SpellMath.CalcStrike(spell, rank, p)
+        if not c then return nil end
+        -- Add its +20% on your next Earth Shock, so the row shows what
+        -- pressing Stormstrike is really worth.
+        c.strikeOnly = c.expected
+        c.bonus = ns.SpellMath.StrikeBonus(rank, p)
+        if c.bonus then
+            c.expected = c.strikeOnly + c.bonus.value
+            c.dpm = c.expected / c.mana
+            c.dps = c.expected / c.every
+            c.dpsCasting = c.expected / c.time
+        end
+        return c
+    end
 end
 
 function T.Build(page)
@@ -52,7 +78,7 @@ function T.Build(page)
     page.note:SetPoint("BOTTOMLEFT", 0, 4)
     page.note:SetPoint("RIGHT", -434, 0)
     W.OneLine(page.note)
-    page.note:SetText("Tick = best per mana. Grey = low rank. DPS counts cooldowns.")
+    page.note:SetText("Tick = best per mana. Hover DPS or Burst for help.")
 
     -- Folds or opens every spell at once.
     page.fold = W.Button(page, "Collapse all", 110)
@@ -86,7 +112,7 @@ local function extraSub(e, refDmg)
     elseif e.spell.kind == "shield" then
         return (" · %d balls per cast · DPS: mob hits every %ss"):format(c.charges, f(c.swing, 1))
     elseif e.spell.kind == "strike" then
-        return " · weapon hit"
+        return c.bonus and " · weapon hit + Earth Shock bonus" or " · weapon hit"
     end
     return ""
 end
@@ -114,8 +140,11 @@ local function makeRow(e, p, best, maxDpm, refDmg)
             c and f(c.expected) or "?",
             c and f(c.dpm, 2) or "?",
             c and f(c.dps, 1) or "?",
+            -- Lightning Shield has no "your time" number: its damage comes
+            -- later, when you get hit.
+            c and c.dpsCasting and f(c.dpsCasting, 1) or "-",
         },
-        colColors = { grey, grey, grey, grey or W.WHITE, isBest and W.GREEN or grey or W.WHITE, grey or W.WHITE },
+        colColors = { grey, grey, grey, grey or W.WHITE, isBest and W.GREEN or grey or W.WHITE, grey or W.WHITE, grey or W.WHITE },
         meter = c and maxDpm > 0 and c.dpm / maxDpm or nil,
         meterColor = dim and DIM or SCHOOL_COLOR[spell.school or "Physical"],
         tooltip = function(tt)
@@ -142,23 +171,37 @@ local function makeRow(e, p, best, maxDpm, refDmg)
             elseif c and spell.kind == "strike" then
                 local lines = {
                     ("%s%% weapon damage (%s)"):format(f(c.pct * 100), c.pctFromGame and "from the tooltip" or "guess, not from the tooltip"),
-                    ("Weapon %s avg + %s attack power ÷ 14 × %s sec speed (%s) 🔶"):format(
+                    ("Weapon %s avg + %s attack power ÷ 14 × %s sec speed (%s) |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t"):format(
                         f(c.weaponAvg, 1), f(c.ap), f(c.speed, 2), f(c.apPart, 1)),
                     { "Normal hit", f(c.normal, 1) },
-                    { "Crit hit (+100% 🔶)", f(c.crit, 1) },
+                    { "Crit hit (+100% |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t)", f(c.crit, 1) },
                     ("Average with your %s%% melee crit: %s × %s = %s"):format(
-                        f(c.critChance, 2), f(c.normal, 1), f(c.critMult, 3), f(c.expected, 1)),
+                        f(c.critChance, 2), f(c.normal, 1), f(c.critMult, 3), f(c.strikeOnly, 1)),
                     "Misses and dodges aren't taken off here (the Sim Lab does that).",
-                    ("%s ÷ %s mana = %s damage per mana"):format(f(c.expected, 1), f(c.mana), f(c.dpm, 2)),
-                    ns.SpellMath.RepeatReason(spell, c),
-                    ("DPS: %s ÷ %s sec = %s"):format(f(c.expected, 1), ns.SpellMath.Secs(c.every), f(c.dps, 1)),
+                    { "Stormstrike hit", f(c.strikeOnly, 1) },
                 }
+                local G = ns.SpellMath
+                if c.bonus then
+                    local b = c.bonus
+                    lines[#lines + 1] = { ("+%s%% on your next Earth Shock"):format(f(b.pct * 100)), "+" .. f(b.value, 1) }
+                    lines[#lines + 1] = ("Your Earth Shock (Rank %d) does %s on average. %s%% of that = %s%s"):format(
+                        b.shockRank, f(b.shock, 1), f(b.pct * 100), f(b.value, 1), b.fromGame and "" or " (|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t tooltip didn't say the %)")
+                    lines[#lines + 1] = "The bonus lasts 12 sec and shocks are ready every 6 sec, so there's always time for one. The Earth Shock row doesn't include it, so it's only counted once."
+                    lines[#lines + 1] = { "Worth per Stormstrike", f(c.expected, 1) }
+                else
+                    lines[#lines + 1] = "Its bonus to your next Lightning Bolt, Chain Lightning or Earth Shock isn't added: no Earth Shock rank found."
+                end
+                lines[#lines + 1] = ("%s ÷ %s mana = %s damage per mana"):format(f(c.expected, 1), f(c.mana), f(c.dpm, 2))
+                lines[#lines + 1] = G.RepeatReason(spell, c)
+                lines[#lines + 1] = ("DPS: %s ÷ %s sec = %s"):format(f(c.expected, 1), G.Secs(c.every), f(c.dps, 1))
+                lines[#lines + 1] = ("Burst: %s ÷ %s sec of your time = %s"):format(f(c.expected, 1), G.Secs(c.time), f(c.dpsCasting, 1))
                 if c.every > c.time + 0.05 then
                     lines[#lines + 1] = ("It only takes %s sec of your time. Your normal swings keep going, and the other %s sec are free for other spells."):format(
-                        ns.SpellMath.Secs(c.time), ns.SpellMath.Secs(c.every - c.time))
+                        G.Secs(c.time), G.Secs(c.every - c.time))
                 end
-                lines[#lines + 1] = "Its bonus to your next Lightning Bolt, Chain Lightning or Earth Shock is not added here."
                 W.AddMath(tt, lines)
+                tt:AddLine(" ")
+                tt:AddLine("Press it every time it's ready while the target is in range. Nothing else does as much damage for your time and mana.", 0.12, 1, 0, true)
             end
             if c then
                 tt:AddLine(" ")
