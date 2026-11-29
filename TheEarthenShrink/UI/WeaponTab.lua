@@ -1,8 +1,8 @@
 -- The Earthen Shrink: Weapon Buffs tab
 --
--- Top: your whole damage mix with each weapon buff and each totem choice
--- (Math/Setup.lua). Then the DPS each weapon buff + ONE totem adds to your
--- swings, tested on 50 simulated swings (Math/Imbues.lua, M.Pairings).
+-- Which weapon buff + totem adds the most to YOUR hits (Math/Setup.lua):
+-- steady DPS (the average of many swings) and burst (one lucky swing).
+-- Other spells aren't counted: they do the same damage with any buff.
 -- Rules that are settled (game released) are not settings any more.
 
 local _, ns = ...
@@ -67,80 +67,184 @@ function ns.ImbueRows(p, list)
     return rows
 end
 
--- Weapon buff + ONE totem, measured on your swings only.
--- Columns: Neither / + WF Totem / + FT Totem (DPS added to your swings).
-local CHOICE_COLS = { { field = "alone", name = "no totem" }, { field = "wft", name = "Windfury Totem" }, { field = "ftt", name = "Flametongue Totem" } }
+-- The Weapon Buffs tab's three tables (Math/Setup.lua does the math):
+--   1. Steady: the DPS each weapon buff + totem adds (average of many swings)
+--   2. Burst, good swing: it crits and every proc goes off
+--   3. Burst, best swing: all of that and every hit crits
+-- Each has the same 3 columns: No totem / + WF Totem / + FT Totem.
+local CHOICE_KEYS = { "none", "WFT", "FTT" }
 
-function ns.PairingRows(p)
-    local IM = ns.ImbueMath
-    local list, why, none = IM.Pairings(p)
-    local rows = { { header = "DPS added to your swings: weapon buff + one totem (you only get one of the two)" } }
-    -- The best cell in the whole table.
-    local top
-    for _, e in ipairs(list) do
-        for _, c in ipairs(CHOICE_COLS) do
-            local v = e[c.field]
-            if v and (not top or v.dps > top.dps) then top = { dps = v.dps, e = e, c = c } end
+local function choiceName(k)
+    for _, c in ipairs(ns.Setup.CHOICES) do if c.key == k then return c.name end end
+end
+
+-- Tooltip for one row of the steady table.
+local function steadyTip(tt, row, why, info)
+    local SU = ns.Setup
+    tt:AddLine(SU.Label(row, { key = "none" }) .. (row.rank and ("  (Rank " .. row.rank.rank .. ")") or ""), 1, 1, 1)
+    if row.rank and row.rank.desc then tt:AddLine(row.rank.desc, 1, 0.82, 0, true) end
+    local alone = row.cells.none
+    if alone and alone.calc then
+        tt:AddLine(" ")
+        W.AddMath(tt, alone.calc.lines)
+    end
+    for _, k in ipairs(CHOICE_KEYS) do
+        local c = row.cells[k]
+        tt:AddLine(" ")
+        if c then
+            tt:AddDoubleLine(SU.Label(row, { key = k }, c), "+" .. f(c.dps, 1) .. " DPS", 1, 1, 1, 0.12, 1, 0)
+            tt:AddDoubleLine("   Your swings", "+" .. f(c.swing, 1), 0.91, 0.89, 0.78, 1, 1, 1)
+            if info.strike then tt:AddDoubleLine("   Stormstrike's weapon hit", "+" .. f(c.strike, 1), 0.91, 0.89, 0.78, 1, 1, 1) end
+            if c.searing > 0 then tt:AddDoubleLine("   Searing Totem", "+" .. f(c.searing, 1), 0.91, 0.89, 0.78, 1, 1, 1) end
+        else
+            tt:AddDoubleLine("With " .. choiceName(k), why[k] or "-", 1, 1, 1, 0.6, 0.6, 0.6)
         end
     end
-    -- Totems on their own, with no weapon buff (for reference).
-    if none and (none.wft or none.ftt) then
-        rows[#rows + 1] = {
-            icon = 136018, name = "No weapon buff", dim = true,
-            sub = "The totem on its own",
-            cols = { "-", none.wft and ("+" .. f(none.wft.dps, 1)) or "-", none.ftt and ("+" .. f(none.ftt.dps, 1)) or "-" },
-            colColors = { W.GREY, W.GREY, W.GREY },
-            tooltip = function(tt)
-                tt:AddLine("A totem with no weapon buff", 1, 1, 1)
-                tt:AddLine("What each totem adds to your swings by itself. The rows below add a weapon buff on top.", 1, 0.82, 0, true)
-            end,
-        }
+    W.AddNote(tt, "Only what the weapon buff and totem change is counted: your swings" ..
+        (info.strike and " and Stormstrike's weapon hit" or "") .. ". Shocks, Lightning Shield and Lightning Bolt do the same damage with any buff, so they're left out.")
+    W.AddNote(tt, "Every number starts from the same place (no buff, no totem), so you can compare them. Windfury Totem's extra attacks get your Flametongue fire too.")
+end
+
+-- Tooltip for one row of a burst table.
+local function burstTip(tt, row, why)
+    local SU = ns.Setup
+    tt:AddLine(SU.Label(row, { key = "none" }) .. ": one lucky swing", 1, 1, 1)
+    tt:AddLine("All the damage of ONE swing and what it sets off, if luck is on your side. Not an average: most swings are much smaller.", 1, 0.82, 0, true)
+    for _, k in ipairs(CHOICE_KEYS) do
+        local c = row.cells[k]
+        tt:AddLine(" ")
+        local b = c and c.burst
+        if b then
+            tt:AddLine(SU.Label(row, { key = k }), 1, 1, 1)
+            W.AddMath(tt, b.lines)
+            tt:AddDoubleLine("   Good swing (" .. SU.OneIn(b.goodChance) .. ")", f(b.good), 0.91, 0.89, 0.78, 0.12, 1, 0)
+            tt:AddDoubleLine("   Best swing (" .. SU.OneIn(b.bestChance) .. ")", f(b.best), 0.91, 0.89, 0.78, 1, 0.5, 0)
+        else
+            tt:AddDoubleLine("With " .. choiceName(k), why[k] or "-", 1, 1, 1, 0.6, 0.6, 0.6)
+        end
     end
-    for _, e in ipairs(list) do
-        local r = e.rank
+    W.AddNote(tt, "Good swing: it lands and crits, and every proc goes off (Windfury Weapon, Windfury Totem, Frostbrand). The extra attacks crit at your normal chance. Best swing: every hit crits too.")
+    W.AddNote(tt, "Windfury Weapon and Windfury Totem going off on the same swing is very rare, but it can happen.")
+end
+
+-- mode = "dps", "good" or "best"
+local function tableRows(rows, best, why, info, mode)
+    local out = {}
+    -- The top cell (for the green colour and the bars).
+    local top
+    for i = 2, #rows do
+        for _, k in ipairs(CHOICE_KEYS) do
+            local c = rows[i].cells[k]
+            local v = c and (mode == "dps" and c.dps or (c.burst and c.burst[mode]))
+            if v and (not top or v > top.v) then top = { v = v, row = rows[i], k = k } end
+        end
+    end
+    for i, row in ipairs(rows) do
+        local isNone = row.buff == "none"
         local cols, colors = {}, {}
         local rowBest
-        for i, c in ipairs(CHOICE_COLS) do
-            local v = e[c.field]
-            cols[i] = v and ("+" .. f(v.dps, 1)) or "-"
-            colors[i] = (top and top.e == e and top.c == c) and W.GREEN or (v and W.WHITE or W.GREY)
-            if v and (not rowBest or v.dps > rowBest.v.dps) then rowBest = { v = v, c = c } end
+        for j, k in ipairs(CHOICE_KEYS) do
+            local c = row.cells[k]
+            local v = c and (mode == "dps" and c.dps or (c.burst and c.burst[mode]))
+            if mode == "dps" and isNone and k == "none" and v and v == 0 then v = nil end   -- nothing at all = nothing added
+            cols[j] = v and (mode == "dps" and ("+" .. f(v, 1)) or f(v)) or "-"
+            local isTop = top and top.row == row and top.k == k
+            colors[j] = isTop and W.GREEN or (v and (isNone and W.GREY or W.WHITE) or W.GREY)
+            if v and (not rowBest or v > rowBest.v) then rowBest = { v = v, k = k } end
         end
-        local isBest = top and top.e == e
+        local isBestRow = top and top.row == row
         local sub
-        if not r then sub = "Not available yet at this level"
-        elseif not e.alone then sub = "|cffff8000" .. (e.reason or "?") .. "|r"
+        if isNone then
+            sub = mode == "dps" and "The totem on its own, for reference" or "A plain swing, for reference"
+        elseif not row.rank then
+            sub = "Not available yet at this level"
+        elseif not row.cells.none and not rowBest then
+            sub = "|cffff8000" .. (row.reason or "can't test") .. "|r"
+        elseif mode == "dps" then
+            sub = ("Rank %d · best with %s"):format(row.rank.rank, choiceName(rowBest.k))
+            if top and not isBestRow then sub = sub .. (" · %s DPS less"):format(f(top.v - rowBest.v, 1)) end
+            if row.cells.none and row.cells.none.calc and row.cells.none.calc.fromFallback then sub = sub .. " · |cffff8000built-in numbers|r" end
         else
-            sub = ("Rank %d · best with %s"):format(r.rank, rowBest.c.name)
-            if e.alone.calc.fromFallback then sub = sub .. " · |cffff8000built-in numbers|r" end
+            local c = row.cells[rowBest.k]
+            local ch = c.burst and (mode == "good" and c.burst.goodChance or c.burst.bestChance)
+            sub = ("With %s · %s"):format(choiceName(rowBest.k), ns.Setup.OneIn(ch))
         end
-        rows[#rows + 1] = {
-            icon = (r and r.icon) or ICON[e.key],
-            name = e.name .. (isBest and "  |cff1eff00(best)|r" or ""),
-            nameColor = isBest and W.GREEN or nil,
-            sub = sub, cols = cols, colColors = colors, dim = not e.alone,
-            meter = rowBest and top and top.dps > 0 and math.max(0, rowBest.v.dps) / top.dps or nil,
+        out[#out + 1] = {
+            icon = isNone and 136018 or (row.rank and row.rank.icon) or ICON[row.buff],
+            name = (isNone and "No weapon buff" or (row.buffName .. " Weapon")) .. (isBestRow and "  |cff1eff00(best)|r" or ""),
+            nameColor = isBestRow and W.GREEN or nil,
+            badge = isBestRow and mode == "dps",
+            dim = isNone or not rowBest,
+            sub = sub, cols = cols, colColors = colors,
+            meter = not isNone and rowBest and top and top.v > 0 and math.max(0, rowBest.v) / top.v or nil,
             tooltip = function(tt)
-                tt:AddLine(e.name .. (r and ("  (Rank " .. r.rank .. ")") or ""), 1, 1, 1)
-                if r and r.desc then tt:AddLine(r.desc, 1, 0.82, 0, true) end
-                if not e.alone then
-                    tt:AddLine("Can't calculate: " .. (e.reason or "?"), 1, 0.3, 0.2, true)
-                    return
-                end
-                tt:AddLine(" ")
-                W.AddMath(tt, e.alone.calc.lines)
-                tt:AddLine(" ")
-                for _, c in ipairs(CHOICE_COLS) do
-                    local v = e[c.field]
-                    tt:AddDoubleLine("With " .. c.name, v and ("+" .. f(v.dps, 1) .. " DPS") or (why[c.field == "wft" and "WFT" or "FTT"] or "-"),
-                        1, 0.82, 0, v and 1 or 0.6, v and 1 or 0.6, v and 1 or 0.6)
-                end
-                W.AddNote(tt, "Every number starts from the same place (no buff, no totem), so you can compare them. Windfury Totem's extra attacks get your Flametongue fire too, and Flametongue Totem's fire is added to Windfury's extra attacks.")
-                W.AddNote(tt, "The 14 AP = 1 DPS, miss, dodge and crit rules are old Classic rules until we test them in Forever.")
+                if mode == "dps" then steadyTip(tt, row, why, info) else burstTip(tt, row, why) end
             end,
         }
     end
-    return rows
+    return out, top
+end
+
+-- The switches: what the comparison counts (click a row to change it).
+local function switchRows(info, refresh)
+    local SU = ns.Setup
+    local strikeOn, searingOn = SU.CountStrike(), SU.CountSearing()
+    return {
+        { header = "What's counted (click to change)" },
+        {
+            icon = "Interface\\Icons\\Ability_Shaman_Stormstrike", name = "Stormstrike's weapon hit: " .. (strikeOn and "on" or "off"),
+            nameColor = strikeOn and W.GREEN or W.GREY,
+            sub = strikeOn and (info.strike and ("one more weapon hit every %s sec"):format(f(info.strike.cd)) or ("|cffff8000" .. (info.strikeWhy or "") .. "|r"))
+                or "only your auto-attack swings",
+            cols = { "", "", "" },
+            onClick = function() ns.db().setupStrike = not strikeOn; refresh() end,
+            tooltip = function(tt)
+                tt:AddLine("Stormstrike's weapon hit", 1, 1, 1)
+                tt:AddLine("Stormstrike hits with your weapon, so the weapon buff changes it: Rockbiter's attack power makes it bigger, and Flametongue fire and Windfury can go off on it like on a normal swing.", 1, 0.82, 0, true)
+                tt:AddLine("Only what the BUFF adds to Stormstrike is counted, not Stormstrike's own damage (that's the same with any buff).", 1, 0.82, 0, true)
+                tt:AddLine("On: counted (you press Stormstrike on cooldown). Off: only your auto-attack swings. Click to switch. Also: /es stormstrike", 0.6, 0.6, 0.6, true)
+                W.AddNote(tt, "Flametongue and Windfury going off on Stormstrike is an old Classic rule, not tested in Forever yet.")
+            end,
+        },
+        {
+            icon = "Interface\\Icons\\Spell_Fire_SearingTotem", name = "Searing Totem: " .. (searingOn and "on" or "off"),
+            nameColor = searingOn and W.GREEN or W.GREY,
+            sub = searingOn and (info.searing and ("+%s DPS next to Windfury Totem or no totem"):format(f(info.searing.dps, 1)) or ("|cffff8000" .. (info.searingWhy or "") .. "|r"))
+                or "not counted (solo you often skip it)",
+            cols = { "", "", "" },
+            onClick = function() ns.db().setupSearing = not searingOn; refresh() end,
+            tooltip = function(tt)
+                tt:AddLine("Searing Totem", 1, 1, 1)
+                tt:AddLine("Searing Totem does the same damage with any weapon buff. It only matters here because Flametongue Totem takes your Fire totem spot: with Windfury Totem or no totem you could ALSO drop Searing.", 1, 0.82, 0, true)
+                tt:AddLine("Off (the default): not counted. Good for solo leveling, when it costs too much mana for short fights. On: added to the No totem and Windfury Totem columns, for long fights and groups. Click to switch. Also: /es searing", 0.6, 0.6, 0.6, true)
+                W.AddNote(tt, "Totem mana isn't counted.")
+            end,
+        },
+    }
+end
+
+-- All of the comparison's rows. Returns rows, best (for the chip).
+function ns.SetupRows(p, refresh)
+    local SU = ns.Setup
+    local rows, best, why, info = SU.Compare(p)
+    local out = {}
+    if #rows == 0 or not best then
+        out[#out + 1] = { header = "Weapon buff + totem" }
+        out[#out + 1] = { name = "Can't compare yet", sub = (why and (why.all or why.WFT)) or "nothing learned yet", dim = true, cols = { "-", "-", "-" } }
+        return out, best
+    end
+    local counted = "your swings" .. (info.strike and " + Stormstrike hit" or "") .. (info.searing and " + Searing Totem" or "")
+    out[#out + 1] = { header = "Steady: DPS the weapon buff + totem add (" .. counted .. ")" }
+    for _, r in ipairs((tableRows(rows, best, why, info, "dps"))) do out[#out + 1] = r end
+    out[#out + 1] = { header = "Burst: a good swing (it crits, every proc goes off)" }
+    for _, r in ipairs((tableRows(rows, best, why, info, "good"))) do out[#out + 1] = r end
+    out[#out + 1] = { header = "Burst: the best swing (every hit crits too)" }
+    for _, r in ipairs((tableRows(rows, best, why, info, "best"))) do out[#out + 1] = r end
+    for _, r in ipairs(switchRows(info, refresh)) do out[#out + 1] = r end
+    for _, k in ipairs({ "WFT", "FTT" }) do
+        if why[k] then out[#out + 1] = { name = "|cff9d9d9dNot tested:|r " .. why[k], dim = true, cols = { "", "", "" } } end
+    end
+    return out, best
 end
 
 -- The totem rules, as one info row (nothing to click any more).
@@ -262,14 +366,9 @@ end
 function T.Update(page)
     local p = ns.Profile.Player()
     local rows = {}
-    -- The whole damage mix first: it's the real answer.
-    local best
-    if ns.Setup then
-        local setupRows
-        setupRows, best = ns.Setup.Rows(p)
-        for _, r in ipairs(setupRows) do rows[#rows + 1] = r end
-    end
-    for _, r in ipairs(ns.PairingRows(p)) do rows[#rows + 1] = r end
+    -- Weapon buff + totem: steady DPS and burst.
+    local setupRows, best = ns.SetupRows(p, function() T.Update(page) end)
+    for _, r in ipairs(setupRows) do rows[#rows + 1] = r end
     local list = ns.ImbueMath.Compare(p)
     local ctx = ns.ImbueMath.lastCtx
     if ctx and ctx.removedRB then
@@ -285,7 +384,7 @@ function T.Update(page)
     end
 
     page.chips[1]:Set("Level", tostring(p.level))
-    page.chips[2]:Set("Best setup", best and ns.Setup.Short(best) .. " (" .. f(best.cell.total, 0) .. " DPS)" or "-",
+    page.chips[2]:Set("Best setup", best and ns.Setup.Short(best) .. " (+" .. f(best.cell.dps, 1) .. " DPS)" or "-",
         best and W.GREEN or nil)
     local w = p.weapon
     page.chips[3]:Set("Main hand", w and w.min and (f(w.min) .. "-" .. f(w.max) .. " @ " .. f(w.speed or 0, 2)) or "no weapon")

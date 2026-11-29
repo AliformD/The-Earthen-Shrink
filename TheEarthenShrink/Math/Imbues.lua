@@ -338,6 +338,79 @@ function M.CalcOne(key, im, p, ctx)
     return c
 end
 
+M.Data = imbueData   -- also used by Math/Setup.lua
+
+---------------------------------------------------------------------------
+-- Burst: one lucky swing
+---------------------------------------------------------------------------
+-- Angel's idea: the averages above say which buff wins over many swings,
+-- but Windfury can "clobber" someone in one moment. So for one swing we
+-- also work out:
+--   good = the swing lands and crits, and every proc goes off (Windfury
+--          Weapon, Windfury Totem, Frostbrand). The extra attacks land and
+--          crit at your normal chances, like they would on average.
+--   best = all of that AND every hit crits (extra attacks, fire too).
+-- Both include the plain weapon damage, so it's "how big is the number".
+-- key = weapon buff ("RB", "FT", "FB", "WF" or nil = none), im = its
+-- numbers (M.Data), use = totem: "WFT", "FTT" or nil.
+-- Returns { good, best, goodChance, bestChance, procs = n extra attacks, lines }.
+function M.Burst(p, ctx, key, im, use)
+    local R, w, f = M.RULES, p.weapon, ns.fmt
+    local avgW = (w.min + w.max) / 2
+    local critM, fireCritM = 1 + R.meleeCritBonus, 1 + R.spellCritBonus
+    local critC = math.min(1, (p.meleeCrit or 0) / 100)
+    local fireC = math.min(1, (p.spellCrit or 0) / 100)
+    local buffAP = (key == "RB" and im and im.ap) or 0
+    local function raw(extraAP) return avgW + (ctx.ap + buffAP + (extraAP or 0)) / R.apPerDps * w.speed end
+
+    -- Fire or frost on every hit (Flametongue Weapon / Totem), and on a
+    -- chance (Frostbrand: in a burst moment we say it went off).
+    local fire, fireNames = 0, {}
+    if key == "FT" and im then
+        fire = fire + M.FlametonguePerHit("FT", im, p); fireNames[#fireNames + 1] = "Flametongue"
+    end
+    if use == "FTT" and ctx.ftTotem then
+        fire = fire + ctx.ftTotem.perHit; fireNames[#fireNames + 1] = "Flametongue Totem"
+    end
+    local frost, frostChance = 0, 1
+    if key == "FB" and im then
+        frostChance = (im.chance or (R.fbPPM * w.speed / 60 * 100)) / 100
+        frost = (im.min + im.max) / 2 + (p.sp and p.sp.Frost or 0) * R.fbCoef
+    end
+
+    -- Extra attacks that can go off on this swing.
+    local procs = {}
+    if key == "WF" and im then procs[#procs + 1] = { name = "Windfury Weapon", chance = im.chance, attacks = im.attacks, ap = im.ap } end
+    if use == "WFT" and ctx.totem then procs[#procs + 1] = { name = "Windfury Totem", chance = ctx.totem.chance, attacks = ctx.totem.attacks, ap = ctx.totem.ap } end
+
+    -- The first swing: crits in both.
+    local first = raw(0) * critM
+    local good = first + fire * ctx.fireCrit + frost * ctx.fireCrit
+    local best = first + (fire + frost) * fireCritM
+    -- How often: the swing lands and crits, every proc goes off...
+    local goodChance = ctx.land * critC * (frost > 0 and frostChance or 1)
+    -- ...and for "best", every extra hit lands and crits too.
+    local bestChance = goodChance * ((fire + frost > 0) and fireC or 1)
+    local extra = 0
+    local L = {}
+    L[#L + 1] = { "Swing (crit)", f(first) }
+    if fire > 0 then L[#L + 1] = { table.concat(fireNames, " + ") .. " fire", f(fire, 1) .. " (" .. f(fire * fireCritM, 1) .. " if it crits)" } end
+    if frost > 0 then L[#L + 1] = { "Frostbrand goes off", f(frost, 1) .. " frost (" .. f(frost * fireCritM, 1) .. " if it crits)" } end
+    for _, pr in ipairs(procs) do
+        local one = raw(pr.ap)
+        -- Extra attacks get the fire too (and Frostbrand's chance).
+        good = good + pr.attacks * ctx.land * (one * ctx.crit + (fire + frost * frostChance) * ctx.fireCrit)
+        best = best + pr.attacks * (one * critM + (fire + frost) * fireCritM)
+        extra = extra + pr.attacks
+        goodChance = goodChance * pr.chance / 100
+        local each = ctx.land * critC * ((fire + frost > 0) and fireC or 1) * (frost > 0 and frostChance or 1)
+        bestChance = bestChance * pr.chance / 100 * each ^ pr.attacks
+        L[#L + 1] = { pr.name .. " goes off", ("%s extra attack%s, %s each (%s if it crits)"):format(
+            f(pr.attacks), pr.attacks == 1 and "" or "s", f(one), f(one * critM)) }
+    end
+    return { good = good, best = best, goodChance = goodChance, bestChance = bestChance, procs = extra, lines = L }
+end
+
 ---------------------------------------------------------------------------
 -- Weapon buff + ONE totem (the Weapon Buffs tab's table)
 ---------------------------------------------------------------------------

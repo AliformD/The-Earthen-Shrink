@@ -991,26 +991,46 @@ assert(ns.SpellMath.RULES.strikePct == 1.0 and ns.Rotation.RULES.strikeCooldown 
 -- Best setup
 C_Spell.GetSpellName = function(id) return ({ [8512] = "Windfury Totem", [8227] = "Flametongue Totem", [3599] = "Searing Totem", [8190] = "Magma Totem" })[id] end
 local SU = ns.Setup
-SlashCmdList.THEEARTHENSHRINK("aoe 1")
-local rowsS, bestS, whyS = SU.Compare(ns.Profile.Player())
-assert(#rowsS > 0 and bestS, "setup has a best")
+-- Scoped to the weapon buff + totem: no shocks, shield or bolts.
+local rowsS, bestS, whyS, infoS = SU.Compare(ns.Profile.Player())
+assert(#rowsS == 5 and rowsS[1].buff == "none" and bestS, "setup has a best")
+assert(infoS.strike and not infoS.searing, "defaults: Stormstrike on, Searing off")
 for _, row in ipairs(rowsS) do
   for _, ch in ipairs(SU.CHOICES) do
     local cell = row.cells[ch.key]
     if cell then
-      assert(cell.fire ~= "MT", "no Magma with 1 enemy")
-      if ch.key == "FTT" then assert(not cell.fire, "Flametongue Totem takes the Fire spot") end
-      print(("  setup 1 enemy: %-60s %.1f"):format(SU.Label(row, ch, cell), cell.total))
+      assert(cell.searing == 0, "Searing off by default")
+      assert(math.abs(cell.dps - cell.swing - cell.strike) < 1e-9)
+      assert(cell.burst and cell.burst.best >= cell.burst.good and cell.burst.good > 0, "burst numbers")
+      print(("  setup: %-50s +%.2f DPS  burst good %.0f (1 in %.0f) best %.0f (1 in %.0f)"):format(SU.Label(row, ch, cell), cell.dps,
+        cell.burst.good, 1 / cell.burst.goodChance, cell.burst.best, 1 / cell.burst.bestChance))
     end
   end
 end
+-- Burst: Windfury Weapon + Windfury Totem is the biggest best swing.
+local wfRow
+for _, row in ipairs(rowsS) do if row.buff == "WF" then wfRow = row end end
+for _, row in ipairs(rowsS) do
+  for _, cell in pairs(row.cells) do assert(cell.burst.best <= wfRow.cells.WFT.burst.best + 1e-9, "WF + WF Totem has the max burst") end
+end
+assert(wfRow.cells.WFT.burst.procs == 3, "2 weapon + 1 totem extra attacks")
 print("  best:", SU.Short(bestS))
-SlashCmdList.THEEARTHENSHRINK("aoe 4")
-assert(ns.SpellMath.Enemies() == 4)
-local rows4 = SU.Compare(ns.Profile.Player())
-local sawMagma = false
-for _, row in ipairs(rows4) do for _, cell in pairs(row.cells) do if cell.fire == "MT" then sawMagma = true end end end
-assert(sawMagma, "Magma tried with 4 enemies (and wins over Searing here)")
+-- Stormstrike off: smaller numbers, same burst.
+SlashCmdList.THEEARTHENSHRINK("stormstrike off")
+local rowsN = SU.Compare(ns.Profile.Player())
+assert(rowsN[2].cells.none.strike == 0 and rowsN[2].cells.none.dps < rowsS[2].cells.none.dps, "Stormstrike off")
+SlashCmdList.THEEARTHENSHRINK("stormstrike on")
+-- Searing on: added to No totem and Windfury Totem, never to Flametongue Totem.
+SlashCmdList.THEEARTHENSHRINK("searing on")
+local rowsT, _, _, infoT = SU.Compare(ns.Profile.Player())
+assert(infoT.searing and infoT.searing.dps > 0, "Searing counted")
+for _, row in ipairs(rowsT) do
+  if row.cells.none then assert(row.cells.none.searing > 0) end
+  if row.cells.WFT then assert(row.cells.WFT.searing > 0) end
+  if row.cells.FTT then assert(row.cells.FTT.searing == 0, "Flametongue Totem takes the Fire spot") end
+end
+SlashCmdList.THEEARTHENSHRINK("searing off")
+assert(not SU.CountSearing())
 SlashCmdList.THEEARTHENSHRINK("aoe 1")
 assert(not ns.ImbueMath.override, "override cleared")
 -- Weapon buff + one totem table
