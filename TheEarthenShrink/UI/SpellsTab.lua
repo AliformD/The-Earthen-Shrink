@@ -4,7 +4,8 @@
 -- damage per mana and DPS. The bar next to "Per Mana" is coloured by school.
 -- "Best per mana" only counts ranks you'd really cast: a rank needs at least
 -- half the DPS of that spell's top rank (so Lightning Bolt Rank 1 is shown
--- but never picked).
+-- but never picked). If two ranks are within 3% per mana, the one that does
+-- more damage per cast wins (Flame Shock R4 over R3).
 
 local _, ns = ...
 local W = ns.Widgets
@@ -182,10 +183,12 @@ function T.Update(page)
             -- Lightning Shield and Fire Nova depend on hits/enemies, so they
             -- aren't picked as the plain "best per mana".
             local plain = e.spell.kind == "spell" and not e.spell.aoe
-            if plain and c.useful and (not best or c.dpm > best.c.dpm) then best = e end
             if plain and (not bestDps or c.dps > bestDps.c.dps) then bestDps = e end
         end
     end
+    best = ns.SpellMath.PickBestPerMana(entries, "dpm", function(e)
+        return not e.locked and e.spell.kind == "spell" and not e.spell.aoe
+    end)
     local refDmg = best
 
     page.chips[1]:Set("Max mana", f(p.mana))
