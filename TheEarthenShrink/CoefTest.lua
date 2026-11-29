@@ -151,8 +151,9 @@ end
 -- nil = there is no rule we know of (weapon buffs and totems).
 function T.RuleCoef(t)
     if t.part == "proc" then
-        local c = ns.db().ftCoef
-        return (c and c > 0) and c or nil
+        -- Flametongue Weapon: the share Angel measured in game.
+        if t.spell and t.spell.key == "FT" then return ns.ImbueMath.RULES.ftCoef end
+        return nil
     end
     if t.part == "totem" then return nil end
     local directC, dotC = ns.SpellMath.RuleCoefficients(t.spell, t.rank)

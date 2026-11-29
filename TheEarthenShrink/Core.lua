@@ -6,7 +6,7 @@
 -- Think of it like a static class in C# that every file can add methods to.
 
 local ADDON, ns = ...
-ns.VERSION = "0.18.0"
+ns.VERSION = "0.19.0"
 
 ---------------------------------------------------------------------------
 -- Small helpers
@@ -81,28 +81,15 @@ local DEFAULTS = {
     simBuffs = "with",
     simUseFlameShock = true,
 
-    -- Weapon buff comparison settings (change them on the Weapon Buffs tab).
-    -- Is a Shaman putting down Windfury Totem in your group?
-    wfTotem = false,
-    -- Do Windfury Totem and Windfury Weapon both work at once? Yes since
-    -- the shaman patch (Angel, in game 2026-11-13).
-    wfStacks = true,
-    -- Is Flametongue Totem down in your group? And does it stack with
-    -- Flametongue Weapon? Yes: the totem matching your weapon buff stacks
-    -- (Angel, in game 2026-11-13). But you only get ONE of Windfury Totem
-    -- or Flametongue Totem (see Math/Imbues.lua, M.WithTotems).
-    ftTotem = false,
-    ftStacks = true,
-    -- Best setup comparer (Math/Setup.lua): enemies in the fight (1 = one
-    -- target; 2+ also tests Magma Totem) and other melee in your party.
-    setupTargets = 1,
-    groupMelee = 3,
+    -- The totem rules are settled now (game released), so they aren't
+    -- settings any more: see Math/Imbues.lua and Math/Setup.lua.
+    -- Enemies in the fight (Spells tab button, /es aoe 3). Fire Nova, Magma
+    -- Totem and Chain Lightning use it, and the best setup on the Weapon
+    -- Buffs tab (Magma Totem at 2+).
+    enemies = 1,
     -- Warn when Windfury Totem and Flametongue Totem are both down (one is
     -- wasted). Switch with /es wastedwarn.
     wastedWarn = true,
-    -- 🔶 UNVERIFIED: how much of your Fire spell power Flametongue adds to
-    -- each hit (0.1 = 10%). 0 until someone tests it in Forever.
-    ftCoef = 0,
     -- How many main-hand swings the comparison simulates.
     swings = 50,
     -- How often the mob you fight hits you, in seconds. Each hit pops one
@@ -262,6 +249,6 @@ SlashCmdList.THEEARTHENSHRINK = function(msg)
     elseif msg == "check" then
         ns.SpellData.PrintCheck()
     else
-        ns.say("commands: /es (open), /es spells, /es weapon, /es totems, /es healing, /es sim, /es test, /es meter, /es changes, /es talents, /es buffs, /es inspect, /es check, /es minimap, /es minimap reset, /es sound, /es sound test, /es totemtest, /es totemtest clear, /es sptooltip on|off, /es wftotem on|off, /es wfstack on|off, /es fttotem on|off, /es ftstack on|off, /es ftcoef 0.1, /es swings 50, /es setup, /es aoe 3, /es groupmelee 2, /es wastedwarn on|off, /es swing 1.7")
+        ns.say("commands: /es (open), /es spells, /es weapon, /es totems, /es healing, /es sim, /es test, /es meter, /es changes, /es talents, /es buffs, /es inspect, /es check, /es minimap, /es minimap reset, /es sound, /es sound test, /es totemtest, /es totemtest clear, /es sptooltip on|off, /es swings 50, /es setup, /es aoe 3, /es wastedwarn on|off, /es swing 1.7")
     end
 end
