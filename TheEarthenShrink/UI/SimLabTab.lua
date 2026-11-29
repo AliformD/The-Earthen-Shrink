@@ -816,7 +816,6 @@ local function weaponRows(p, q, why, opts)
         local ch, chCol = change(nowDps, c and c.dps, 1)
         local sub = e.rank and ("Rank " .. e.rank.rank) or "Not learned yet"
         if not c then sub = sub .. " · |cffff8000" .. (e.reason or "?") .. "|r"
-        elseif e.key == "WF" and ctx and ctx.ftTotem then sub = sub .. " · extra attacks get totem fire too"
         elseif e.key == "FT" then sub = sub .. " · uses spell crit" end
         rows[#rows + 1] = {
             icon = e.rank and e.rank.icon, name = e.name, sub = sub, dim = not c,
@@ -835,7 +834,7 @@ local function weaponRows(p, q, why, opts)
                 tt:AddLine(" ")
                 W.AddMath(tt, c.lines)
                 if e.key == "WF" then
-                    W.AddNote(tt, "Each Windfury extra attack is a full hit, so anything that adds damage to every hit (like Flametongue Totem) is added to the extra attacks too. Turn Flametongue Totem on below to see it.")
+                    W.AddNote(tt, "Each Windfury extra attack is a full hit, so anything that adds damage to every hit (like Flametongue Totem) is added to the extra attacks too. The Weapon Buffs tab shows each buff with each totem.")
                 elseif e.key == "FT" then
                     W.AddNote(tt, "Flametongue's fire uses your spell crit (from Intellect), not melee crit. Only one weapon buff fits on a weapon, so Flametongue Weapon and Windfury Weapon can't both be on your main hand.")
                 end
@@ -881,17 +880,6 @@ local function weaponRows(p, q, why, opts)
         end
     end
 
-    -- Group settings (same ones as the Weapon Buffs tab), so you can see
-    -- what a Flametongue or Windfury Totem in the group does.
-    for _, r in ipairs(ns.ImbueSettingRows(p)) do
-        if r.header then
-            r.header = "Your group (click a row to change it)"
-        elseif r.cols then
-            r.cols = { "", "", r.cols[2] }
-            r.colColors = { nil, nil, r.colColors and r.colColors[2] }
-        end
-        rows[#rows + 1] = r
-    end
     return rows
 end
 

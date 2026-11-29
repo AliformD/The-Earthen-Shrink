@@ -32,6 +32,7 @@ local function totemPulse(spell, rank, p)
     end
     return avg
 end
+M.Pulse = totemPulse   -- also used by Math/RankCheck.lua
 
 -- Searing Totem damage per second at your level (nil if not learned or
 -- its tooltip couldn't be read). Used to compare with Flametongue Totem.
@@ -125,6 +126,52 @@ function M.Calc(spell, rank, p, refDmg, refHeal)
         end
     end
     return out
+end
+
+-- Magma Totem as a row on the Spells tab, so it can be compared with Fire
+-- Nova and Chain Lightning. Numbers for ONE enemy (the Spells tab then
+-- multiplies by the enemies). Returns a calc like SpellMath.Calc, or nil.
+--   expected = damage to one enemy over its full time
+--   dps      = damage per second to one enemy while it's down
+--   dpsCasting = nil (the damage comes later, like Lightning Shield)
+function M.MagmaCalc(spell, rank, p)
+    rank = ns.TalentMods and ns.TalentMods.AdjustRank(rank, p) or rank
+    local t = rank and rank.totem
+    if not (t and t.min and rank.mana and rank.mana > 0) then return nil end
+    local interval = t.interval or M.RULES.magmaInterval
+    local perPulse = totemPulse(spell, rank, p)
+    local duration = t.duration or 20
+    local pulses = math.floor(duration / interval)
+    local c = { totemCalc = true }
+    c.perPulse, c.interval, c.pulses, c.duration = perPulse, interval, pulses, duration
+    c.intervalGuess = t.interval == nil
+    c.mana = rank.mana
+    c.expected = perPulse * pulses
+    c.dpm = c.expected / rank.mana
+    c.dps = perPulse / interval
+    c.time = M.RULES.totemGcd
+    c.every = duration
+    c.manaPct = p.mana and p.mana > 0 and rank.mana / p.mana * 100 or nil
+    c.castsPerBar = p.mana and math.floor(p.mana / rank.mana) or nil
+    c.dmgPerBar = c.castsPerBar and c.castsPerBar * c.expected or nil
+    return c
+end
+
+-- Tooltip lines for M.MagmaCalc.
+function M.MagmaLines(c)
+    local L = {
+        { "Damage per pulse, each enemy", f(c.perPulse, 1) },
+        ("One pulse every %s sec%s, %d pulses in %s sec"):format(f(c.interval, 1),
+            c.intervalGuess and " (|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t guess)" or "", c.pulses, f(c.duration)),
+        { "Full time, one enemy", f(c.single and c.single.expected or c.expected) },
+    }
+    for _, l in ipairs(c.aoeLines or {}) do L[#L + 1] = l end
+    L[#L + 1] = { ("Full time, %d enem%s"):format(c.enemies or 1, (c.enemies or 1) == 1 and "y" or "ies"), f(c.expected) }
+    L[#L + 1] = ("%s ÷ %s mana = %s damage per mana"):format(f(c.expected), f(c.mana), f(c.dpm, 2))
+    L[#L + 1] = ("DPS while it's down: %s"):format(f(c.dps, 1))
+    L[#L + 1] = "It only takes 1 sec of your time (totem global cooldown), and it keeps pulsing while you do other things. That's why Burst shows -."
+    L[#L + 1] = "Enemies have to stay near the totem the whole time to get all the pulses."
+    return L
 end
 
 -- Fire Nova: how many enemies before it beats your best single-target spell.

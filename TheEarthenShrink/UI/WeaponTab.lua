@@ -1,9 +1,9 @@
 -- The Earthen Shrink: Weapon Buffs tab
 --
--- Shows Rockbiter, Flametongue, Frostbrand and Windfury at the highest rank
--- for your level. Each one is tested on 50 simulated main-hand swings with
--- your real gear (see Math/Imbues.lua), and the best is marked.
--- Below that are the settings the math depends on (click to change).
+-- Top: your whole damage mix with each weapon buff and each totem choice
+-- (Math/Setup.lua). Then the DPS each weapon buff + ONE totem adds to your
+-- swings, tested on 50 simulated swings (Math/Imbues.lua, M.Pairings).
+-- Rules that are settled (game released) are not settings any more.
 
 local _, ns = ...
 local W = ns.Widgets
@@ -67,90 +67,96 @@ function ns.ImbueRows(p, list)
     return rows
 end
 
--- Settings rows. Click one to change it.
-function ns.ImbueSettingRows(p)
-    local set, IM = ns.db(), ns.ImbueMath
-    local rows = { { header = "Settings (click a row to change it)" } }
-    local totem, why = IM.TotemProc(p)
-    rows[#rows + 1] = {
-        icon = (totem and totem.rank.icon) or "Interface\\Icons\\Spell_Nature_Windfury", name = "Windfury Totem in your group",
-        sub = set.wfTotem and (totem and ("On · %d%% chance, %d extra attack(s), +%d AP (tooltip)"):format(totem.chance, totem.attacks, totem.ap)
-            or ("|cffff8000On, but " .. (why or "?") .. "|r")) or "Off",
-        cols = { "", set.wfTotem and "On" or "Off" },
-        colColors = { nil, set.wfTotem and W.GREEN or W.GREY },
-        onClick = function() IM.Slash("wftotem") end,
-        tooltip = function(tt)
-            tt:AddLine("Windfury Totem in your group", 1, 1, 1)
-            tt:AddLine("Turn this on if a Shaman (you or someone else) keeps Windfury Totem down. Then every buff is tested with the totem's extra attacks too.", 1, 0.82, 0, true)
-            W.AddNote(tt, "Also: /es wftotem on or /es wftotem off")
-        end,
-    }
-    rows[#rows + 1] = {
-        icon = 136018, name = "Totem stacks with Windfury Weapon",
-        sub = set.wfStacks and "Yes · live since the shaman patch (Angel saw it)" or "No · old rule: Windfury Weapon turns off the totem for you",
-        cols = { "", set.wfStacks and "Yes" or "No" },
-        colColors = { nil, set.wfStacks and W.GREEN or W.GREY },
-        onClick = function() IM.Slash("wfstack") end,
-        tooltip = function(tt)
-            tt:AddLine("Does Windfury Totem stack with Windfury Weapon?", 1, 1, 1)
-            tt:AddLine("Since the shaman patch both work for you (Angel saw it in game). The totem gives fewer extra attacks than the weapon buff, so read both tooltips. Only matters when Windfury Totem is on.", 1, 0.82, 0, true)
-            W.AddNote(tt, "|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t We assume each one rolls its own chance on every hit. Also: /es wfstack on|off")
-        end,
-    }
-    -- Flametongue Totem, and whether it stacks with Flametongue Weapon.
-    local ftt, fttWhy = IM.FtTotem(p)
-    local searing = ns.TotemMath.SearingDps(p)
-    local fttDps = ftt and p.weapon and p.weapon.speed and (ftt.perHit / p.weapon.speed) or nil
-    rows[#rows + 1] = {
-        icon = (ftt and ftt.rank.icon) or 136040, name = "Flametongue Totem in your group",
-        sub = set.ftTotem and (ftt and ("On · +%s fire per hit (about %s DPS)%s"):format(f(ftt.perHit, 1), f(fttDps, 1),
-                searing and (" · Searing Totem: " .. f(searing, 1) .. " DPS") or "")
-            or ("|cffff8000On, but " .. (fttWhy or "?") .. "|r")) or "Off",
-        cols = { "", set.ftTotem and "On" or "Off" },
-        colColors = { nil, set.ftTotem and W.GREEN or W.GREY },
-        onClick = function() IM.Slash("fttotem") end,
-        tooltip = function(tt)
-            tt:AddLine("Flametongue Totem in your group", 1, 1, 1)
-            tt:AddLine("Turn on if Flametongue Totem is down. Its fire is added to every swing. It takes the Fire totem spot, so compare it with Searing Totem.", 1, 0.82, 0, true)
-            if ftt then
-                W.AddMath(tt, ftt.lines)
-                tt:AddDoubleLine("Flametongue Totem (your swings)", f(fttDps, 1) .. " DPS", 1, 0.82, 0, 1, 1, 1)
-            end
-            if searing then tt:AddDoubleLine("Searing Totem (Totems tab)", f(searing, 1) .. " DPS", 1, 0.82, 0, 1, 1, 1) end
-            W.AddNote(tt, "Before misses and crits. Also: /es fttotem on|off")
-        end,
-    }
-    rows[#rows + 1] = {
-        icon = 135814, name = "Flametongue Totem stacks with the weapon buff",
-        sub = set.ftStacks and "Yes · both add fire to every hit (Angel saw it after the patch)" or "No · the weapon buff replaces the totem's fire",
-        cols = { "", set.ftStacks and "Yes" or "No" },
-        colColors = { nil, set.ftStacks and W.GREEN or W.GREY },
-        onClick = function() IM.Slash("ftstack") end,
-        tooltip = function(tt)
-            tt:AddLine("Do Flametongue Totem and Flametongue Weapon stack?", 1, 1, 1)
-            tt:AddLine("Since the shaman patch the totem that matches your weapon buff stacks with it (Angel saw it in game). But you only get ONE of Windfury Totem or Flametongue Totem, even if both are down.", 1, 0.82, 0, true)
-            W.AddNote(tt, "Only matters when Flametongue Totem is on. Also: /es ftstack on|off")
-        end,
-    }
-    local coef = set.ftCoef or 0
-    -- A saved SP Test result for Flametongue Weapon wins over this setting.
-    local ftRank = ns.SpellData.Best("FT", p.level or 1)
-    local tested = ftRank and ns.CoefTest and ns.CoefTest.Saved("FT", ftRank.rank).proc
-    rows[#rows + 1] = {
-        icon = 135814, name = "Flametongue spell power bonus",
-        sub = tested and ("|cff1eff00Using your SP Test: %s per spell power|r · this setting is not used"):format(f(tested.coef or 0, 2))
-            or "|cffff8000Unverified|r · share of your Fire spell power added to each Flametongue hit",
-        cols = { "", f(coef * 100, 0) .. "%" },
-        colColors = { nil, coef > 0 and W.ORANGE or W.GREY },
-        onClick = function() IM.CycleFtCoef() end,
-        tooltip = function(tt)
-            tt:AddLine("Flametongue spell power bonus (unverified)", 1, 1, 1)
-            tt:AddLine("Players say Flametongue gets stronger with spell power, but nobody has shown the number for Forever yet. It's 0% until we test it. Click to try other values and see how the ranking changes.", 1, 0.82, 0, true)
-            tt:AddDoubleLine("Your Fire spell power", f(p.sp and p.sp.Fire or 0), 1, 0.82, 0, 1, 1, 1)
-            W.AddNote(tt, "Exact value: /es ftcoef 0.1 (= 10%)")
-        end,
-    }
+-- Weapon buff + ONE totem, measured on your swings only.
+-- Columns: Neither / + WF Totem / + FT Totem (DPS added to your swings).
+local CHOICE_COLS = { { field = "alone", name = "no totem" }, { field = "wft", name = "Windfury Totem" }, { field = "ftt", name = "Flametongue Totem" } }
+
+function ns.PairingRows(p)
+    local IM = ns.ImbueMath
+    local list, why, none = IM.Pairings(p)
+    local rows = { { header = "DPS added to your swings: weapon buff + one totem (you only get one of the two)" } }
+    -- The best cell in the whole table.
+    local top
+    for _, e in ipairs(list) do
+        for _, c in ipairs(CHOICE_COLS) do
+            local v = e[c.field]
+            if v and (not top or v.dps > top.dps) then top = { dps = v.dps, e = e, c = c } end
+        end
+    end
+    -- Totems on their own, with no weapon buff (for reference).
+    if none and (none.wft or none.ftt) then
+        rows[#rows + 1] = {
+            icon = 136018, name = "No weapon buff", dim = true,
+            sub = "The totem on its own",
+            cols = { "-", none.wft and ("+" .. f(none.wft.dps, 1)) or "-", none.ftt and ("+" .. f(none.ftt.dps, 1)) or "-" },
+            colColors = { W.GREY, W.GREY, W.GREY },
+            tooltip = function(tt)
+                tt:AddLine("A totem with no weapon buff", 1, 1, 1)
+                tt:AddLine("What each totem adds to your swings by itself. The rows below add a weapon buff on top.", 1, 0.82, 0, true)
+            end,
+        }
+    end
+    for _, e in ipairs(list) do
+        local r = e.rank
+        local cols, colors = {}, {}
+        local rowBest
+        for i, c in ipairs(CHOICE_COLS) do
+            local v = e[c.field]
+            cols[i] = v and ("+" .. f(v.dps, 1)) or "-"
+            colors[i] = (top and top.e == e and top.c == c) and W.GREEN or (v and W.WHITE or W.GREY)
+            if v and (not rowBest or v.dps > rowBest.v.dps) then rowBest = { v = v, c = c } end
+        end
+        local isBest = top and top.e == e
+        local sub
+        if not r then sub = "Not available yet at this level"
+        elseif not e.alone then sub = "|cffff8000" .. (e.reason or "?") .. "|r"
+        else
+            sub = ("Rank %d · best with %s"):format(r.rank, rowBest.c.name)
+            if e.alone.calc.fromFallback then sub = sub .. " · |cffff8000built-in numbers|r" end
+        end
+        rows[#rows + 1] = {
+            icon = (r and r.icon) or ICON[e.key],
+            name = e.name .. (isBest and "  |cff1eff00(best)|r" or ""),
+            nameColor = isBest and W.GREEN or nil,
+            sub = sub, cols = cols, colColors = colors, dim = not e.alone,
+            meter = rowBest and top and top.dps > 0 and math.max(0, rowBest.v.dps) / top.dps or nil,
+            tooltip = function(tt)
+                tt:AddLine(e.name .. (r and ("  (Rank " .. r.rank .. ")") or ""), 1, 1, 1)
+                if r and r.desc then tt:AddLine(r.desc, 1, 0.82, 0, true) end
+                if not e.alone then
+                    tt:AddLine("Can't calculate: " .. (e.reason or "?"), 1, 0.3, 0.2, true)
+                    return
+                end
+                tt:AddLine(" ")
+                W.AddMath(tt, e.alone.calc.lines)
+                tt:AddLine(" ")
+                for _, c in ipairs(CHOICE_COLS) do
+                    local v = e[c.field]
+                    tt:AddDoubleLine("With " .. c.name, v and ("+" .. f(v.dps, 1) .. " DPS") or (why[c.field == "wft" and "WFT" or "FTT"] or "-"),
+                        1, 0.82, 0, v and 1 or 0.6, v and 1 or 0.6, v and 1 or 0.6)
+                end
+                W.AddNote(tt, "Every number starts from the same place (no buff, no totem), so you can compare them. Windfury Totem's extra attacks get your Flametongue fire too, and Flametongue Totem's fire is added to Windfury's extra attacks.")
+                W.AddNote(tt, "The 14 AP = 1 DPS, miss, dodge and crit rules are old Classic rules until we test them in Forever.")
+            end,
+        }
+    end
     return rows
+end
+
+-- The totem rules, as one info row (nothing to click any more).
+function ns.TotemRuleRow()
+    return {
+        icon = "Interface\\Icons\\Spell_Nature_Windfury", name = "Totem rules (confirmed in game)",
+        sub = "Each totem stacks with its own weapon buff · you only get ONE of Windfury or Flametongue Totem",
+        cols = { "", "", "" },
+        tooltip = function(tt)
+            tt:AddLine("How the totems work with weapon buffs", 1, 1, 1)
+            tt:AddLine("Windfury Totem stacks with Windfury Weapon, and Flametongue Totem stacks with Flametongue Weapon.", 1, 0.82, 0, true)
+            tt:AddLine("You can drop both totems, but you only get the buff of ONE: the one placed last (by you or another Shaman) replaces the other. So the addon tests one totem at a time.", 1, 0.82, 0, true)
+            tt:AddLine("Only your own damage is counted. In a party, Windfury Totem is the one to use: no other class has lots of spell power and auto attacks.", 1, 0.82, 0, true)
+            W.AddNote(tt, "Flametongue Weapon uses about 10% of your Fire spell power on each hit (you measured it with the tooltips).")
+        end,
+    }
 end
 
 -- Rows showing the numbers the math used, so you can check them.
@@ -227,18 +233,24 @@ function ns.ProfileRows(p)
     return rows
 end
 
+local COLS = {
+    { title = "No totem", width = 62 },
+    { title = "+WF Totem", width = 70 },
+    { title = "+FT Totem", width = 70 },
+}
+
 function T.Build(page)
     local width = ns.UI.CONTENT_W
     page.chips = W.Chips(page, 3, width)
     for _, c in ipairs(page.chips) do c:SetParent(page) end
-    page.list = W.List(page, width, 330, { { title = "Per swing", width = 70 }, { title = "+DPS", width = 70 } }, 2)
+    page.list = W.List(page, width, 330, COLS)
     page.list.frame:SetPoint("TOPLEFT", 0, -52)
     page.list:SetNameTitle("Buff")
 
     page.note = W.Text(page, "GameFontDisableSmall", nil, "LEFT")
     page.note:SetPoint("BOTTOMLEFT", 0, 4)
     page.note:SetPoint("RIGHT", -170, 0)
-    page.note:SetText("Hover a row for the math. Click a setting to change it. We assume you bought the highest rank for your level.")
+    page.note:SetText("Hover a row for the math. We assume you bought the highest rank for your level.")
 
     page.post = W.Button(page, "Post to chat", 150)
     page.post:SetPoint("BOTTOMRIGHT", 0, 0)
@@ -249,31 +261,34 @@ end
 
 function T.Update(page)
     local p = ns.Profile.Player()
+    local rows = {}
+    -- The whole damage mix first: it's the real answer.
+    local best
+    if ns.Setup then
+        local setupRows
+        setupRows, best = ns.Setup.Rows(p)
+        for _, r in ipairs(setupRows) do rows[#rows + 1] = r end
+    end
+    for _, r in ipairs(ns.PairingRows(p)) do rows[#rows + 1] = r end
     local list = ns.ImbueMath.Compare(p)
-    local best = list[1]
-    page.chips[1]:Set("Level", tostring(p.level))
-    page.chips[2]:Set("Best weapon buff", best and best.calc and (best.name:gsub(" Weapon", "") .. " +" .. f(best.calc.dps, 1) .. " DPS") or "-",
-        best and best.calc and W.GREEN or nil)
-    local w = p.weapon
-    page.chips[3]:Set("Main hand", w and w.min and (f(w.min) .. "-" .. f(w.max) .. " @ " .. f(w.speed or 0, 2)) or "no weapon")
-
-    local rows = ns.ImbueRows(p, list)
     local ctx = ns.ImbueMath.lastCtx
     if ctx and ctx.removedRB then
         rows[#rows + 1] = { header = ("Rockbiter is on now: took its %d AP out of your stats for the test"):format(ctx.removedRB) }
     end
-    if ctx and ctx.bothTotems then
-        rows[#rows + 1] = { header = (ns.TotemTracker and ns.TotemTracker.wastedNow) and ("|cffff4a3aWindfury and Flametongue Totem are both down: only %s counts (dropped last).|r"):format(ns.TotemTracker.wastedNow.active)
-            or "|cffff4a3aWindfury Totem and Flametongue Totem are both on: a player only gets one (the one dropped last). Each buff counts the better one.|r" }
+    -- Older ranks you know that have no upside left (UI/RankRows.lua).
+    for _, r in ipairs(ns.ImbueRankRows and ns.ImbueRankRows(p) or {}) do rows[#rows + 1] = r end
+    rows[#rows + 1] = { header = "Rules" }
+    rows[#rows + 1] = ns.TotemRuleRow()
+    for _, r in ipairs(ns.ProfileRows(p)) do
+        if r.cols then r.cols = { "", "", r.cols[2] }; r.colColors = r.colColors and { nil, nil, r.colColors[2] } end
+        rows[#rows + 1] = r
     end
-    if ns.Setup then
-        for _, r in ipairs(ns.Setup.Rows(p)) do rows[#rows + 1] = r end
-    end
-    for _, r in ipairs(ns.ImbueSettingRows(p)) do rows[#rows + 1] = r end
-    if ns.Setup then
-        for _, r in ipairs(ns.Setup.SettingRows()) do rows[#rows + 1] = r end
-    end
-    for _, r in ipairs(ns.ProfileRows(p)) do rows[#rows + 1] = r end
+
+    page.chips[1]:Set("Level", tostring(p.level))
+    page.chips[2]:Set("Best setup", best and ns.Setup.Short(best) .. " (" .. f(best.cell.total, 0) .. " DPS)" or "-",
+        best and W.GREEN or nil)
+    local w = p.weapon
+    page.chips[3]:Set("Main hand", w and w.min and (f(w.min) .. "-" .. f(w.max) .. " @ " .. f(w.speed or 0, 2)) or "no weapon")
     page.list:SetRows(rows)
 
     page.message = ns.Chat.Build(p, list)
