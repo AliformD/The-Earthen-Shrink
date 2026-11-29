@@ -80,6 +80,8 @@ local DEFAULTS = {
     -- included), "gear" = buffs you have on right now taken out.
     simBuffs = "with",
     simUseFlameShock = true,
+    simUseEarthShock = true,
+    simCooldowns = false,
 
     -- The totem rules are settled now (game released), so they aren't
     -- settings any more: see Math/Imbues.lua and Math/Setup.lua.

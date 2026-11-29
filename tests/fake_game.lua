@@ -54,6 +54,8 @@ function GetInventoryItemTexture() return 135000 end
 function GetSpellCritChance() return 4.5 end
 function GetCritChance() return 6.2 end
 function GetHitModifier() return 1 end
+function GetDodgeChance() return 4.1 end
+function GetParryChance() return 4.8 end
 function GetSpellHitModifier() return 1 end
 function UnitAttackPower() return 300, 40, 0 end
 function UnitAttackSpeed() return 3.6 end
@@ -1509,4 +1511,89 @@ do
   assert(not SimM.AnyTalentChanged(), "Real = back")
   T.SetView("total")
   print("elemental talents tests passed")
+end
+
+-- v0.22: Enhancement talents that change the mix ---------------------------------
+do
+  local TM, Ro, SimM = ns.TalentMods, ns.Rotation, ns.SimMath
+  ns.db().simStyle = "enh"
+  ns.db().simCooldowns = false
+  ns.db().simUseEarthShock = true
+  local me = ns.Profile.Player()
+  assert(me.dodge == 4.1 and me.parry == 4.8, "dodge and parry read")
+  local function run(pts, add)
+    local o = SimM.TalentOpts()
+    for k, v in pairs(pts) do o.talentPoints[k] = v end
+    local q = SimM.Apply(me, add or SimM.Empty(), o)
+    return Ro.Total(q, { style = Ro.STYLE_BY_ID.enh }), q
+  end
+  local function part(t, key) for _, p in ipairs(t.parts) do if p.key == key then return p end end end
+  assert(TM.RankNumber("Ancestral Knowledge", 3, "intellect by (%d+)%%") == 6, "rank number")
+  for _, m in ipairs(TM.ModsFor("LB")) do assert(m.talent ~= "Maelstrom Weapon", "Maelstrom isn't 'always cheaper'") end
+
+  -- Ancestral Knowledge: +10 Intellect in the Sim Lab = 10.6 with 3 points,
+  -- and your own Intellect isn't changed when the points are your real ones.
+  local addI = SimM.Empty(); addI.int = 10
+  local o = SimM.TalentOpts(); o.talentPoints["Ancestral Knowledge"] = 3
+  local real = me.realTalentPoints or TM.RealPoints() or {}
+  local qa = SimM.Apply(me, addI, o)
+  if (real["Ancestral Knowledge"] or 0) == 3 then
+    assert(math.abs(qa.int - (me.int + 10.6)) < 1e-6, "AK on added Intellect only")
+  else
+    assert(qa.int > me.int + 10.6 - 1e-6, "AK points added in Sim Lab raise your Intellect too")
+  end
+  local o0 = SimM.TalentOpts(); o0.talentPoints["Ancestral Knowledge"] = 0
+  local q0 = SimM.Apply(me, addI, o0)
+  assert(qa.int > q0.int, "more Intellect with Ancestral Knowledge")
+
+  -- Maelstrom Weapon: free bolts, no mana.
+  local noMW = run({ ["Maelstrom Weapon"] = 0 })
+  local mw = run({ ["Maelstrom Weapon"] = 5 })
+  local b = part(mw, "MWLB")
+  assert(b and b.mana == 0 and not b.usesMana and b.dps > 0 and mw.maelstrom.stacks == 5, "Maelstrom bolt")
+  assert(not part(noMW, "MWLB"), "no Maelstrom, no bolt")
+  print("Maelstrom:", b.sub, ("%.1f DPS"):format(b.dps))
+  -- Spell power is worth more with it.
+  local addS = SimM.Empty(); addS.sp = 50
+  local spGainMW = run({ ["Maelstrom Weapon"] = 5 }, addS).total - mw.total
+  local spGainNo = run({ ["Maelstrom Weapon"] = 0 }, addS).total - noMW.total
+  assert(spGainMW > spGainNo, "spell power worth more with Maelstrom")
+
+  -- Stormstrike: dodge/parry resets make it more often, and +20% buff.
+  local iss = run({ ["Improved Stormstrike"] = 2, ["Maelstrom Weapon"] = 5 })
+  local plain = run({ ["Improved Stormstrike"] = 0, ["Maelstrom Weapon"] = 5 })
+  assert(iss.strike.every < plain.strike.every and plain.strike.every == plain.strike.cd, "resets")
+  print("Stormstrike every", iss.strike.every, "instead of", plain.strike.cd)
+  local es = part(iss, "ES")
+  assert(es and es.strikeBuff and es.strikeBuff > 0, "Earth Shock gets the +20%")
+  -- Earth Shock off: the buff goes on the free bolt instead.
+  ns.db().simUseEarthShock = false
+  local noES = run({ ["Improved Stormstrike"] = 2, ["Maelstrom Weapon"] = 5 })
+  assert(not part(noES, "ES") and part(noES, "MWLB").strikeBuff, "buff on Maelstrom bolt")
+  assert(noES.manaNeed < iss.manaNeed, "less mana without Earth Shock")
+  print(("Earth Shock on: %.1f DPS, %.1f mana/s; off: %.1f DPS, %.1f mana/s"):format(iss.total, iss.spendPerSec, noES.total, noES.spendPerSec))
+  ns.db().simUseEarthShock = true
+
+  -- Rage of the Farseer with the Cooldowns switch.
+  local off = run({ ["Rage of the Farseer"] = 1 })
+  ns.db().simCooldowns = true
+  local on = run({ ["Rage of the Farseer"] = 1 })
+  assert(on.farseer and on.farseer.pct == 30 and on.total > off.total, "Rage of the Farseer")
+  assert(not run({ ["Rage of the Farseer"] = 0 }).farseer, "only with the talent")
+  -- Lightning Mastery: caster bolts faster.
+  local e0 = Ro.Total(SimM.Apply(me, SimM.Empty(), { talentPoints = { ["Lightning Mastery"] = 0 } }), { style = Ro.STYLE_BY_ID.ele })
+  local e1 = Ro.Total(SimM.Apply(me, SimM.Empty(), { talentPoints = { ["Lightning Mastery"] = 1 } }), { style = Ro.STYLE_BY_ID.ele })
+  assert(e1.total > e0.total, "Lightning Mastery")
+  ns.db().simCooldowns = false
+
+  -- The Sim Lab shows the new switches and weights still work.
+  local T = ns.Tabs.simlab
+  T.SetView("total")
+  local names = {}
+  for _, r in ipairs(sim.list.rows) do if r._shown and r.data and r.data.name then names[#names + 1] = r.data.name end end
+  local all = table.concat(names, " | ")
+  assert(all:find("Earth Shock: on") and all:find("Cooldowns: off"), all)
+  local w = Ro.Weights(me, SimM.Empty(), SimM.TalentOpts())
+  assert(w.rows.sp and w.rows.int, "weights")
+  print("enhancement talents tests passed")
 end
