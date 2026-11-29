@@ -324,7 +324,7 @@ local function buildSliders(page, top, height)
         tooltip = function(tt)
             tt:AddLine("Fight length", 1, 1, 1)
             tt:AddLine("How long one fight lasts: 10 to 30 sec, like killing mobs while questing. In a longer fight your mana can run out, so Intellect (more mana) is worth more.", 1, 0.82, 0, true)
-            W.AddNote(tt, "🔶 Mana you get back during the fight (Spirit, Mana Spring) isn't counted yet.")
+            W.AddNote(tt, "Mana you get back while fighting (Spirit, with Mindfulness / Improved Stormstrike) is counted. 🔶 Mana Spring isn't yet.")
         end,
     })
     page.fight:SetPoint("TOPLEFT", 10, y - 39)
@@ -968,11 +968,38 @@ local function totalRows(p, q, why, opts)
         cols = { f(a.manaFactor * 100) .. "%", f(b.manaFactor * 100) .. "%", "" }, colColors = { W.GREY, W.WHITE, W.GREY },
         tooltip = function(tt)
             tt:AddLine("Mana for one fight", 1, 1, 1)
-            tt:AddLine("The % is how much of your spell casting your mana bar pays for. Under 100% means spells get cut down, and more Intellect (mana) helps.", 1, 0.82, 0, true)
+            tt:AddLine("The % is how much of your spell casting your mana pays for. Under 100% means spells get cut down, and more Intellect (mana) or Spirit (mana back) helps.", 1, 0.82, 0, true)
             tt:AddLine(" ")
             tt:AddDoubleLine("Mana needed", f(b.manaNeed), 1, 0.82, 0, 1, 1, 1)
-            tt:AddDoubleLine("Your mana bar", f(b.manaHave), 1, 0.82, 0, 1, 1, 1)
-            W.AddNote(tt, "🔶 Mana you get back during the fight (Spirit, Mana Spring) isn't counted yet. Change the fight length on the left.")
+            tt:AddDoubleLine("Your mana bar", f(b.manaBar or b.manaHave), 1, 0.82, 0, 1, 1, 1)
+            tt:AddDoubleLine(("Mana back in %s sec of fighting"):format(f(b.fight)), ("%s (%s a sec)"):format(f(b.regenInFight or 0), f(b.regen or 0, 2)), 1, 0.82, 0, 1, 1, 1)
+            tt:AddLine(" ")
+            W.AddMath(tt, (ns.SimMath.RegenLines(q)))
+            W.AddNote(tt, "🔶 Mana Spring isn't counted yet. Change the fight length on the left.")
+        end,
+    }
+    -- Fighting non-stop: how long until the mana bar is empty?
+    local function oomText(t) return t.oom and (f(t.oom) .. " sec") or "never" end
+    local och, ocol = diff(a.oom or 1e9, b.oom or 1e9, 0)
+    rows[#rows + 1] = {
+        icon = "Interface\\Icons\\Spell_Nature_ManaRegenTotem", name = "Fighting non-stop, you run out after",
+        sub = b.oom and ("you spend %s a sec, get back %s a sec"):format(f(b.spendPerSec, 1), f(b.regen, 2))
+            or "your mana comes back as fast as you spend it",
+        cols = { oomText(a), oomText(b), (a.oom and b.oom) and och or "" }, colColors = { W.GREY, W.WHITE, ocol },
+        tooltip = function(tt)
+            tt:AddLine("How long you can keep going", 1, 1, 1)
+            tt:AddLine("Starting with full mana and doing your mix without a break: how long until you're out. This is where Spirit (with Mindfulness / Improved Stormstrike) shows up the most.", 1, 0.82, 0, true)
+            tt:AddLine(" ")
+            tt:AddDoubleLine("Mana bar", f(b.manaBar or 0), 1, 0.82, 0, 1, 1, 1)
+            if b.tide then
+                tt:AddDoubleLine("Mana Tide Totem (once)", ("+%s (%s × %d, minus %s to cast)"):format(f(b.tide.net), f(b.tide.perTick), b.tide.ticks, f(b.tide.cost)), 1, 0.82, 0, 1, 1, 1)
+            end
+            tt:AddDoubleLine("Spent a sec", f(b.spendPerSec or 0, 1), 1, 0.82, 0, 1, 1, 1)
+            tt:AddDoubleLine("Back a sec while fighting", f(b.regen or 0, 2), 1, 0.82, 0, 1, 1, 1)
+            if b.oom then
+                tt:AddLine(("%s ÷ (%s - %s) = %s sec"):format(f((b.manaBar or 0) + (b.tide and b.tide.net or 0)), f(b.spendPerSec, 1), f(b.regen, 2), f(b.oom)), 0.91, 0.89, 0.78, true)
+            end
+            W.AddNote(tt, "🔶 Mana Spring isn't counted yet.")
         end,
     }
 
@@ -1025,7 +1052,16 @@ local WHAT = {
     crit = "Crit CHANCE: how often a hit is a critical hit. Blizzard says Forever combines melee and spell crit, so 1% from gear helps both.",
     hit = "Hit CHANCE: fewer misses. Blizzard says Forever combines melee and spell hit, so 1% from gear helps both. It also means more Windfury procs, because only a hit that lands can proc.",
     wdps = "The DPS number on a weapon. Only counts for your main hand.",
+    spi = "Spirit gives mana back. Normally almost none of it works while you fight, but Mindfulness and Improved Stormstrike let it keep going (Angel: both together = 100%). It only adds damage when your mana runs short in the fight; its bigger value is fighting longer before you have to drink.",
 }
+
+-- One short line for the Spirit row: how much mana it gives while fighting.
+local function spiritSub(r)
+    if not r.regenGain then return nil end
+    if not r.regenKnown then return "the game didn't tell us your mana regen" end
+    if r.regenGain <= 1e-9 then return "no mana back while fighting (no Mindfulness-type talent)" end
+    return ("+10 Spirit = +%s mana a sec while fighting"):format(ns.fmt(r.regenGain * 10, 2))
+end
 
 ---------------------------------------------------------------------------
 -- Crit chance and hit chance, explained (Angel: "what does Crit (1%) mean?")
@@ -1185,7 +1221,8 @@ local function weightRows(p, q, opts)
         local row = {
             icon = def.icon, name = def.label,
             nameColor = isBase and W.WHITE or nil,
-            sub = r.estimate and "no damage; our estimate (hover)" or T.CritHitSub(def.key, q) or topParts(r.byPart),
+            sub = r.estimate and "no damage; our estimate (hover)" or T.CritHitSub(def.key, q)
+                or (def.key == "spi" and spiritSub(r)) or topParts(r.byPart),
             cols = { "", r.estimate and "-" or (f(r.gain, 3) .. " " .. unit), weight and f(weight, 2) or "?" },
             colColors = { W.GREY, W.GREY, r.estimate and W.ORANGE or ((weight or 0) > 0.005 and W.GREEN or W.GREY) },
             meter = weight and math.max(0, math.min(1, weight)) or 0,
@@ -1214,6 +1251,16 @@ local function weightRows(p, q, opts)
                 tt:AddLine(" ")
                 tt:AddDoubleLine("   melee part", f(w.rows.mcrit.weight or 0, 2), 0.91, 0.89, 0.78, 1, 1, 1)
                 tt:AddDoubleLine("   spell part", f(w.rows.scrit.weight or 0, 2), 0.91, 0.89, 0.78, 1, 1, 1)
+            end
+            if def.key == "spi" then
+                tt:AddLine(" ")
+                W.AddMath(tt, (ns.SimMath.RegenLines(q)))
+                if r.oomNow and r.oom then
+                    tt:AddLine(("Fighting non-stop from full mana: you run out after %s sec now, %s sec with +%d Spirit."):format(
+                        f(r.oomNow), f(r.oom), def.step), 0.91, 0.89, 0.78, true)
+                elseif not r.oomNow then
+                    tt:AddLine("Your mana comes back as fast as you spend it, so you never run out.", 0.91, 0.89, 0.78, true)
+                end
             end
             if def.key == "int" then
                 local t = ns.SimMath.TalentOpts()

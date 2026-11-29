@@ -177,6 +177,16 @@ function P.Player()
         local _, eff = ns.try(UnitStat, "player", i)
         p[key] = ns.clean(eff)
     end
+    local _, spi = ns.try(UnitStat, "player", 5)
+    p.spi = ns.clean(spi)
+
+    -- Mana coming back, per second, as the game says it:
+    --   regenBase    = when you haven't cast for a while
+    --   regenCasting = while you're casting / fighting (normally much less;
+    --                  Mindfulness and Improved Stormstrike keep more of it)
+    local rb, rc = ns.try(GetManaRegen)
+    p.regenBase, p.regenCasting = ns.clean(rb), ns.clean(rc)
+    if ns.SimMath and ns.SimMath.LearnRegen then ns.SimMath.LearnRegen(p) end
 
     local base, pos, neg = ns.try(UnitAttackPower, "player")
     p.ap = (ns.clean(base) or 0) + (ns.clean(pos) or 0) + (ns.clean(neg) or 0)

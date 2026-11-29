@@ -723,7 +723,27 @@ assert(#f2 == 0 and unread[1] == "RB", "flat number: flagged, not guessed")
 f2 = TM.ParseText("Increases your chance to parry by 5%. Reduces the cooldown of your shocks by 1 sec.")
 assert(#f2 == 0, "not damage")
 f2 = TM.ParseText("Increases the critical strike chance of your Lightning Bolt by 2%.")
-assert(#f2 == 0, "crit chance is not damage")
+assert(#f2 == 1 and f2[1].kind == "crit" and f2[1].pct == 2, "crit chance is read as crit, not damage")
+-- v0.16: the talents Angel listed (2026-11-29). Texts are MADE UP in the
+-- Classic style; the real Forever texts come from /es talents.
+f2 = TM.ParseText("Increases the damage done by your Lightning Shield orbs by 5%.")
+assert(#f2 == 1 and f2[1].key == "LS" and f2[1].kind == "power" and f2[1].pct == 5, "Improved Lightning Shield")
+f2 = TM.ParseText("Reduces the Mana cost of your totems by 5%.")
+assert(#f2 >= 8 and f2[1].kind == "cost", "Totemic Focus: every totem")
+f2 = TM.ParseText("Reduces the cooldown of your Totemic Recall.")
+assert(#f2 == 0, "totemic is not totem")
+f2 = TM.ParseText("Reduces the casting time of your Healing Wave spell by 0.1 sec.")
+assert(#f2 == 1 and f2[1].key == "HW" and f2[1].kind == "time" and math.abs(f2[1].sec + 0.1) < 1e-9, "Improved Healing Wave")
+f2 = TM.ParseText("Reduces the mana cost of your healing spells by 1%.")
+assert(#f2 == 4 and f2[1].kind == "cost", "Tidal Focus")
+f2 = TM.ParseText("Increases the critical effect chance of your healing spells by 1%.")
+assert(#f2 == 4 and f2[1].kind == "crit" and f2[1].pct == 1, "Tidal Mastery")
+f2 = TM.ParseText("Increases the effectiveness of your healing spells by 2%.")
+assert(#f2 == 4 and f2[1].kind == "power" and f2[1].pct == 2, "Purification")
+f2 = TM.ParseText("Increases the effect of your Mana Spring and Healing Stream Totems by 5%.")
+assert(#f2 == 2 and f2[1].key == "MST" and f2[2].key == "HST" and f2[1].kind == "power", "Restorative Totems: not all totems")
+f2 = TM.ParseText("Allows 50% of your Mana regeneration to continue while casting.")
+assert(#f2 == 1 and f2[1].key == "_regen" and f2[1].pct == 50, "Mindfulness")
 print("talent text reader tests passed")
 
 SPELLS[90001] = { name = "Elemental Weapons", rank = 1, mana = 0, cast = 0, lvl = 1,
@@ -1128,4 +1148,139 @@ do
   ns.db().simBuffs = "with"
   SL.metric = T_METRIC
   print("sim lab baseline tests passed")
+end
+
+-- v0.16: talents in the spell and stat math (Angel, 2026-11-29) --------------------
+-- Improved Lightning Shield, Mindfulness + Improved Stormstrike (mana regen
+-- while fighting, so Spirit counts), Tidal Mastery, Purification, cast time
+-- and cost talents, Mana Spring talents and Mana Tide Totem.
+-- All texts and numbers are MADE UP test values, not Forever data.
+do
+  local TM, SM, SimM, Ro = ns.TalentMods, ns.SpellMath, ns.SimMath, ns.Rotation
+  local TEXTS = {
+    { "Improved Lightning Shield", 2, 3, "Increases the damage done by your Lightning Shield orbs by 10%." },
+    { "Mindfulness", 1, 1, "Allows 50% of your Mana regeneration to continue while casting." },
+    { "Improved Stormstrike", 1, 1, "Allows 50% of your Mana regeneration to continue while casting." },
+    { "Tidal Mastery", 0, 5, "Increases the critical effect chance of your healing spells by 1%." },
+    { "Purification", 0, 5, "Increases the effectiveness of your healing spells by 2%." },
+    { "Improved Healing Wave", 0, 5, "Reduces the casting time of your Healing Wave spell by 0.1 sec." },
+    { "Restorative Totems", 0, 5, "Increases the effect of your Mana Spring and Healing Stream Totems by 5%." },
+    { "Mana Tide Totem", 0, 1, "Summons a Mana Tide Totem." },
+  }
+  local IDS = {}
+  for i, t in ipairs(TEXTS) do
+    SPELLS[91000 + i] = { name = t[1], rank = 1, mana = 0, cast = 0, lvl = 1, desc = t[4] }
+    IDS[t[1]] = 91000 + i
+  end
+  C_Spell.GetSpellIDForSpellIdentifier = function(name) return IDS[name] end
+  local THEM = {}
+  GetNumTalentTabs = function() return 1 end
+  GetNumTalents = function() return #TEXTS end
+  GetTalentInfo = function(tab, i, inspect)
+    local t = TEXTS[i]
+    return t[1], 0, 1, i, inspect and (THEM[t[1]] or 0) or t[2], t[3]
+  end
+  -- Regen as the game says it: 2 a sec normally, 2 a sec while casting
+  -- (Mindfulness + Improved Stormstrike = 100%).
+  local REGEN = { 2, 2 }
+  GetManaRegen = function() return REGEN[1], REGEN[2] end
+  TM.Reset(); ns.SpellData.Rebuild()
+  local me = ns.Profile.Player()
+  assert(me.regenBase == 2 and me.regenCasting == 2 and me.spi == 40)
+
+  -- Improved Lightning Shield: your tooltip has it; someone without it gets less.
+  local lsMe = ns.SpellData.Best("LS", me.level, me)
+  THEM = { ["Mindfulness"] = 1 }
+  local them = ns.Profile.FromGear("target", { name = "Kaz", level = me.level, classFile = "SHAMAN" })
+  local lsThem = ns.SpellData.Best("LS", me.level, them)
+  print("Lightning Shield ball: you", lsMe.shield.dmg, "Kaz", lsThem.shield.dmg)
+  assert(math.abs(lsThem.shield.dmg - lsMe.shield.dmg / 1.10) < 1e-9, "Improved Lightning Shield 2 points taken out")
+  local cMe, cThem = SM.CalcShield(ns.RANKS_BY_KEY.LS, ns.SpellData.Best("LS", me.level), me), SM.CalcShield(ns.RANKS_BY_KEY.LS, ns.SpellData.Best("LS", me.level), them)
+  assert(cMe.perCharge > cThem.perCharge, "shield math uses it")
+
+  -- A healer: Tidal Mastery 5 (+5% crit), Purification 5 (+10%), Improved
+  -- Healing Wave 5 (0.5 sec faster cast).
+  THEM = { ["Tidal Mastery"] = 5, ["Purification"] = 5, ["Improved Healing Wave"] = 5 }
+  local healer = ns.Profile.FromGear("target", { name = "Mira", level = me.level, classFile = "SHAMAN" })
+  local hwRank = ns.SpellData.Best("HW", me.level)
+  local hMe, hThem = SM.CalcHeal(ns.RANKS_BY_KEY.HW, hwRank, me), SM.CalcHeal(ns.RANKS_BY_KEY.HW, hwRank, healer)
+  print("Healing Wave cast: you", hMe.time, "Mira", hThem.time, " crit from talents", hThem.critFromTalents)
+  assert(math.abs(hThem.time - (hwRank.cast - 0.5)) < 1e-9, "Improved Healing Wave: 0.5 sec faster")
+  assert(hThem.critFromTalents == 5, "Tidal Mastery: +5% heal crit")
+  assert(math.abs(hThem.rankUsed and 0 or 0) == 0)
+  local adj = ns.SpellData.Best("HW", me.level, healer)
+  assert(math.abs(adj.heal.max - hwRank.heal.max * 1.10) < 1e-9, "Purification: +10% healing")
+  local lb = SM.Calc(ns.RANKS_BY_KEY.LB, ns.SpellData.Best("LB", me.level), healer)
+  assert(lb.critMult == 1 + (healer.spellCrit or 0) / 100 * SM.RULES.spellCritBonus, "Tidal Mastery doesn't touch Lightning Bolt")
+
+  -- Mana regen while fighting: the game's own number for you.
+  local r = SimM.CombatRegen(me)
+  assert(r.how == "game" and r.perSec == 2 and r.share == 1, "Mindfulness + Improved Stormstrike = 100%")
+  -- The Sim Lab with Mindfulness taken away: half of your regen is lost.
+  local pts = {}
+  for k, v in pairs(TM.RealPoints()) do pts[k] = v end
+  pts["Mindfulness"] = 0
+  local q = SimM.Apply(me, SimM.Empty(), { talentPoints = pts })
+  local r2 = SimM.CombatRegen(q)
+  assert(math.abs(r2.perSec - 1) < 1e-9 and r2.share == 0.5, "no Mindfulness: 50% of regen")
+  -- +20 Spirit: 0.1 a sec each (old rule, nothing measured yet)
+  local add = SimM.Empty(); add.spi = 20
+  local q3 = SimM.Apply(me, add, {})
+  assert(math.abs(SimM.CombatRegen(q3).perSec - 4) < 1e-9, "+20 Spirit = +2 mana a sec at 100%")
+  local q4 = SimM.Apply(me, add, { talentPoints = pts })
+  assert(math.abs(SimM.CombatRegen(q4).perSec - 2) < 1e-9, "+20 Spirit at 50% = +1 mana a sec")
+  -- The addon learns what 1 Spirit really gives when your Spirit changes.
+  local oldStat = UnitStat
+  UnitStat = function(u, i) if i == 5 then return 60, 60 end return oldStat(u, i) end
+  REGEN = { 5, 5 }
+  ns.Profile.Player()
+  local per, src = SimM.RegenPerSpirit(me.level, me.int)
+  print("1 Spirit =", per, src)
+  assert(src == "measured" and math.abs(per - 0.15) < 1e-9, "(5-2)/(60-40) = 0.15")
+  UnitStat = oldStat; REGEN = { 2, 2 }
+
+  -- Fight total: regen adds mana, and "how long until you run out".
+  local t = Ro.Total(me, { fight = 30 })
+  assert(math.abs(t.manaHave - (me.mana + 60)) < 1e-9, "30 sec × 2 a sec = 60 mana back")
+  print("mana: need", t.manaNeed, "have", t.manaHave, "oom after", t.oom)
+  -- Spirit weight: worth something once mana is short.
+  local oldMana = me.mana
+  me.mana = 20
+  local w = Ro.Weights(me, SimM.Empty(), SimM.TalentOpts())
+  print("Spirit weight with a tiny mana bar:", w.rows.spi.weight, "regen per point", w.rows.spi.regenGain)
+  assert(w.rows.spi.regenGain > 0, "Spirit adds regen")
+  me.mana = oldMana
+
+  -- Mana Tide Totem: only counted when you have it.
+  assert(Ro.ManaTide(me) == nil, "no Mana Tide yet")
+  SPELLS[16190] = { name = "Mana Tide Totem", rank = 1, mana = 20, cast = 0, lvl = 1,
+    desc = "Summons a Mana Tide Totem with 5 health at the feet of the caster for 12 sec that restores 6% of total mana to group members within 20 yards every 3 seconds." }
+  BOOK[#BOOK + 1] = 16190
+  for i, tx in ipairs(TEXTS) do if tx[1] == "Mana Tide Totem" then tx[2] = 1 end end
+  TM.Reset(); ns.SpellData.Rebuild()
+  me = ns.Profile.Player()
+  local tide = Ro.ManaTide(me)
+  print("Mana Tide:", tide and tide.gain, tide and tide.ticks)
+  assert(tide and tide.ticks == 4 and math.abs(tide.gain - me.mana * 0.06 * 4) < 1e-6, "Mana Tide: 6% × 4 ticks")
+  THEM = {}
+  local noTide = ns.Profile.FromGear("target", { name = "Kaz", level = me.level, classFile = "SHAMAN" })
+  noTide.talentPoints = noTide.talentPoints or {}
+  assert(Ro.ManaTide(noTide) == nil, "inspected without the talent: no Mana Tide")
+
+  -- Screens draw without errors
+  local SL = ns.Tabs.simlab
+  SlashCmdList.THEEARTHENSHRINK("sim")
+  for _, v in ipairs({ "total", "weights", "spells" }) do SL.SetView(v); ns.UI.Update() end
+  for _, row in ipairs(TheEarthenShrinkFrame.pages.simlab.list.rows) do
+    if row._shown and row.data.tooltip then row.data.tooltip(GameTooltip) end
+  end
+  for _, id in ipairs({ "healing", "spells", "totems" }) do
+    SlashCmdList.THEEARTHENSHRINK(id); ns.UI.Update()
+    for _, row in ipairs(TheEarthenShrinkFrame.pages[id].list.rows) do
+      if row._shown and row.data.tooltip then row.data.tooltip(GameTooltip) end
+    end
+  end
+  SlashCmdList.THEEARTHENSHRINK("talents")
+  SL.SetView("total")
+  print("talents in the math tests passed")
 end
