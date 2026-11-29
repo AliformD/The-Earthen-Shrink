@@ -1339,3 +1339,47 @@ do
   SL.SetView("total")
   print("talents in the math tests passed")
 end
+
+-- "Never worth casting" ranks (Math/RankCheck.lua)
+do
+  local RC = ns.RankCheck
+  local function n(v, pm, t) return { value = v, perMana = pm, time = t } end
+  -- More damage, same per mana, same time: beats it.
+  assert(RC.Beats(n(190, 1.41, 2.5), n(150, 1.43, 2.5)), "within 3% per mana and more damage = beats")
+  -- Much worse per mana: the old rank still has an upside.
+  assert(not RC.Beats(n(190, 1.20, 2.5), n(150, 1.43, 2.5)), "worse per mana = doesn't beat")
+  -- Old rank casts faster: it still has an upside.
+  assert(not RC.Beats(n(190, 1.50, 3.0), n(150, 1.43, 2.0)), "slower cast = doesn't beat")
+  -- Exactly the same: neither beats the other.
+  assert(not RC.Beats(n(150, 1.43, 2.5), n(150, 1.43, 2.5)), "a tie isn't a win")
+
+  local spell = { key = "X", kind = "spell" }
+  local function e(r, mana, v, pm, t, locked) return { spell = spell, rank = { rank = r, mana = mana }, v = v, pm = pm, t = t, locked = locked } end
+  local list = { e(1, 15, 20, 1.6, 1.5), e(4, 75, 150, 1.43, 2.5), e(5, 105, 190, 1.41, 2.5), e(6, 135, 260, 1.9, 2.5, true) }
+  local get = function(x) return x.v, x.pm, x.t end
+  RC.Mark(list, get)
+  assert(not list[1].never, "rank 1 casts faster and is better per mana: keep")
+  assert(list[2].never and list[2].never.by == list[3], "rank 4 is beaten by rank 5")
+  assert(not list[3].never and not list[4].never, "top known rank and locked ranks are never flagged")
+  -- Elemental Focus: a cheaper beaten rank becomes a Clearcasting fisher.
+  RC.Mark(list, get, RC.SpellFisher({ talentPoints = { ["Elemental Focus"] = 1 } }))
+  assert(list[2].never.fisher, "with Elemental Focus the cheaper rank is a fisher")
+  assert(RC.Label(list[2]):find("Clearcasting"))
+  RC.Mark(list, get, RC.SpellFisher({ talentPoints = {} }))
+  assert(not list[2].never.fisher and RC.Label(list[2]):find("never"), "without the talent it's never")
+  -- No arrows or emoji in the in-game text (the font can't draw them).
+  for _, l in ipairs(RC.Lines(list[2], {})) do
+    local s = type(l) == "table" and (l[1] .. l[2]) or l
+    assert(not s:find("\226\134") and not s:find("\240"), "no arrows/emoji: " .. s)
+  end
+  -- The tabs: Weapon Buffs and Totems list the beaten older ranks.
+  local me = ns.Profile.Player()
+  local function names(rows) local t = {} for _, r in ipairs(rows) do if r.name then t[r.name] = r end end return t end
+  local wr = names(ns.ImbueRankRows(me))
+  assert(wr["Rockbiter Weapon"] and wr["Frostbrand Weapon"], "older Rockbiter and Frostbrand ranks are flagged")
+  local tr = names(ns.TotemRankRows(me))
+  assert(tr["Searing Totem"], "older Searing Totem rank is flagged")
+  for _, r in pairs(wr) do r.tooltip(GameTooltip) end
+  for _, r in pairs(tr) do r.tooltip(GameTooltip) end
+  print("never worth casting tests passed")
+end

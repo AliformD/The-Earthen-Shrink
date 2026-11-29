@@ -14,6 +14,9 @@
 -- half the DPS of that spell's top rank (so Lightning Bolt Rank 1 is shown
 -- but never picked). If two ranks are within 3% per mana, the one that does
 -- more damage per cast wins (Flame Shock R4 over R3).
+-- "Never worth casting" (red): another rank you know does at least as much
+-- per cast, as much per mana (3% rule) and is just as quick, so this rank
+-- has no upside left (Math/RankCheck.lua).
 -- Enemies button: Fire Nova, Magma Totem and Chain Lightning hit more than
 -- one enemy. Click it to set how many, and their Damage, Per Mana and DPS
 -- become the total for all of them (SpellMath.ApplyEnemies). With 2 or
@@ -91,7 +94,7 @@ function T.Build(page)
     page.note:SetPoint("BOTTOMLEFT", 0, 4)
     page.note:SetPoint("RIGHT", -530, 0)
     W.OneLine(page.note)
-    page.note:SetText("Tick = best per mana.")
+    page.note:SetText("Tick = best per mana. Red = never worth casting.")
 
     -- How many enemies Fire Nova, Magma Totem and Chain Lightning hit.
     page.enemies = W.Button(page, "Enemies: 1", 92)
@@ -152,9 +155,11 @@ end
 
 local function makeRow(e, p, best, maxDpm, refDmg)
     local spell, rank, c = e.spell, e.rank, e.c
-    local dim = e.locked or (c and not c.useful)
+    local never = e.never and not e.locked
+    local dim = e.locked or (c and not c.useful) or never
     local sub = ("Rank %d · %s"):format(rank.rank, rank.cast and rank.cast > 0 and (f(rank.cast, 1) .. " sec cast") or "instant")
     if e.locked then sub = sub .. " · not yet"
+    elseif never then sub = sub .. " · " .. ns.RankCheck.Label(e)
     elseif c and not c.useful then sub = sub .. " · low rank" end
     if c and c.every and c.every > c.time + 0.05 and spell.kind ~= "shield" then sub = sub .. (" · every %s sec"):format(f(c.every)) end
     if rank.levelSource == "guess" then sub = sub .. " · level is a guess" end
@@ -245,7 +250,10 @@ local function makeRow(e, p, best, maxDpm, refDmg)
                     tt:AddDoubleLine("Casts per full mana bar", f(math.floor(p.mana / c.mana)), 1, 0.82, 0, 1, 1, 1)
                     tt:AddDoubleLine("Damage per full mana bar", f(math.floor(p.mana / c.mana) * c.expected), 1, 0.82, 0, 0.12, 1, 0)
                 end
-                if not c.useful and not e.locked then
+                if never then
+                    tt:AddLine(" ")
+                    W.AddMath(tt, ns.RankCheck.Lines(e, { value = "Damage per cast", perMana = "Damage per mana" }))
+                elseif not c.useful and not e.locked then
                     tt:AddLine(" ")
                     tt:AddLine("Low rank: less than half the DPS of your top rank, so it's not picked as best.", 0.6, 0.6, 0.6, true)
                 end
@@ -282,6 +290,11 @@ function T.Update(page)
         end
     end
     ns.SpellMath.MarkUseful(entries, "dps")
+    -- Ranks with no upside left. Stormstrike has one rank; Lightning Shield
+    -- counts its 3 balls as "per cast".
+    ns.RankCheck.Mark(entries, function(e)
+        if e.c then return e.c.expected, e.c.dpm, e.c.time or ns.SpellMath.RULES.gcd end
+    end, ns.RankCheck.SpellFisher(p))
 
     local maxDpm, best, bestDps = 0, nil, nil
     for _, e in ipairs(entries) do

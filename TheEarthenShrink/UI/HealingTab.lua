@@ -4,6 +4,9 @@
 -- per mana and healing per second. "Best per mana" skips low ranks that heal
 -- too slowly to be useful (less than half the healing per second of that
 -- spell's top rank).
+-- "Never worth casting" (red): another heal rank you know heals at least as
+-- much, as much per mana (3% rule) and casts just as fast
+-- (Math/RankCheck.lua).
 
 local _, ns = ...
 local W = ns.Widgets
@@ -35,7 +38,7 @@ function T.Build(page)
     page.note:SetPoint("BOTTOMLEFT", 0, 4)
     page.note:SetPoint("RIGHT", -276, 0)
     W.OneLine(page.note)
-    page.note:SetText("Tick = most healing per mana. Grey = low rank.")
+    page.note:SetText("Tick = most healing per mana. Grey = low rank. Red = never worth casting.")
     page.fold = W.Button(page, "Collapse all", 110)
     page.fold:SetPoint("BOTTOMRIGHT", -158, 0)
     page.fold:SetScript("OnClick", function()
@@ -53,11 +56,13 @@ end
 
 local function makeRow(e, p, best, maxHpm)
     local spell, rank, c = e.spell, e.rank, e.c
-    local dim = e.locked or (c and not c.useful)
+    local never = e.never and not e.locked
+    local dim = e.locked or (c and not c.useful) or never
     local isBest = e == best
     local grey = dim and DIM or nil
     local sub = ("Rank %d · %s"):format(rank.rank, rank.cast and rank.cast > 0 and (f(rank.cast, 1) .. " sec cast") or "instant")
     if e.locked then sub = sub .. " · not yet"
+    elseif never then sub = sub .. " · " .. ns.RankCheck.Label(e)
     elseif c and not c.useful then sub = sub .. " · low rank" end
     if rank.levelSource == "guess" then sub = sub .. " · level is a guess" end
     if not c then sub = sub .. " · couldn't read tooltip" end
@@ -106,6 +111,10 @@ local function makeRow(e, p, best, maxHpm)
                     tt:AddDoubleLine("Casts per full mana bar", f(math.floor(p.mana / c.mana)), 1, 0.82, 0, 1, 1, 1)
                     tt:AddDoubleLine("Healing per full mana bar", f(math.floor(p.mana / c.mana) * c.expected), 1, 0.82, 0, 0.12, 1, 0)
                 end
+                if never then
+                    tt:AddLine(" ")
+                    W.AddMath(tt, ns.RankCheck.Lines(e, { value = "Healing per cast", perMana = "Healing per mana" }))
+                end
                 if spell.key == "CH" then
                     tt:AddLine(" ")
                     tt:AddLine("Chain Heal also jumps to more people. Only the first target is counted here.", 0.6, 0.6, 0.6, true)
@@ -133,6 +142,9 @@ function T.Update(page)
         end
     end
     ns.SpellMath.MarkUseful(entries, "hps")
+    ns.RankCheck.Mark(entries, function(e)
+        if e.c then return e.c.expected, e.c.hpm, e.c.time end
+    end)
     local maxHpm, best, bestHps = 0, nil, nil
     for _, e in ipairs(entries) do
         if e.c and not e.locked then

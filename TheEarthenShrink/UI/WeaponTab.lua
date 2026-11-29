@@ -275,6 +275,8 @@ function T.Update(page)
     if ctx and ctx.removedRB then
         rows[#rows + 1] = { header = ("Rockbiter is on now: took its %d AP out of your stats for the test"):format(ctx.removedRB) }
     end
+    -- Older ranks you know that have no upside left (UI/RankRows.lua).
+    for _, r in ipairs(ns.ImbueRankRows and ns.ImbueRankRows(p) or {}) do rows[#rows + 1] = r end
     rows[#rows + 1] = { header = "Rules" }
     rows[#rows + 1] = ns.TotemRuleRow()
     for _, r in ipairs(ns.ProfileRows(p)) do

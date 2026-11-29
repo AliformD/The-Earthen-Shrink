@@ -238,6 +238,9 @@ function T.Update(page)
         end
     end
 
+    -- Older totem ranks you know that have no upside left (UI/RankRows.lua).
+    for _, r in ipairs(ns.TotemRankRows and ns.TotemRankRows(p) or {}) do rows[#rows + 1] = r end
+
     -- Breakpoints for spells that aren't totems
     local bp = {}
     local fn = ns.SpellData.Best("FN", p.level)
