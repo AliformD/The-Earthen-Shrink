@@ -511,14 +511,19 @@ function W.StatSlider(parent, width, opts)
         end
         local w = s:GetWidth() or 0
         if w > 0 then
+            -- The bar starts at 0. If 0 is not on this slider (like Fight
+            -- length, 10 to 30 sec), start it at the slider's left end, or
+            -- it is drawn outside the slider, over the "-" button.
+            local origin = math.max(opts.min, math.min(opts.max, 0))
             zero:ClearAllPoints()
-            zero:SetPoint("CENTER", s, "LEFT", xOf(0), 0)
+            zero:SetPoint("CENTER", s, "LEFT", xOf(origin), 0)
+            zero:SetShown(origin == 0)
             fill:ClearAllPoints()
-            local a, b = xOf(math.min(0, v)), xOf(math.max(0, v))
+            local a, b = xOf(math.min(origin, v)), xOf(math.max(origin, v))
             fill:SetPoint("LEFT", s, "LEFT", a, 0)
             fill:SetWidth(math.max(1, b - a))
-            if v > 0 then fill:SetColorTexture(0.12, 0.8, 0.1, 0.9) else fill:SetColorTexture(0.9, 0.2, 0.15, 0.9) end
-            fill:SetShown(v ~= 0)
+            if v > origin then fill:SetColorTexture(0.12, 0.8, 0.1, 0.9) else fill:SetColorTexture(0.9, 0.2, 0.15, 0.9) end
+            fill:SetShown(v ~= origin)
         end
     end
 
