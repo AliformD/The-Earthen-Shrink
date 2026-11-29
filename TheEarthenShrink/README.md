@@ -71,6 +71,16 @@ The shaman changes are live (Angel saw them in game on 2026-11-13). What changed
 
 Not in the math: **Maelstrom Weapon** (its proc chance went down in the patch; the addon doesn't use it yet).
 
+## What the DPS column means (Spells tab)
+
+**DPS = the damage per second you get if you cast that spell every time it's ready.** It used to divide every instant spell by the 1.5 sec global cooldown, as if you could cast it back to back, which made shocks and Stormstrike look far too strong. Now it divides by the slowest of:
+
+- the cast time (or 1.5 sec for an instant spell),
+- the cooldown (all shocks share one 6 sec cooldown; Stormstrike 8 sec, or what its tooltip says),
+- how long the damage over time lasts (Flame Shock: 12 sec, because casting it again sooner just replaces it; 🔶 Classic rule, not tested in Forever yet).
+
+Hover a row to see the parts: a normal hit, a crit, the average for your crit chance, what lands right away and what comes over time, and how many seconds of your own time it takes (the rest are free for other spells). The Sim Lab's damage mix already worked this way.
+
 ## Commands
 
 | Type | What it does |

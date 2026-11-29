@@ -2,6 +2,9 @@
 --
 -- Every damage spell, every rank: mana cost, % of your mana bar, damage,
 -- damage per mana and DPS. The bar next to "Per Mana" is coloured by school.
+-- DPS = damage per second if you cast it every time it's ready, so cooldowns
+-- (shocks 6 sec, Stormstrike 8 sec) and damage over time count
+-- (see SpellMath.RepeatTime).
 -- "Best per mana" only counts ranks you'd really cast: a rank needs at least
 -- half the DPS of that spell's top rank (so Lightning Bolt Rank 1 is shown
 -- but never picked). If two ranks are within 3% per mana, the one that does
@@ -49,7 +52,7 @@ function T.Build(page)
     page.note:SetPoint("BOTTOMLEFT", 0, 4)
     page.note:SetPoint("RIGHT", -434, 0)
     W.OneLine(page.note)
-    page.note:SetText("Tick = best per mana. Grey = low rank.")
+    page.note:SetText("Tick = best per mana. Grey = low rank. DPS counts cooldowns.")
 
     -- Folds or opens every spell at once.
     page.fold = W.Button(page, "Collapse all", 110)
@@ -95,6 +98,7 @@ local function makeRow(e, p, best, maxDpm, refDmg)
     local sub = ("Rank %d · %s"):format(rank.rank, rank.cast and rank.cast > 0 and (f(rank.cast, 1) .. " sec cast") or "instant")
     if e.locked then sub = sub .. " · not yet"
     elseif c and not c.useful then sub = sub .. " · low rank" end
+    if c and c.every and c.every > c.time + 0.05 then sub = sub .. (" · every %s sec"):format(f(c.every)) end
     if rank.levelSource == "guess" then sub = sub .. " · level is a guess" end
     if not c then sub = sub .. " · couldn't read tooltip" end
     sub = sub .. extraSub(e, refDmg)
@@ -131,12 +135,25 @@ local function makeRow(e, p, best, maxDpm, refDmg)
                     "DPS here = damage per second of your time spent casting it.",
                 })
             elseif c and spell.kind == "strike" then
-                W.AddMath(tt, {
+                local lines = {
                     ("%s%% weapon damage (%s)"):format(f(c.pct * 100), c.pctFromGame and "from the tooltip" or "guess, not from the tooltip"),
-                    ("One hit with crit: %s"):format(f(c.expected, 1)),
+                    ("Weapon %s avg + %s attack power ÷ 14 × %s sec speed (%s) 🔶"):format(
+                        f(c.weaponAvg, 1), f(c.ap), f(c.speed, 2), f(c.apPart, 1)),
+                    { "Normal hit", f(c.normal, 1) },
+                    { "Crit hit (+100% 🔶)", f(c.crit, 1) },
+                    ("Average with your %s%% melee crit: %s × %s = %s"):format(
+                        f(c.critChance, 2), f(c.normal, 1), f(c.critMult, 3), f(c.expected, 1)),
+                    "Misses and dodges aren't taken off here (the Sim Lab does that).",
                     ("%s ÷ %s mana = %s damage per mana"):format(f(c.expected, 1), f(c.mana), f(c.dpm, 2)),
-                    "Its bonus to your next Lightning Bolt, Chain Lightning or Earth Shock is not added here.",
-                })
+                    ns.SpellMath.RepeatReason(spell, c),
+                    ("DPS: %s ÷ %s sec = %s"):format(f(c.expected, 1), ns.SpellMath.Secs(c.every), f(c.dps, 1)),
+                }
+                if c.every > c.time + 0.05 then
+                    lines[#lines + 1] = ("It only takes %s sec of your time. Your normal swings keep going, and the other %s sec are free for other spells."):format(
+                        ns.SpellMath.Secs(c.time), ns.SpellMath.Secs(c.every - c.time))
+                end
+                lines[#lines + 1] = "Its bonus to your next Lightning Bolt, Chain Lightning or Earth Shock is not added here."
+                W.AddMath(tt, lines)
             end
             if c then
                 tt:AddLine(" ")
