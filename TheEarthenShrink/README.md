@@ -202,3 +202,23 @@ What it saves: every spell and rank in your spellbook (tooltip, mana cost, cast 
 
 - `/es export nogear` saves under another name (any word), so you can save a few versions.
 - `/es export status` lists what's saved. `/es export clear` deletes it all (then `/reload`) to keep the file small.
+
+## Real talent numbers and Elemental talents (v0.21.0)
+
+Built from Angel's `/es export` (2026-11-29). `Data/TalentData.lua` has the game's text for **every rank** of all 50 Shaman talents.
+
+**Fixes found with the export:**
+- The game gives a talent's **rank 1 text** no matter how many points you have. So Flurry 5/5 was counted as +6% attack speed (really +30%), the hit breakdown showed Tidal Focus 5/5 as +1% hit (really +5%), and talent numbers for inspect and the Sim Lab were too small. The addon now uses the text for your real points.
+- Talents you press (Stormstrike, Lightning Mastery) were read as always on. Stormstrike's "+20% on your next Lightning Bolt" was counted on every Lightning Bolt for inspect and the Sim Lab. They're skipped now.
+- Improved Stormstrike's Forever text is "a 50/100% chance to gain 50% mana regeneration while casting for 15 sec". Stormstrike every 8 sec keeps it up, so it counts as chance x 50%.
+
+**New in the math (all from the talent text):**
+- Concussion (damage), Convection (mana), Call of Thunder (crit), Elemental Alacrity (cast time), Call of Flame (Searing, Magma, Flame Shock, Fire Nova), Trial by Fire (Fire Nova), Reverberation (shock cooldown).
+- **Elemental Fury:** crits do +100% instead of +50%.
+- **Lightning Overload:** 30% chance of a free half-damage copy = +15% Lightning Bolt and Chain Lightning damage on average.
+- **Elemental Devastation:** in the Melee mix, your direct damage spell crits give melee crit for 10 sec. Uptime = chance that one of your direct spells in the last 10 sec crit. That makes spell crit worth more in the stat weights.
+- **Elemental Focus:** 10% of your damage spells are free, so their mana is cut by 10% (spending it on a big spell saves even more).
+
+**Sim Lab "Talents" view:** a new button on the right. Every talent the math uses, sorted by how much it adds to your total (All pts = all points vs none, Per pt = per point). Click a talent to try one more point (back to 0 after max). "Real" on the left undoes it.
+
+Not checked in game yet: whether spell tooltips already include Concussion / Call of Flame (the addon assumes they do, like Elemental Weapons), and whether tooltips show the shorter shock cooldown.

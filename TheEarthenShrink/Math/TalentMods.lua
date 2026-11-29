@@ -36,6 +36,7 @@ ns.TalentMods = TM
 -- group = true: a word for a whole group of spells ("your totems",
 -- "your healing spells"). See TM.GROUP_GAP below.
 TM.HEALS = { "HW", "LHW", "CH", "RT" }
+TM.DAMAGE = { "LB", "CL", "ES", "FlS", "FrS", "FN", "LS" }
 TM.NAMES = {
     { "lesser healing wave", { "LHW" } },
     { "healing stream totem", { "HST" } },
@@ -56,6 +57,8 @@ TM.NAMES = {
     { "fire nova", { "FN" } },
     { "stormstrike", { "SS" } },
     { "riptide", { "RT" } },
+    -- Call of Flame: "your Fire Totems" = the fire totems that do damage.
+    { "fire totems", { "ST", "MT" } },
     { "healing stream", { "HST" } },   -- "your Mana Spring and Healing Stream Totems"
     { "mana spring", { "MST" } },
     { "mana tide", { "MTT" } },
@@ -74,6 +77,9 @@ TM.NAMES = {
     { "healing spells", TM.HEALS, group = true },
     { "healing spell", TM.HEALS, group = true },
     { "lightning spells", { "LB", "CL" }, group = true },
+    -- Elemental Fury: "your Fire, Frost, and Nature spells" = every
+    -- damage spell the addon works out.
+    { "fire, frost, and nature spells", TM.DAMAGE, group = true },
     { "totems", "TOTEMS", group = true },
     { "totem", "TOTEMS", group = true },
 }
@@ -122,6 +128,18 @@ end
 --   { key = "HW", kind = "crit",  pct = 1 }    +1% crit chance
 --   { key = "_regen", kind = "regen", pct = 50 } 50% of your mana regen
 --                                       keeps going while casting
+--   { key = "ES", kind = "cd", sec = -1 }    cooldown 1 sec shorter
+--   { key = "LB", kind = "critdmg", pct = 100 } crits do 100% more extra
+--                                       damage (Elemental Fury: +50% -> +100%)
+--   { key = "LB", kind = "proc", pct = 15 }  15% more damage on average
+--                                       from a free extra hit (Lightning
+--                                       Overload: 30% chance of half damage)
+--   { key = "_devastation", kind = "meleecrit", pct = 9, sec = 10 }
+--                                       a spell crit gives +9% melee crit
+--                                       for 10 sec (Elemental Devastation)
+--   { key = "_clearcast", kind = "clearcast", pct = 10 } 10% chance after
+--                                       a damage spell that the next one is
+--                                       free (Elemental Focus)
 function TM.ParseText(text)
     text = cleanText(text)
     local found, unread = {}, {}
@@ -131,9 +149,37 @@ function TM.ParseText(text)
         -- Mana regeneration while casting (Mindfulness, Improved
         -- Stormstrike). Not tied to a spell, so it has its own key.
         if sentence:find("regenerat", 1, true) and sentence:find("casting", 1, true) then
-            local num = sentence:match("(%d+%.?%d*)%%")
-            if num then found[#found + 1] = { key = "_regen", kind = "regen", pct = tonumber(num) } end
+            local chance, gain = sentence:match("(%d+%.?%d*)%% chance to gain (%d+%.?%d*)%% mana regenerat")
+            if chance then
+                -- Improved Stormstrike (Forever): "When you Stormstrike, you
+                -- have a 50/100% chance to gain 50% mana regeneration while
+                -- casting spells for 15 sec". Stormstrike every 8 sec keeps
+                -- a 15 sec buff up, so we count chance x 50% as always on
+                -- (Angel, 2026-11-29: Mindfulness + Improved Stormstrike =
+                -- 100%).
+                found[#found + 1] = { key = "_regen", kind = "regen", pct = tonumber(chance) * tonumber(gain) / 100 }
+            else
+                local num = sentence:match("(%d+%.?%d*)%%")
+                if num then found[#found + 1] = { key = "_regen", kind = "regen", pct = tonumber(num) } end
+            end
         end
+        -- Elemental Devastation: "Your Critical Strikes with direct damage
+        -- spells increase your chance to get a Critical Strike with melee
+        -- attacks by 9% for 10 sec."
+        if sentence:find("critical strike with melee", 1, true) and sentence:find("spells", 1, true) then
+            local num = sentence:match("by (%d+%.?%d*)%%")
+            local sec = sentence:match("for (%d+%.?%d*) sec")
+            if num then found[#found + 1] = { key = "_devastation", kind = "meleecrit", pct = tonumber(num), dur = tonumber(sec) or 10 } end
+        end
+        -- Elemental Focus: "a 10% chance to enter a Clearcasting state".
+        if sentence:find("clearcasting", 1, true) and sentence:find("chance", 1, true) then
+            local num = sentence:match("(%d+%.?%d*)%% chance")
+            if num then found[#found + 1] = { key = "_clearcast", kind = "clearcast", pct = tonumber(num) } end
+        end
+        -- Lightning Overload: "a 30% chance to cast a second, similar
+        -- spell ... that causes half damage". On average that's 30% x half
+        -- = 15% more damage, for free. Counted on top of the tooltip.
+        local overload = sentence:find("second", 1, true) and sentence:find("half damage", 1, true)
         -- Find every spell name, longest first. Each found name is blanked
         -- out so a shorter name can't match the same words again.
         local work, hits = sentence, {}
@@ -166,6 +212,15 @@ function TM.ParseText(text)
             if not (h.group and ((prev and not prev.group and h.pos - prev.stop <= TM.GROUP_GAP) or not generic)) then kept[#kept + 1] = h end
         end
         hits = kept
+        if overload then
+            local num = sentence:match("(%d+%.?%d*)%% chance")
+            for _, h in ipairs(hits) do
+                for _, k in ipairs(h.keys) do
+                    if num then found[#found + 1] = { key = k, kind = "proc", pct = tonumber(num) / 2 } end
+                end
+            end
+            hits = {}
+        end
         local segStart = 1
         for i, h in ipairs(hits) do
             -- The first number after the name is its number ("... Rockbiter
@@ -190,7 +245,10 @@ function TM.ParseText(text)
                 local v = tonumber(num)
                 local mod
                 if useSec then
-                    if isCast then mod = { kind = "time", sec = less and -v or v } end
+                    if isCast then mod = { kind = "time", sec = less and -v or v }
+                    elseif seg:find("cooldown", 1, true) and not seg:find("duration", 1, true) then mod = { kind = "cd", sec = less and -v or v } end
+                elseif seg:find("critical", 1, true) and seg:find("damage bonus", 1, true) then
+                    mod = { kind = "critdmg", pct = less and -v or v }
                 elseif seg:find("cost", 1, true) then
                     mod = { kind = "cost", pct = v }
                 elseif isCast then
@@ -226,29 +284,70 @@ TM.Amount = amount
 
 TM.cache = nil
 
+-- Reads one talent into c.mods. With the game's text for every rank
+-- (Data/TalentData.lua) each mod gets byRank = { rank 1 total, rank 2
+-- total, ... }, so uneven steps like 17% / 33% / 50% come out exact.
+-- Without it we only have one text and assume it shows `textPoints`.
+local function addTalent(c, name, max, text, textPoints, byRankTexts)
+    local found, unread = TM.ParseText(text)
+    local perRank
+    if byRankTexts then
+        perRank = {}
+        for r, t in ipairs(byRankTexts) do perRank[r] = (TM.ParseText(t)) end
+    end
+    for i, m in ipairs(found) do
+        local byRank
+        if perRank then
+            byRank = {}
+            for r = 1, #perRank do
+                local other = perRank[r][i]
+                -- Same mod on every rank (same spell, same kind), else skip.
+                byRank[r] = (other and other.key == m.key and other.kind == m.kind) and amount(other) or nil
+            end
+            if #byRank ~= #perRank then byRank = nil end
+        end
+        local total = byRank and byRank[#byRank] or amount(m)
+        local points = byRank and #byRank or textPoints
+        c.mods[m.key] = c.mods[m.key] or {}
+        table.insert(c.mods[m.key], { talent = name, kind = m.kind, perPoint = total / points,
+            byRank = byRank, dur = m.dur,
+            textPct = total, textPoints = points, max = max, text = text,
+            fromData = byRank ~= nil, sec = m.sec ~= nil, timePct = m.timePct ~= nil })
+    end
+    for _, k in ipairs(unread) do
+        c.unread[k] = c.unread[k] or {}
+        c.unread[k][name] = text
+    end
+end
+
 local function scan()
     local c = { mods = {}, unread = {}, real = nil }
     local TL = ns.Talents
     local list = TL and TL.List and TL.List("player")
-    if not list then c.cantRead = true; return c end
-    c.real = {}
-    for _, t in ipairs(list) do
+    if not list then c.cantRead = true end
+    c.real = list and {} or nil
+    local done = {}
+    for _, t in ipairs(list or {}) do
         c.real[t.name] = (c.real[t.name] or 0) + (t.rank or 0)
-        local text = TL.Description(t.name)
-        if text then
-            local found, unread = TM.ParseText(text)
-            -- 🔶 The text shows the total for the points you have (1 if none).
-            local textPoints = math.max(1, t.rank or 0)
-            for _, m in ipairs(found) do
-                c.mods[m.key] = c.mods[m.key] or {}
-                table.insert(c.mods[m.key], { talent = t.name, kind = m.kind, perPoint = amount(m) / textPoints,
-                    textPct = amount(m), textPoints = textPoints, max = t.max, text = text,
-                    sec = m.sec ~= nil, timePct = m.timePct ~= nil })
-            end
-            for _, k in ipairs(unread) do
-                c.unread[k] = c.unread[k] or {}
-                c.unread[k][t.name] = text
-            end
+    end
+    -- 1. Every talent we have the text for each rank of (from /es export).
+    --    Talents you press (Stormstrike, Lightning Mastery...) are skipped:
+    --    their numbers are a short effect, not always on. (Before v0.21,
+    --    Stormstrike's "+20% on your next Lightning Bolt" was wrongly read
+    --    as always on.)
+    for _, d in ipairs(ns.TALENT_DATA or {}) do
+        done[d.name] = true
+        if not d.active and d.ranks[#d.ranks] and d.ranks[#d.ranks] ~= "" then
+            addTalent(c, d.name, d.max, d.ranks[#d.ranks], d.max, d.ranks)
+        end
+    end
+    -- 2. Any other talent the game lists (new after a patch): the game's
+    --    own text. 🔶 It may be the rank 1 text whatever your points.
+    for _, t in ipairs(list or {}) do
+        if not done[t.name] then
+            done[t.name] = true
+            local text = TL.GameDescription and TL.GameDescription(t.name) or TL.Description(t.name)
+            if text then addTalent(c, t.name, t.max, text, math.max(1, t.rank or 0)) end
         end
     end
     return c
@@ -297,9 +396,46 @@ end
 function TM.Sum(key, kind, points, which)
     local sum = 0
     for _, m in ipairs(TM.ModsFor(key)) do
-        if m.kind == kind and (not which or m[which]) then sum = sum + m.perPoint * (points[m.talent] or 0) end
+        if m.kind == kind and (not which or m[which]) then sum = sum + TM.ModValue(m, points[m.talent] or 0) end
     end
     return sum
+end
+
+-- What one mod gives for n points: the game's own number for that rank
+-- when we have it, else per point x points.
+function TM.ModValue(m, n)
+    n = n or 0
+    if n <= 0 then return 0 end
+    if m.byRank then return m.byRank[math.min(n, #m.byRank)] or 0 end
+    return m.perPoint * n
+end
+
+-- The talent points for profile p (yours if p has none).
+function TM.PointsFor(p) return pointsFor(p) end
+
+-- Extra crit DAMAGE (in %, on top of the normal crit bonus) for one spell
+-- (Elemental Fury). 100 means the crit bonus is doubled.
+function TM.CritDamage(key, p)
+    return TM.Sum(key, "critdmg", pointsFor(p))
+end
+
+-- Cooldown change in seconds for one spell (Reverberation: shocks -1 sec).
+-- 🔶 We don't know yet if the game's tooltip already shows the shorter
+-- cooldown. We assume it shows the normal one (like cast time talents,
+-- yours are taken out first, so it's right either way for you).
+function TM.CooldownDelta(key, p)
+    return TM.Sum(key, "cd", pointsFor(p)) - TM.Sum(key, "cd", TM.RealPoints() or {})
+end
+
+-- One special talent (Elemental Devastation, Elemental Focus) for profile
+-- p: returns the value for their points and the mod, or 0.
+function TM.Special(key, p)
+    local pts = pointsFor(p)
+    for _, m in ipairs(TM.ModsFor(key)) do
+        local n = pts[m.talent] or 0
+        if n > 0 then return TM.ModValue(m, n), m, n end
+    end
+    return 0
 end
 
 -- Multiplier for one spell and points map. kind "power" adds, "cost"
@@ -357,8 +493,9 @@ function TM.RegenShare(points)
     for _, m in ipairs(TM.ModsFor("_regen")) do
         local n = points[m.talent] or 0
         if n > 0 then
-            sum = sum + m.perPoint * n
-            from[#from + 1] = { talent = m.talent, points = n, pct = m.perPoint * n }
+            local v = TM.ModValue(m, n)
+            sum = sum + v
+            from[#from + 1] = { talent = m.talent, points = n, pct = v }
         end
     end
     return math.min(1, math.max(0, sum / 100)), from
@@ -369,7 +506,7 @@ local function describe(key, points)
     for _, m in ipairs(TM.ModsFor(key)) do
         local n = points[m.talent] or 0
         if n > 0 then
-            local v = m.perPoint * n
+            local v = TM.ModValue(m, n)
             local what
             if m.kind == "time" and m.sec then
                 what = ("%s%s sec cast"):format(v >= 0 and "+" or "", ns.fmt(v, 2))
@@ -379,6 +516,12 @@ local function describe(key, points)
                 what = ("%s%s%% crit"):format(v >= 0 and "+" or "", ns.fmt(v, 1))
             elseif m.kind == "cost" then
                 what = ("-%s%% mana"):format(ns.fmt(v, 1))
+            elseif m.kind == "critdmg" then
+                what = ("+%s%% crit damage bonus"):format(ns.fmt(v, 0))
+            elseif m.kind == "proc" then
+                what = ("+%s%% from extra hits"):format(ns.fmt(v, 1))
+            elseif m.kind == "cd" then
+                what = ("%s%s sec cooldown"):format(v >= 0 and "+" or "", ns.fmt(v, 1))
             else
                 what = ("%s%s%%"):format(v >= 0 and "+" or "", ns.fmt(v, 1))
             end
@@ -406,6 +549,10 @@ function TM.AdjustRank(rank, p)
     local unread = TM.Data().unread[rank.key]
     if #mods == 0 and not unread and not p.talentsUnknown then return rank end
     local power, cost = TM.Ratio(rank.key, p)
+    -- Extra free hits (Lightning Overload) are never in a tooltip, so only
+    -- the character's own points count, on top.
+    local proc = TM.Sum(rank.key, "proc", pointsFor(p))
+    power = power * (1 + proc / 100)
     local c = {}
     for k, v in pairs(rank) do c[k] = v end
     c.imbue = scaled(rank.imbue, { "ap", "min", "max" }, power)
@@ -417,10 +564,14 @@ function TM.AdjustRank(rank, p)
     local castDelta = 0
     if rank.cast then c.cast, castDelta = TM.CastTime(rank.key, rank.cast, p) end
     local crit = TM.CritBonus(rank.key, p)
+    local critDmg = TM.CritDamage(rank.key, p)
+    local cdDelta = TM.CooldownDelta(rank.key, p)
+    if rank.cooldown and math.abs(cdDelta) > 1e-9 then c.cooldown = math.max(0, rank.cooldown + cdDelta) end
 
     local real = TM.RealPoints() or {}
     local them = pointsFor(p)
-    local info = { power = power, cost = cost, castDelta = castDelta, crit = crit, unknown = p.talentsUnknown, lines = {} }
+    local info = { power = power, cost = cost, castDelta = castDelta, crit = crit, critDmg = critDmg, proc = proc,
+        cdDelta = cdDelta, unknown = p.talentsUnknown, lines = {} }
     local L = info.lines
     if #mods > 0 then
         L[#L + 1] = { "Your tooltip includes your talents", describe(rank.key, real) }
@@ -433,7 +584,10 @@ function TM.AdjustRank(rank, p)
             L[#L + 1] = { "Cast time", ("%s sec (%s%s sec)"):format(ns.fmt(c.cast, 2), castDelta > 0 and "+" or "", ns.fmt(castDelta, 2)) }
         end
         if math.abs(crit) > 1e-9 then L[#L + 1] = { "Extra crit chance from talents", ("+%s%%"):format(ns.fmt(crit, 1)) } end
-        L[#L + 1] = "|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t Read from the talent text. Assumes the text shows the total for your points."
+        if math.abs(critDmg) > 1e-9 then L[#L + 1] = { "Crits hit harder (talents)", ("+%s%% crit bonus"):format(ns.fmt(critDmg, 0)) } end
+        if math.abs(proc) > 1e-9 then L[#L + 1] = { "Free extra hits (talents)", ("+%s%% damage on average"):format(ns.fmt(proc, 1)) } end
+        if math.abs(cdDelta) > 1e-9 then L[#L + 1] = { "Cooldown change (talents)", ("%s%s sec"):format(cdDelta > 0 and "+" or "", ns.fmt(cdDelta, 1)) } end
+        L[#L + 1] = "Talent numbers come from the game's text for each rank (your /es export)."
     end
     if unread then
         local names = {}

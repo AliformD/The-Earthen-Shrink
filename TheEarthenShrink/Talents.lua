@@ -157,8 +157,27 @@ function TL.Points(unit, level)
     return map
 end
 
--- The talent's tooltip text, or nil if the addon can't find it.
-function TL.Description(name)
+-- The talent's text for a number of points, or nil if the addon can't
+-- find it. rank = nil means the points YOU have (rank 1 if you have none).
+--
+-- Found with /es export (2026-11-29): when asked for a talent's text, the
+-- game gives the rank 1 text no matter how many points you have (Flurry
+-- 5/5 said "6%", but 5 points is 30%). So the text for every rank comes
+-- from Data/TalentData.lua, which was made from Angel's export. Only a
+-- talent that isn't in that file (a new one after a patch) asks the game.
+function TL.Description(name, rank)
+    local data = ns.TALENT_DATA_BY_NAME and ns.TALENT_DATA_BY_NAME[name]
+    if data and #data.ranks > 0 then
+        if rank == nil then rank = TL.Rank(name) end
+        rank = math.max(1, math.min(#data.ranks, tonumber(rank) or 1))
+        local text = data.ranks[rank]
+        if text and text ~= "" then return text end
+    end
+    return TL.GameDescription(name)
+end
+
+-- The text the game itself gives for a talent (usually its rank 1 text).
+function TL.GameDescription(name)
     local _, _, id = viaTraits(name)
     if not id and C_Spell and C_Spell.GetSpellIDForSpellIdentifier then
         id = ns.try(C_Spell.GetSpellIDForSpellIdentifier, name)

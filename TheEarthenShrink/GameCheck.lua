@@ -40,7 +40,9 @@ function G.Read()
         end
     end
     for _, name in ipairs(G.TALENTS) do
-        local text = ns.Talents and ns.Talents.Description(name)
+        -- The game's own text (not Data/TalentData.lua), so a hotfix shows.
+        local TL = ns.Talents
+        local text = TL and (TL.GameDescription or TL.Description)(name)
         if text and text ~= "" then out[name .. " talent"] = text end
     end
     -- Your points in talents that change these tooltips. If you spend a

@@ -28,7 +28,7 @@ local function totemPulse(spell, rank, p)
     local avg = (t.min + t.max) / 2
     if spell.totem == "dmg" or spell.totem == "aoe" then
         local sp = ns.db().tooltipIncludesSpellPower and 0 or ((p.sp and p.sp[spell.school or "Fire"]) or 0)
-        avg = (avg + sp * M.RULES.totemCoef) * (1 + (p.spellCrit or 0) / 100 * ns.SpellMath.RULES.spellCritBonus)
+        avg = (avg + sp * M.RULES.totemCoef) * (1 + (p.spellCrit or 0) / 100 * ns.SpellMath.CritBonus(rank))
     end
     return avg
 end

@@ -123,6 +123,14 @@ function M.SpellCrit(rank, profile)
     return math.max(0, (profile.spellCrit or 0) + extra), extra
 end
 
+-- How much extra a crit does for this rank: +50% normally, more with
+-- Elemental Fury (its text: "increases the critical strike damage bonus
+-- ... by 100%", so +50% becomes +100%). rank = a rank from AdjustRank.
+function M.CritBonus(rank)
+    local extra = rank and rank.talent and rank.talent.critDmg or 0
+    return M.RULES.spellCritBonus * (1 + extra / 100)
+end
+
 -- Everything about one spell rank for one character.
 -- Returns nil if the game didn't give us enough to calculate.
 function M.Calc(spell, rank, profile)
@@ -142,7 +150,7 @@ function M.Calc(spell, rank, profile)
     local direct = avgBase + sp * directC
     local dot = d.dot and (dotBase + sp * dotC) or 0
     local hit = ns.HitCrit.SpellHitChance(profile)
-    local critMult = 1 + M.SpellCrit(rank, profile) / 100 * R.spellCritBonus
+    local critMult = 1 + M.SpellCrit(rank, profile) / 100 * M.CritBonus(rank)
 
     local c = {}
     c.sp, c.directC, c.dotC, c.penalty, c.coefSource = sp, directC, dotC, penalty, src
@@ -193,7 +201,8 @@ function M.Explain(spell, rank, c)
     -- Crits: a normal hit, a crit, and the average of the two for your crit chance.
     if c.direct > 0 then
         lines[#lines + 1] = { "Normal hit", f(c.direct, 1) }
-        lines[#lines + 1] = { ("Crit hit (+%s%% |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t)"):format(f(M.RULES.spellCritBonus * 100)), f(c.direct * (1 + M.RULES.spellCritBonus), 1) }
+        local cb = M.CritBonus(c.rankUsed)
+        lines[#lines + 1] = { ("Crit hit (+%s%% |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t)"):format(f(cb * 100)), f(c.direct * (1 + cb), 1) }
         lines[#lines + 1] = ("Average with your crit chance: × %s, and × %s%% chance to hit"):format(f(c.critMult, 3), f(c.hit * 100))
     else
         lines[#lines + 1] = ("× %s%% chance to hit"):format(f(c.hit * 100))
@@ -410,7 +419,7 @@ function M.CalcShield(spell, rank, p)
     local R, sh = M.RULES, rank.shield
     local sp = ns.db().tooltipIncludesSpellPower and 0 or ((p.sp and p.sp.Nature) or 0)
     local c = { mana = rank.mana, charges = sh.charges or 3 }
-    c.perCharge = (sh.dmg + sp * R.shieldCoef) * (1 + M.SpellCrit(rank, p) / 100 * R.spellCritBonus)
+    c.perCharge = (sh.dmg + sp * R.shieldCoef) * (1 + M.SpellCrit(rank, p) / 100 * M.CritBonus(rank))
     c.expected = c.perCharge * c.charges       -- the most one press can do
     c.dpm = c.expected / rank.mana
     c.time = R.gcd

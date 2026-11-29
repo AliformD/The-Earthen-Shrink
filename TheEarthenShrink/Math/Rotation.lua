@@ -89,8 +89,9 @@ end
 
 local function spellHitChance(q) return ns.HitCrit.SpellHitChance(q) end
 
-local function spellCritMult(q)
-    return 1 + (q.spellCrit or 0) / 100 * ns.SpellMath.RULES.spellCritBonus
+-- rank (optional) = an adjusted rank, so Elemental Fury counts.
+local function spellCritMult(q, rank)
+    return 1 + (q.spellCrit or 0) / 100 * ns.SpellMath.CritBonus(rank)
 end
 
 -- A coefficient from your SP Test if you saved one, else a rule.
@@ -175,7 +176,12 @@ local function shockParts(q, out)
     local M = ns.SpellMath
     local es, esRank = ns.RANKS_BY_KEY.ES, best("ES", q)
     local fs, fsRank = ns.RANKS_BY_KEY.FlS, best("FlS", q)
-    local cd = (esRank and esRank.cooldown) or (fsRank and fsRank.cooldown) or R.RULES.shockCooldown
+    local cd = (esRank and esRank.cooldown) or (fsRank and fsRank.cooldown)
+    if not cd then
+        -- The tooltip didn't say: the rule, plus talents (Reverberation).
+        local TM = ns.TalentMods
+        cd = math.max(1, R.RULES.shockCooldown + (TM and TM.Sum("ES", "cd", TM.PointsFor(q)) or 0))
+    end
     local useFS = ns.db().simUseFlameShock ~= false
     local fsEvery
     local fsc = useFS and fsRank and M.Calc(fs, fsRank, q)
@@ -217,7 +223,7 @@ local function shieldPart(q, out, opts)
     local sh = rank and rank.shield
     if not (sh and rank.mana) then return end
     local coef, tested = testedCoef("LS", rank, "direct", ns.SpellMath.RULES.shieldCoef)
-    local per = withSpellPower(sh.dmg, rank, coef, q.sp and q.sp.Nature) * spellCritMult(q)
+    local per = withSpellPower(sh.dmg, rank, coef, q.sp and q.sp.Nature) * spellCritMult(q, rank)
     local swing = ns.SpellMath.EnemySwing()
     local charges = sh.charges or 3
     local fight = (opts and opts.fight) or R.FightSeconds()
@@ -251,7 +257,7 @@ local function totemPart(q, out, opts)
     local TM = ns.TotemMath and ns.TotemMath.RULES or {}
     local coef, tested = testedCoef(which, rank, "totem", TM.totemCoef or 0.08)
     local interval = t.interval or (which == "MT" and TM.magmaInterval or TM.searingInterval) or 2.5
-    local per = withSpellPower((t.min + t.max) / 2, rank, coef, q.sp and q.sp.Fire) * spellCritMult(q) * spellHitChance(q)
+    local per = withSpellPower((t.min + t.max) / 2, rank, coef, q.sp and q.sp.Fire) * spellCritMult(q, rank) * spellHitChance(q)
     local targets = which == "MT" and math.max(1, (opts and opts.targets) or 1) or 1
     local dur = t.duration or R.RULES.totemDuration
     local name = which == "MT" and "Magma Totem" or "Searing Totem"
@@ -307,6 +313,69 @@ local function healPart(q, out)
 end
 
 ---------------------------------------------------------------------------
+-- Elemental talents that change how the mix works
+---------------------------------------------------------------------------
+
+-- Elemental Devastation (Elemental tree, taken by many Enhancement
+-- shamans): "Your Critical Strikes with direct damage spells increase your
+-- chance to get a Critical Strike with melee attacks by 3/6/9% for 10 sec."
+-- How often is the buff up? It's up if ANY direct damage spell crit in the
+-- last 10 sec. With n direct spell casts in 10 sec, each critting with
+-- chance c:  uptime = 1 - (1 - c)^n.
+-- So with this talent, spell crit also raises your melee crit, and it is
+-- worth more in the stat weights.
+-- Returns a copy of q with the extra melee crit, and info (or q, nil).
+local DIRECT = { ES = true, FlS = true, FrS = true, LB = true, CL = true }
+function R.Devastation(q, spells)
+    local TM = ns.TalentMods
+    if not TM then return q, nil end
+    local pct, m, n = TM.Special("_devastation", q)
+    if pct <= 0 then return q, nil end
+    local dur = (m and m.dur) or 10
+    local perSec = 0
+    for _, p in ipairs(spells) do
+        if DIRECT[p.key] and p.every and p.every > 0 then perSec = perSec + 1 / p.every end
+    end
+    local c = math.min(1, (q.spellCrit or 0) / 100) * spellHitChance(q)
+    local casts = perSec * dur
+    local uptime = casts > 0 and (1 - (1 - c) ^ casts) or 0
+    local extra = pct * uptime
+    local qm = {}
+    for k, v in pairs(q) do qm[k] = v end
+    qm.meleeCrit = (q.meleeCrit or 0) + extra
+    local info = { pct = pct, points = n, uptime = uptime, extra = extra, casts = casts, dur = dur }
+    info.line = ("Elemental Devastation %d: +%s%% melee crit, up %s%% of the time (%s direct spells in %s sec, %s%% spell crit) = +%s%% melee crit"):format(
+        n, f(pct), f(uptime * 100), f(casts, 1), f(dur), f(c * 100, 1), f(extra, 1))
+    return qm, info
+end
+
+-- Elemental Focus: "a 10% chance to enter a Clearcasting state after
+-- casting any Fire, Frost, or Nature damage spell. ... reduces the mana
+-- cost of your next damage spell by 100%." So about 1 in 10 of your damage
+-- spells is free: their mana is cut by 10%. Spending the free cast on a big
+-- spell (Chain Lightning, Earth Shock) saves even more; we count the
+-- average spell, so this is the safe number.
+local FOCUS = { ES = true, FlS = true, FrS = true, LB = true, CL = true, FN = true }
+function R.ElementalFocus(q, parts)
+    local TM = ns.TalentMods
+    if not TM then return nil end
+    local pct, m, n = TM.Special("_clearcast", q)
+    if pct <= 0 then return nil end
+    local share = math.min(1, pct / 100)
+    local saved = 0
+    for _, p in ipairs(parts) do
+        if FOCUS[p.key] and p.mana and p.mana > 0 then
+            saved = saved + p.mana * share
+            p.mana = p.mana * (1 - share)
+            if p.lines then
+                table.insert(p.lines, #p.lines, ("Elemental Focus: %s%% of these casts are free (Clearcasting)"):format(f(pct)))
+            end
+        end
+    end
+    return { pct = pct, points = n, savedPerSec = saved }
+end
+
+---------------------------------------------------------------------------
 -- Mana Tide Totem
 ---------------------------------------------------------------------------
 -- Angel (2026-11-29): a Resto talent gives you Mana Tide Totem, which
@@ -337,12 +406,22 @@ function R.Total(q, opts)
     opts = opts or {}
     local style = opts.style or R.Style()
     local parts = {}
+    local dev
     if style.id == "enh" then
-        meleeParts(q, opts, parts)
-        strikePart(q, parts)
-        shockParts(q, parts)
-        shieldPart(q, parts, opts)
-        totemPart(q, parts, opts)
+        -- Spells first: Elemental Devastation turns their crits into melee
+        -- crit, so the swings need to know how often you crit with spells.
+        local spells = {}
+        shockParts(q, spells)
+        shieldPart(q, spells, opts)
+        totemPart(q, spells, opts)
+        local qm
+        qm, dev = R.Devastation(q, spells)
+        meleeParts(qm, opts, parts)
+        strikePart(qm, parts)
+        for _, p in ipairs(spells) do parts[#parts + 1] = p end
+        if dev and parts[1] and parts[1].key == "melee" then
+            table.insert(parts[1].lines, #parts[1].lines, dev.line)
+        end
     elseif style.id == "ele" then
         shockParts(q, parts)
         shieldPart(q, parts, opts)
@@ -351,6 +430,7 @@ function R.Total(q, opts)
     else
         healPart(q, parts)
     end
+    local focus = R.ElementalFocus(q, parts)
 
     -- Mana: can you keep this up for the whole fight? If not, every part
     -- that costs mana gets cut down to what your mana bar pays for.
@@ -360,7 +440,7 @@ function R.Total(q, opts)
     local fight = opts.fight or R.FightSeconds()
     local perSec = 0
     for _, p in ipairs(parts) do perSec = perSec + (p.mana or 0) end
-    local res = { parts = parts, unit = style.unit, style = style, fight = fight }
+    local res = { parts = parts, unit = style.unit, style = style, fight = fight, devastation = dev, focus = focus }
     local regen = ns.SimMath and ns.SimMath.CombatRegen(q) or { share = 0, from = {} }
     res.regenInfo = regen
     res.regen = regen.perSec or 0
