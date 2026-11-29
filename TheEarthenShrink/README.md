@@ -36,7 +36,7 @@ The sections are the round icon buttons down the left side of the window (like t
 
 | Tab | What it shows |
 |-----|---------------|
-| **Weapon Buffs** | Rockbiter, Flametongue, Frostbrand and Windfury at the highest rank for your level. Each one is tested on 50 simulated main-hand swings with your real weapon, attack power and crit, and the one that adds the most damage is marked best. Shows extra damage per swing, over 50 swings, and DPS (hover a row for the math). Three number columns: **No totem**, **+WF Totem**, **+FT Totem**. The top table is your whole damage mix with each weapon buff and each totem choice; the second is just what the buff and totem add to your swings. There are no settings to click any more: the totem rules are settled (see "Weapon Buffs tab, simplified" below). "Post to chat" puts a short summary in your chat box. |
+| **Weapon Buffs** | Rockbiter, Flametongue, Frostbrand and Windfury at the highest rank for your level. Each one is tested on 50 simulated main-hand swings with your real weapon, attack power and crit, and the one that adds the most damage is marked best. Shows extra damage per swing, over 50 swings, and DPS (hover a row for the math). Three number columns: **No totem**, **+WF Totem**, **+FT Totem**. Three tables: **Steady** (the DPS the buff and totem add on average), **Burst: a good swing** and **Burst: the best swing**. Only what the buff and totem change is counted (see "Weapon Buffs: only what the buff changes, plus burst" below). Two switches: Stormstrike's weapon hit (on) and Searing Totem (off). "Post to chat" puts a short summary in your chat box. |
 | **Spell Efficiency** | Every damage spell and every rank (including Stormstrike and Lightning Shield): level, mana, % of your mana bar, damage, damage per mana and DPS. The best damage per mana is green. If two ranks are within 3% per mana, the one that does more damage per cast is picked (e.g. Flame Shock R4 over R3). Ranks with no upside left (another rank you know is as good on damage, per mana and cast time) say **never worth casting** in red. You can sort by spell or by damage per mana, and show ranks you can't learn yet. Click a spell's title to fold its ranks away (click again to open them); **Collapse all** / **Expand all** does every spell. Your choice is saved. |
 | **Healing** | Every heal and every rank (Healing Wave, Lesser Healing Wave, Chain Heal, Riptide): mana, % of your mana, healing, healing per mana and healing per second. The most efficient useful rank gets a tick. Click a spell's title to fold its ranks away (click again to open them); **Collapse all** / **Expand all** does every spell. Your choice is saved. |
 | **Totems** | Every totem at your level: cost, % of your mana, and its break-even: how many hits (Searing), enemies (Magma), or seconds (Healing Stream, Mana Spring) before it beats your best spell or heal. Also Fire Nova and Lightning Shield breakpoints, and Call of the Elements vs placing totems one by one. At the top: a **live timer bar** for each totem you have down, and your **Mana Spring log** (see below). |
@@ -66,7 +66,7 @@ The shaman changes are live (Angel saw them in game on 2026-11-13). What changed
 - **Mental Quickness:** 30% of Intellect as spell power at max rank, split evenly over the ranks the game says it has. The talent text still wins.
 - **Windfury Totem:** the totem gives fewer extra attacks than the weapon (one instead of two). The number is read from the totem's tooltip; if the text has no number, the totem counts as 1 and the weapon as 2.
 - **Totem rules:** the totem that matches your weapon buff stacks with it, but a player only gets **one** of Windfury Totem or Flametongue Totem: the one dropped **last** overwrites the other's buff (both stay on the floor).
-- **Best setup** (Weapon Buffs tab, or `/es setup`): every weapon buff with no totem, Windfury Totem, or Flametongue Totem, run through the Sim Lab's whole damage mix. Searing Totem (or Magma at 2+ enemies) goes in the Fire spot when it's free.
+- **Best setup** (Weapon Buffs tab, or `/es setup`): every weapon buff with no totem, Windfury Totem, or Flametongue Totem. Since v0.23.0 this only counts what the buff and totem change (see below).
 - **Wasted totem warning:** if your Windfury Totem and Flametongue Totem are down at the same time, you get a red chat message, a red line on the Totems tab, and the wasted bar turns red. It says which one is active (the one you dropped last), which one is wasted, and whether you should drop the other one again (the one matching your weapon buff is the one to keep). `/es wastedwarn off` turns it off.
 
 Not in the math: **Maelstrom Weapon** (its proc chance went down in the patch; the addon doesn't use it yet).
@@ -90,7 +90,25 @@ The game has released, so some rules are settled now (Angel, in game). They aren
 - **You only get one of Windfury Totem or Flametongue Totem.** The one placed last (by you or another Shaman) replaces the other. So the tab shows each weapon buff three ways: with no totem, with Windfury Totem, and with Flametongue Totem.
 - **Only your own damage counts.** The "other melee in your party" setting is gone: for a party, Windfury Totem is always the one to use (no other class has lots of spell power and auto attacks).
 - **Flametongue spell power:** uses the share measured in game from tooltips (about 10% of Fire spell power). The "Flametongue spell power bonus" setting is gone. A saved SP Test result for Flametongue still wins.
-- **Enemies moved to the Spells tab.** A new **Enemies** button (1 to 5) at the bottom of the Spells tab. Fire Nova, **Magma Totem** (new on this tab) and Chain Lightning then show their Damage, Per Mana and DPS for all the enemies they hit. With 2 or more enemies they can be picked as best. Chain Lightning reads how many targets it hits and how much each jump loses from its tooltip; if the tooltip doesn't say, it uses the old Classic rule (3 targets, 30% less per jump), marked with **?**. The best setup on the Weapon Buffs tab uses the same number for Magma Totem.
+- **Enemies moved to the Spells tab.** A new **Enemies** button (1 to 5) at the bottom of the Spells tab. Fire Nova, **Magma Totem** (new on this tab) and Chain Lightning then show their Damage, Per Mana and DPS for all the enemies they hit. With 2 or more enemies they can be picked as best. Chain Lightning reads how many targets it hits and how much each jump loses from its tooltip; if the tooltip doesn't say, it uses the old Classic rule (3 targets, 30% less per jump), marked with **?**.
+
+## Weapon Buffs: only what the buff changes, plus burst (v0.23.0)
+
+Angel's question: "If I run around the world with Rockbiter, Windfury or Flametongue Weapon, which one adds the most to my damage?" Before, the top table ran the Sim Lab's whole damage mix, so Earth Shock, Flame Shock, Lightning Shield, Stormstrike and Searing Totem were in the totals. Those spells did the same damage with every buff, so they made the numbers bigger without changing which buff won, except Searing Totem: it only fits next to Windfury Totem or no totem (Flametongue Totem takes the Fire spot), so it tilted the answer away from Flametongue Totem.
+
+Now the tab counts only:
+
+- **Your auto-attack swings**, with the weapon buff and one totem (and the extra attacks Windfury gives you). Flurry's faster swings are counted if you have it.
+- **Stormstrike's weapon hit** (switch, **on** by default): Stormstrike hits with your weapon, so Rockbiter's attack power makes it bigger, and Flametongue fire and Windfury can go off on it like on a swing (old Classic rule, not tested in Forever yet). Only what the BUFF adds to it is counted, not Stormstrike's own damage. Click the row, or `/es stormstrike`.
+- **Searing Totem** (switch, **off** by default): solo it often costs too much mana for short fights. Switch it on for long fights or groups; it's then added to the No totem and Windfury Totem columns only. Click the row, or `/es searing`.
+
+Shocks, Lightning Shield and Lightning Bolt are never counted here (the Sim Lab still has your whole mix). Magma Totem isn't used here any more either.
+
+**Burst** is one lucky swing and everything it sets off, plain weapon damage included:
+
+- **Good swing:** it lands and crits, and every proc goes off (Windfury Weapon, Windfury Totem, Frostbrand). The extra attacks land and crit at your normal chances.
+- **Best swing:** all of that and every hit crits (extra attacks and fire too). Windfury Weapon + Windfury Totem going off together on one swing is very rare, but Angel has seen it.
+- Each burst number says how often it happens ("about 1 in 89 swings"). The steady table is still the main answer: over many swings the luck evens out.
 
 ## Spells tab: Burst column and Stormstrike (v0.17.0)
 
@@ -148,8 +166,10 @@ Hover a row to see the parts: a normal hit, a crit, the average for your crit ch
 | `/es totemtest clear` | Wipe the totem log |
 | `/es sptooltip on` / `off` | Tell the addon whether your spell tooltips already include spell power |
 | `/es swings 50` | How many swings the weapon buff test uses |
-| `/es setup` | Print the best weapon buff + totem setups in chat |
-| `/es aoe 3` | Enemies in the fight (same as the Enemies button on the Spells tab): Fire Nova, Magma Totem, Chain Lightning, and Magma in the best setup |
+| `/es setup` | Print the best weapon buff + totem setups in chat (steady DPS and burst) |
+| `/es searing` (or `on` / `off`) | Count Searing Totem on the Weapon Buffs tab (off by default) |
+| `/es stormstrike` (or `on` / `off`) | Count Stormstrike's weapon hit on the Weapon Buffs tab (on by default) |
+| `/es aoe 3` | Enemies in the fight (same as the Enemies button on the Spells tab): Fire Nova, Magma Totem, Chain Lightning |
 | `/es wastedwarn on` / `off` | Warn when Windfury Totem and Flametongue Totem are both down |
 
 ## Where the numbers come from

@@ -1,25 +1,33 @@
 -- The Earthen Shrink: best weapon buff + totem setup
 --
--- Which weapon buff and which Air/Fire totems give YOU the most damage?
+-- Angel's question: "If I run around the world with Rockbiter, Windfury or
+-- Flametongue Weapon, which one adds the most to my damage?"
 --
--- The rules (✅ Angel, in game; settled now the game has released):
---   * Windfury Totem stacks with Windfury Weapon, Flametongue Totem stacks
---     with Flametongue Weapon (the totem adds on top of the buff).
---   * A player only gets ONE of Windfury Totem / Flametongue Totem, even if
---     both are on the ground. The one placed last (by anyone) replaces the
---     other. So there are three choices:
---       - Windfury Totem (Air): your Fire spot is free for Searing Totem
---         (one enemy) or Magma Totem (many enemies).
---       - Flametongue Totem: uses the Fire spot, so no Searing or Magma.
---       - Neither: just Searing or Magma in the Fire spot.
+-- So this ONLY counts what the weapon buff and the Air/Fire buff totem
+-- change:
+--   * your auto-attack swings (and the extra attacks Windfury gives you)
+--   * Stormstrike's weapon hit (switch, on by default). Stormstrike hits
+--     with your weapon, so Rockbiter's attack power makes it bigger, and
+--     (🔶 Classic rule, not tested in Forever) Flametongue fire and
+--     Windfury can go off on it like on a swing.
+--   * Searing Totem (switch, OFF by default). It does the same damage
+--     whatever buff you use, but Flametongue Totem takes the Fire spot, so
+--     it only fits next to Windfury Totem or no totem. Solo, it often isn't
+--     worth its mana, so it's off unless you switch it on.
+-- Earth Shock, Flame Shock, Lightning Shield and Lightning Bolt are NOT
+-- counted: they do the same damage whichever buff you pick.
 --
--- Only your own damage counts. (For a party, Windfury Totem is always the
--- better one: no other class has much spell power AND auto attacks.)
+-- The totem rules (✅ Angel, in game; settled now the game has released):
+--   * Windfury Totem stacks with Windfury Weapon (totem = 1 extra attack,
+--     weapon = 2), and Flametongue Totem stacks with Flametongue Weapon.
+--   * A player only gets ONE of Windfury Totem / Flametongue Totem. The one
+--     placed last (by anyone) replaces the other. So three choices:
+--     no totem, Windfury Totem, Flametongue Totem.
 --
--- How we test it: for every weapon buff and every choice we run the Sim
--- Lab's full damage mix (Math/Rotation.lua: swings, buff, Stormstrike,
--- shocks, Lightning Shield, fire totem) and compare the totals.
--- The number of enemies is the one you set on the Spells tab (/es aoe 3).
+-- For every buff × totem we work out:
+--   dps   = steady damage added (the average over many swings), measured
+--           from the same start: no weapon buff and no totem.
+--   burst = one lucky swing (Math/Imbues.lua, M.Burst): "good" and "best".
 --
 -- C# comparison: a static class with one method that loops over two lists
 -- (buffs × choices) and returns the results in a table.
@@ -29,88 +37,128 @@ local SU = {}
 ns.Setup = SU
 
 local f = function(...) return ns.fmt(...) end
+local function db() return ns.db() end
 
 -- The three choices (= the three number columns on the Weapon Buffs tab).
 SU.CHOICES = {
-    { key = "none", air = nil,   name = "No Windfury or Flametongue Totem" },
-    { key = "WFT",  air = "WFT", name = "Windfury Totem" },
-    { key = "FTT",  fire = "FTT", name = "Flametongue Totem" },
+    { key = "none", name = "No totem" },
+    { key = "WFT",  flag = "wfTotem", name = "Windfury Totem" },
+    { key = "FTT",  flag = "ftTotem", name = "Flametongue Totem" },
 }
 
--- Enemies in the fight: one setting for the whole addon (Spells tab).
-function SU.Targets() return ns.SpellMath.Enemies() end
+-- The switches. Stormstrike on unless switched off, Searing off unless on.
+function SU.CountStrike() return db().setupStrike ~= false end
+function SU.CountSearing() return db().setupSearing == true end
 
-local function learned(key, q)
-    return ns.SpellData.Best(key, q.level or 1, q) ~= nil
+-- Stormstrike: how many weapon hits it adds per second (nil + why if not).
+function SU.Strike(q)
+    if not SU.CountStrike() then return nil, "switched off" end
+    local rank = ns.SpellData.Best("SS", q.level or 1, q)
+    if not rank then return nil, "not learned" end
+    local cd = rank.cooldown or ns.Rotation.RULES.strikeCooldown
+    return { rate = 1 / cd, cd = cd, rank = rank, cdFromGame = rank.cooldown ~= nil }
 end
 
--- One run of the whole damage mix. Returns the result, or nil.
-local function run(q, key, choice, fire, targets)
-    local IM, R = ns.ImbueMath, ns.Rotation
-    IM.override = { wfTotem = choice.air == "WFT", ftTotem = choice.fire == "FTT" }
-    local ok, res = pcall(R.Total, q, { style = R.STYLE_BY_ID.enh, imbueKey = key, fireTotem = fire, targets = targets })
-    IM.override = nil
-    if not ok then return nil end
-    for _, part in ipairs(res.parts) do if part.imbueKey == key then return res end end
-    return nil
+-- Searing Totem's damage per second (nil + why if not counted).
+function SU.Searing(q)
+    if not SU.CountSearing() then return nil, "switched off" end
+    local dps, rank = ns.TotemMath.SearingDps(q)
+    if not dps then return nil, "not learned" end
+    return { dps = dps * ns.HitCrit.SpellHitChance(q), rank = rank }
 end
 
--- Runs every weapon buff × choice. q = a profile (your real one).
+-- Runs every weapon buff × totem choice. q = a profile (your real one).
 -- Returns:
---   rows = list (in weapon buff order) of
---          { buff = "WF", buffName, rank, cells = { none = cell, WFT = cell, FTT = cell } }
---          cell = { total = DPS, res = R.Total result, fire = "ST"/"MT"/nil }
---   best = { row, choice, cell } (the highest total)
---   why  = { WFT = "not learned" ... } for choices that couldn't be tested
+--   rows = list: first "none" (no weapon buff), then RB, FT, FB, WF
+--          { buff = key or "none", buffName, rank, reason, cells = { none = cell, WFT = cell, FTT = cell } }
+--          cell = { dps, swing, strike, searing, burst = M.Burst result, calc }
+--   best = { row, choice, cell } (highest steady DPS added, a weapon buff row)
+--   why  = { WFT = "...", FTT = "..." } for totems that couldn't be tested
+--   info = { strike, strikeWhy, searing, searingWhy, flurry }
 function SU.Compare(q)
     local IM = ns.ImbueMath
-    local targets = SU.Targets()
     local rows, why = {}, {}
-    if not (q.weapon and q.weapon.min and q.weapon.speed) then return rows, nil, { all = "no weapon found" } end
+    local w = q.weapon
+    if not (w and w.min and w.speed and w.speed > 0) then return rows, nil, { all = "no weapon found" }, {} end
 
-    -- Fire totems to try in a free Fire spot. Magma only with 2+ enemies.
-    local fires = {}
-    if learned("ST", q) then fires[#fires + 1] = "ST" end
-    if targets >= 2 and learned("MT", q) then fires[#fires + 1] = "MT" end
-    if #fires == 0 then fires[1] = "none" end
+    local info = {}
+    info.strike, info.strikeWhy = SU.Strike(q)
+    info.searing, info.searingWhy = SU.Searing(q)
+    -- Flurry (if you have it) makes you swing more often.
+    info.flurry = ns.HitCrit.FlurryFactor(q)
+    local swingsPerSec = info.flurry / w.speed
+    local strikeRate = info.strike and info.strike.rate or 0
 
-    if not learned("WFT", q) then why.WFT = "Windfury Totem not learned" end
-    if not learned("FTT", q) then why.FTT = "Flametongue Totem not learned" end
+    IM.override = nil
+    local ok0 = pcall(IM.Compare, q)
+    local ctx0 = IM.lastCtx
+    if not (ok0 and ctx0) then return rows, nil, { all = "couldn't work it out" }, info end
 
-    local best
+    local byKey = {}
+    local none = { buff = "none", buffName = "No weapon buff", cells = {} }
+    rows[1] = none
     for _, key in ipairs(IM.ORDER) do
-        local rank = ns.SpellData.Best(key, q.level or 1, q)
-        if rank then
-            local row = { buff = key, buffName = IM.SHORT[key], rank = rank, cells = {} }
-            for _, choice in ipairs(SU.CHOICES) do
-                if not why[choice.key] then
-                    local cell
-                    for _, fire in ipairs(choice.fire and { choice.fire } or fires) do
-                        local res = run(q, key, choice, fire, targets)
-                        if res and (not cell or res.total > cell.total) then
-                            cell = { total = res.total, res = res, fire = (fire == "ST" or fire == "MT") and fire or nil }
-                        end
+        local row = { buff = key, buffName = IM.SHORT[key], rank = ns.SpellData.Best(key, q.level or 1, q), cells = {} }
+        rows[#rows + 1] = row
+        byKey[key] = row
+    end
+
+    local function cell(gain, choice, burst, calc)
+        local c = { swing = gain * swingsPerSec, strike = gain * strikeRate, burst = burst, calc = calc }
+        c.searing = (choice.key ~= "FTT" and info.searing) and info.searing.dps or 0
+        c.dps = c.swing + c.strike + c.searing
+        return c
+    end
+
+    for _, choice in ipairs(SU.CHOICES) do
+        IM.override = choice.flag and { [choice.flag] = true } or nil
+        local ok, list = pcall(IM.Compare, q)
+        local ctx = IM.lastCtx
+        IM.override = nil
+        local have = ok and ctx and (choice.key == "none" or (choice.key == "WFT" and ctx.totem) or (choice.key == "FTT" and ctx.ftTotem))
+        if not have then
+            why[choice.key] = ok and ctx and (choice.key == "WFT" and ctx.totemWhy or ctx.ftTotemWhy) or "couldn't test it"
+        else
+            local use = choice.key ~= "none" and choice.key or nil
+            -- The totem on its own (no weapon buff).
+            none.cells[choice.key] = cell(ctx.base - ctx0.base, choice, IM.Burst(q, ctx, nil, nil, use))
+            for _, e in ipairs(list) do
+                local row = byKey[e.key]
+                if row then
+                    row.reason = e.reason
+                    if e.calc then
+                        local im = IM.Data(e.key, e.rank)
+                        -- e.calc.perSwing is on top of the totem; add the totem's part back.
+                        row.cells[choice.key] = cell(e.calc.perSwing + ctx.base - ctx0.base, choice,
+                            im and IM.Burst(q, ctx, e.key, im, use), e.calc)
                     end
-                    row.cells[choice.key] = cell
-                    if cell and (not best or cell.total > best.cell.total) then best = { row = row, choice = choice, cell = cell } end
                 end
             end
-            rows[#rows + 1] = row
         end
     end
-    IM.override = nil
-    -- Put the normal numbers back (Compare remembers its last run).
+    -- Put the plain numbers back (Compare remembers its last run).
     pcall(IM.Compare, q)
-    return rows, best, why
-end
 
-local FIRE_NAME = { ST = "Searing Totem", MT = "Magma Totem" }
+    local best
+    for i = 2, #rows do
+        local row = rows[i]
+        for _, choice in ipairs(SU.CHOICES) do
+            local c = row.cells[choice.key]
+            if c and (not best or c.dps > best.cell.dps) then best = { row = row, choice = choice, cell = c } end
+        end
+    end
+    return rows, best, why, info
+end
 
 -- "Windfury Weapon + Windfury Totem + Searing Totem"
 function SU.Label(row, choice, cell)
-    local t = row.buffName .. " Weapon"
-    if choice.key ~= "none" then t = t .. " + " .. choice.name end
-    if cell and cell.fire then t = t .. " + " .. FIRE_NAME[cell.fire] end
+    local t = row.buff == "none" and "No weapon buff" or (row.buffName .. " Weapon")
+    if choice.key ~= "none" then
+        local name = choice.name
+        for _, c in ipairs(SU.CHOICES) do if c.key == choice.key then name = c.name end end
+        t = t .. " + " .. name
+    end
+    if cell and cell.searing and cell.searing > 0 then t = t .. " + Searing Totem" end
     return t
 end
 
@@ -121,88 +169,51 @@ function SU.Short(best)
     return best.row.buffName .. t[best.choice.key]
 end
 
----------------------------------------------------------------------------
--- Rows for the Weapon Buffs tab (3 number columns: Neither, WF, FT)
----------------------------------------------------------------------------
-function SU.Rows(p)
-    local W = ns.Widgets
-    local rows, best, why = SU.Compare(p)
-    local targets = SU.Targets()
-    local out = { { header = ("Your whole damage mix (DPS) · %s · change enemies on the Spells tab"):format(
-        targets > 1 and (targets .. " enemies") or "1 enemy") } }
-    if #rows == 0 or not best then
-        out[#out + 1] = { name = "Can't compare yet", sub = (why and (why.all or why.WFT)) or "nothing learned yet", dim = true, cols = { "-", "-", "-" } }
-        return out, best
-    end
-    local top = best.cell.total
-    for _, row in ipairs(rows) do
-        local cols, colors = {}, {}
-        local rowBest
-        for i, choice in ipairs(SU.CHOICES) do
-            local cell = row.cells[choice.key]
-            cols[i] = cell and f(cell.total, 1) or "-"
-            local isBest = best.row == row and best.choice == choice
-            colors[i] = isBest and W.GREEN or (cell and W.WHITE or W.GREY)
-            if cell and (not rowBest or cell.total > rowBest.cell.total) then rowBest = { choice = choice, cell = cell } end
-        end
-        local isBestRow = best.row == row
-        out[#out + 1] = {
-            icon = row.rank and row.rank.icon,
-            name = row.buffName .. " Weapon" .. (isBestRow and "  |cff1eff00(best)|r" or ""),
-            nameColor = isBestRow and W.GREEN or nil,
-            badge = isBestRow,
-            sub = rowBest and (isBestRow and ("Best: " .. SU.Label(row, rowBest.choice, rowBest.cell))
-                or ("Best with it: %s · %s DPS less"):format(rowBest.choice.name, f(top - rowBest.cell.total, 1))) or "can't test",
-            cols = cols, colColors = colors,
-            meter = rowBest and top > 0 and math.max(0, rowBest.cell.total) / top or nil,
-            tooltip = function(tt)
-                tt:AddLine(row.buffName .. " Weapon: your whole damage mix", 1, 1, 1)
-                tt:AddLine("Same math as the Sim Lab's Total view, with each totem choice.", 1, 0.82, 0, true)
-                for _, choice in ipairs(SU.CHOICES) do
-                    local cell = row.cells[choice.key]
-                    tt:AddLine(" ")
-                    if cell then
-                        tt:AddDoubleLine(SU.Label(row, choice, cell), f(cell.total, 1) .. " DPS", 1, 1, 1, 0.12, 1, 0)
-                        for _, part in ipairs(cell.res.parts) do
-                            tt:AddDoubleLine("   " .. part.name, f(part.dps, 1), 0.91, 0.89, 0.78, 1, 1, 1)
-                        end
-                    else
-                        tt:AddDoubleLine(choice.name, why[choice.key] or "-", 1, 1, 1, 0.6, 0.6, 0.6)
-                    end
-                end
-                W.AddNote(tt, "Flametongue Totem takes your Fire spot, so no Searing or Magma Totem with it. Magma Totem is only tried with 2 or more enemies. Totem mana isn't counted. Maelstrom Weapon isn't in the math yet.")
-            end,
-        }
-    end
-    for _, k in ipairs({ "WFT", "FTT" }) do
-        if why[k] then out[#out + 1] = { name = "|cff9d9d9dNot tested:|r " .. why[k], dim = true, cols = { "", "", "" } } end
-    end
-    return out, best
+-- "about 1 in 25 swings"
+function SU.OneIn(chance)
+    if not chance or chance <= 0 then return "never" end
+    local n = 1 / chance
+    if n < 1.5 then return "almost every swing" end
+    if n >= 100000 then return "less than 1 in 100,000 swings" end
+    if n >= 1000 then return ("about 1 in %s swings"):format(f(math.floor(n / 100 + 0.5) * 100)) end
+    return ("about 1 in %s swings"):format(f(n))
 end
 
 ---------------------------------------------------------------------------
--- /es setup (chat), /es aoe N
+-- /es setup (chat), /es searing, /es stormstrike, /es aoe N
 ---------------------------------------------------------------------------
 function SU.Slash(msg)
     local cmd, arg = msg:match("^(%a+)%s*(.-)$")
     local n = tonumber(arg)
+    local set = db()
     if cmd == "aoe" and n then ns.SpellMath.SetEnemies(n) end
     if cmd == "groupmelee" then ns.say("Party melee isn't counted any more: only your own damage is.") end
+    if cmd == "searing" then
+        set.setupSearing = (arg == "on") or (arg ~= "off" and not SU.CountSearing())
+        ns.say("Searing Totem in the weapon buff comparison: " .. (SU.CountSearing() and "|cff1eff00on|r" or "off"))
+    end
+    if cmd == "stormstrike" then
+        set.setupStrike = (arg == "on") or (arg ~= "off" and not SU.CountStrike())
+        ns.say("Stormstrike hits in the weapon buff comparison: " .. (SU.CountStrike() and "|cff1eff00on|r" or "off"))
+    end
     local p = ns.Profile.Player()
     local rows, best = SU.Compare(p)
-    if not best then ns.say("best setup: can't compare yet.") return end
-    local targets = SU.Targets()
-    ns.say(("best setup (%s):"):format(targets > 1 and (targets .. " enemies") or "1 enemy"))
+    if not best then ns.say("best setup: can't compare yet.") ns.refresh("settings") return end
+    ns.say(("best setup (DPS your weapon buff + totem add%s%s):"):format(
+        SU.CountStrike() and ", Stormstrike hits counted" or "", SU.CountSearing() and ", Searing Totem counted" or ""))
     local all = {}
-    for _, row in ipairs(rows) do
+    for i = 2, #rows do
+        local row = rows[i]
         for _, choice in ipairs(SU.CHOICES) do
             local cell = row.cells[choice.key]
-            if cell then all[#all + 1] = { label = SU.Label(row, choice, cell), total = cell.total } end
+            if cell then all[#all + 1] = { label = SU.Label(row, choice, cell), cell = cell } end
         end
     end
-    table.sort(all, function(a, b) return a.total > b.total end)
+    table.sort(all, function(a, b) return a.cell.dps > b.cell.dps end)
     for i = 1, math.min(5, #all) do
-        ns.say(("  %d. %s: %s DPS"):format(i, all[i].label, f(all[i].total, 1)))
+        local c = all[i].cell
+        ns.say(("  %d. %s: +%s DPS · burst %s good, %s best"):format(i, all[i].label, f(c.dps, 1),
+            c.burst and f(c.burst.good) or "-", c.burst and f(c.burst.best) or "-"))
     end
     ns.refresh("settings")
 end
