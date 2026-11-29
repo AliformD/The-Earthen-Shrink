@@ -71,6 +71,14 @@ The shaman changes are live (Angel saw them in game on 2026-11-13). What changed
 
 Not in the math: **Maelstrom Weapon** (its proc chance went down in the patch; the addon doesn't use it yet).
 
+## Spells tab: Burst column and Stormstrike (v0.17.0)
+
+Angel asked (2026-11-29) why Stormstrike looked weak on the Spells tab. The **DPS** column means "if this was the only thing you pressed, every time it's ready", so an 8 sec cooldown makes it look low. Two changes:
+
+- **New Burst column:** damage per second of **your** time (damage ÷ its cast time, or the 1.5 sec global cooldown). Stormstrike is instant and your weapon keeps swinging, so it's near the top here. Hover the **DPS** or **Burst** title for a short explanation.
+- **Stormstrike counts its +20% bonus** on your next Earth Shock (your best Earth Shock rank, read from the tooltip). Its Damage, Per Mana, DPS and Burst include it, and the tooltip shows the hit and the bonus separately. The Earth Shock rows don't include it, so it's only counted once. The Sim Lab doesn't count this bonus yet.
+- **Fixed the little empty boxes** in tooltips: the orange "not tested in Forever" diamond can't be drawn by the game's font, so it's now a small yellow **?** icon. Arrows (→) were replaced with words for the same reason.
+
 ## Talents in the math (v0.16.0)
 
 Angel asked (2026-11-29) for more talents to count, for you **and** for players you inspect. The addon still reads **how much** each talent does from the talent's own text in the game, so nothing here is a typed-in number. What it can read now:

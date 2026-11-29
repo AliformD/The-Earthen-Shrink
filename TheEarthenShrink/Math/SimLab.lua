@@ -287,7 +287,7 @@ function S.RegenLines(p)
     L[#L + 1] = { "Talents that keep regen going", #names > 0 and table.concat(names, ", ") or "none" }
     local per, src = S.RegenPerSpirit(p.level, p.int)
     L[#L + 1] = { "1 Spirit", ("%s mana a sec (%s)"):format(f(per, 3),
-        src == "measured" and "measured on your character" or "🔶 old Classic rule until your Spirit changes in game") }
+        src == "measured" and "measured on your character" or "|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t old Classic rule until your Spirit changes in game") }
     return L, r
 end
 
@@ -374,7 +374,7 @@ function S.Apply(p, add, opts)
         q.regenAdd = add.spi * per
         q.regenBase = p.regenBase + q.regenAdd
         note(("%s Spirit × %s = %s mana a sec when not casting (%s)"):format(f(add.spi), f(per, 3), f(q.regenAdd, 2),
-            src == "measured" and "measured" or "🔶 old Classic rule"))
+            src == "measured" and "measured" or "|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t old Classic rule"))
     end
 
     q.hit = (p.hit or 0) + (add.hit or 0)

@@ -142,6 +142,19 @@ function W.List(parent, width, height, columns, meterAfter)
         t:SetWidth(col.width)
         t:SetText(col.title)
         L.headerTitles[i] = t
+        -- A column can have a help tooltip: col.tip = { "Title", "text", ... }
+        if col.tip then
+            local hot = CreateFrame("Frame", nil, header)
+            hot:SetAllPoints(t)
+            hot:EnableMouse(true)
+            hot:SetScript("OnEnter", function(self)
+                GameTooltip:SetOwner(self, "ANCHOR_TOP")
+                GameTooltip:AddLine(col.tip[1], 1, 1, 1)
+                for k = 2, #col.tip do GameTooltip:AddLine(col.tip[k], 1, 0.82, 0, true) end
+                GameTooltip:Show()
+            end)
+            hot:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        end
         x = x - col.width - 6
         if meterAfter == i then x = x - 62 end
     end

@@ -132,7 +132,7 @@ local function meleeParts(q, opts, out)
                 (ctx.totem and "Includes Windfury Totem in your group" or ""),
             (ctx.ftTotem and not ctx.bothTotems) and "Includes Flametongue Totem fire on each hit" or "",
             fl and ("Flurry %d: +%s%% speed, on %s%% of the time = %s× swings%s"):format(fl.points, f(fl.pct),
-                f(fl.uptime * 100), f(flurry, 3), fl.fromText and "" or " 🔶") or "",
+                f(fl.uptime * 100), f(flurry, 3), fl.fromText and "" or " |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t") or "",
             { "DPS", f(swingDps, 1) },
         },
     }
@@ -164,7 +164,7 @@ local function strikePart(q, out)
         dps = per / cd, mana = rank.mana / cd, usesMana = true, every = cd, gcd = true,
         lines = {
             ("%s%% weapon damage, %s%% land = %s per use"):format(f(c.pct * 100), f(melee.land * 100), f(per, 1)),
-            ("Every %s sec%s"):format(f(cd), rank.cooldown and "" or " 🔶 (tooltip didn't say)"),
+            ("Every %s sec%s"):format(f(cd), rank.cooldown and "" or " |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t (tooltip didn't say)"),
             { "DPS", f(per / cd, 1) },
         },
     }
@@ -232,7 +232,7 @@ local function shieldPart(q, out, opts)
             ("One cast: up to %d balls × %s = %s damage for %s mana"):format(charges, f(per, 1), f(per * charges), f(rank.mana)),
             ("Mob hits you every %s sec (/es swing to change), so in a %s sec fight %d of %d balls go off = %s damage"):format(
                 f(swing, 1), f(fight), used, charges, f(dmg)),
-            ("Spell power share per ball %s%s"):format(f(coef, 2), tested and " (your test)" or " 🔶"),
+            ("Spell power share per ball %s%s"):format(f(coef, 2), tested and " (your test)" or " |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t"),
             "We count one cast per fight. Recasting with balls left costs full mana for a top-up.",
             { "DPS", f(dmg / fight, 1) },
         },
@@ -263,7 +263,7 @@ local function totemPart(q, out, opts)
         sub = ("%s every %s sec%s"):format(which == "MT" and "pulses" or "attacks", f(interval, 1),
             targets > 1 and (" · " .. targets .. " enemies") or ""),
         lines = {
-            ("%s per %s (spell power share %s%s)"):format(f(per, 1), which == "MT" and "enemy per pulse" or "attack", f(coef, 2), tested and ", your test" or " 🔶"),
+            ("%s per %s (spell power share %s%s)"):format(f(per, 1), which == "MT" and "enemy per pulse" or "attack", f(coef, 2), tested and ", your test" or " |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t"),
             targets > 1 and ("× %d enemies in range"):format(targets) or "",
             ("Recast every %s sec for %s mana"):format(f(dur), f(rank.mana)),
             { "DPS", f(per * targets / interval, 1) },

@@ -94,7 +94,7 @@ function ns.ImbueSettingRows(p)
         tooltip = function(tt)
             tt:AddLine("Does Windfury Totem stack with Windfury Weapon?", 1, 1, 1)
             tt:AddLine("Since the shaman patch both work for you (Angel saw it in game). The totem gives fewer extra attacks than the weapon buff, so read both tooltips. Only matters when Windfury Totem is on.", 1, 0.82, 0, true)
-            W.AddNote(tt, "🔶 We assume each one rolls its own chance on every hit. Also: /es wfstack on|off")
+            W.AddNote(tt, "|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t We assume each one rolls its own chance on every hit. Also: /es wfstack on|off")
         end,
     }
     -- Flametongue Totem, and whether it stacks with Flametongue Weapon.
@@ -220,7 +220,7 @@ function ns.ProfileRows(p)
                 if p.talentsUnknown then
                     W.AddNote(tt, "The game didn't give us their talents, so we count none. If they have Elemental Weapons, their real numbers are higher.")
                 end
-                W.AddNote(tt, "🔶 How much each talent does is read from the talent's own text. /es talents prints what the addon read.")
+                W.AddNote(tt, "|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t How much each talent does is read from the talent's own text. /es talents prints what the addon read.")
             end,
         }
     end

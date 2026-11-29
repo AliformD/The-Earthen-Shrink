@@ -94,7 +94,7 @@ local function makeRow(e, p, best, maxHpm)
                 W.AddMath(tt, {
                     { used.talent and math.abs(used.talent.power - 1) > 1e-9 and "Base heal (after talents)" or "Base heal (tooltip)", h.min == h.max and f(h.min) or (f(h.min) .. " to " .. f(h.max)) },
                     ("%s avg + %s healing power × %s = %s"):format(f(c.avgBase, 1), f(c.bonus), f(c.coef, 3), f(c.avgBase + c.bonus * c.coef, 1)),
-                    ("× crit chance %s%%%s → %s per cast%s"):format(f(c.crit or p.spellCrit or 0, 1),
+                    ("× crit chance %s%%%s = %s per cast%s"):format(f(c.crit or p.spellCrit or 0, 1),
                         (c.critFromTalents or 0) ~= 0 and (" (+%s%% from talents)"):format(f(c.critFromTalents, 1)) or "",
                         f(c.expected, 1), h.hot and " (plus the heal over time)" or ""),
                     ("%s ÷ %s mana = %s healing per mana"):format(f(c.expected, 1), f(c.mana), f(c.hpm, 2)),
