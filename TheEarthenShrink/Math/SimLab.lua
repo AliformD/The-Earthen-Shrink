@@ -71,6 +71,8 @@ function S.Talent(key)
     local t = S.TALENT_BY_KEY[key]
     local real, max = nil, nil
     if ns.Talents then real, max = ns.Talents.Rank(t.name) end
+    -- Same points the spell math uses, if this way of asking didn't work.
+    if real == nil and ns.TalentMods then real = (ns.TalentMods.RealPoints() or {})[t.name] end
     local maxFromGame = max ~= nil and max > 0
     max = maxFromGame and max or t.maxFallback
     local d = talentDb(key)
@@ -202,27 +204,52 @@ function S.Apply(p, add, opts)
     local function note(s) why[#why + 1] = s end
     local f = ns.fmt
 
+    -- Your Strength / Agility / Intellect with the changes.
+    for _, k in ipairs({ "str", "agi", "int" }) do
+        if p[k] then q[k] = p[k] + (add[k] or 0) end
+    end
+
     -- Mental Quickness: Intellect also gives spell damage and healing.
     local mq = opts.mentalQuick or 0
     local mqPer = S.MentalQuickRatio()
     local spFromInt = (add.int or 0) * mqPer * mq
+    -- Talent points changed in the Sim Lab: the Intellect you ALREADY have
+    -- gives more or less too (2/2 -> 1/2 takes half of it away).
+    -- 🔶 Assumes the game's spell power number already has your real
+    -- Mental Quickness in it.
+    local mqReal = S.Talent("MQ").real
+    if opts.mentalQuick ~= nil and mqReal and mq ~= mqReal and p.int then
+        local d = p.int * mqPer * (mq - mqReal)
+        spFromInt = spFromInt + d
+        note(("Mental Quickness %d -> %d points: %s Intellect × %s%% × %d = %s spell power and healing"):format(
+            mqReal, mq, f(p.int), f(mqPer * 100, 1), mq - mqReal, f(d, 1)))
+    end
     q.sp = {}
-    for school, v in pairs(p.sp or {}) do q.sp[school] = v + (add.sp or 0) + spFromInt end
+    for school, v in pairs(p.sp or {}) do q.sp[school] = math.max(0, v + (add.sp or 0) + spFromInt) end
     q.source = "sim"
     -- Talents for spells and buffs (nil = your real talents).
     q.talentPoints = opts.talentPoints or p.talentPoints
-    if spFromInt ~= 0 then
+    if (add.int or 0) ~= 0 and mq > 0 then
         note(("%s Intellect × %s%% × %d (Mental Quickness) = %s spell power and healing"):format(
-            f(add.int), f(mqPer * 100, 1), mq, f(spFromInt, 1)))
+            f(add.int), f(mqPer * 100, 1), mq, f((add.int or 0) * mqPer * mq, 1)))
     end
 
     local apFromStr = (add.str or 0) * R.apPerStr
     local md = tonumber(opts.mentalDex) or 0
     local mdRatio = S.MentalDexRatio() * md
     local apFromInt = (add.int or 0) * mdRatio
-    q.ap = (p.ap or 0) + apFromStr + apFromInt + (add.ap or 0)
+    -- Same idea for Mental Dexterity points changed in the Sim Lab.
+    local mdReal = S.Talent("MD").real
+    if opts.mentalDex ~= nil and mdReal and md ~= mdReal and p.int then
+        local per = S.MentalDexRatio()
+        local d = p.int * per * (md - mdReal)
+        apFromInt = apFromInt + d
+        note(("Mental Dexterity %d -> %d points: %s Intellect × %s × %d = %s attack power"):format(
+            mdReal, md, f(p.int), f(per, 2), md - mdReal, f(d, 1)))
+    end
+    q.ap = math.max(0, (p.ap or 0) + apFromStr + apFromInt + (add.ap or 0))
     if apFromStr ~= 0 then note(("%s Strength × %s = %s attack power"):format(f(add.str), f(R.apPerStr), f(apFromStr))) end
-    if apFromInt ~= 0 then note(("%s Intellect × %s (Mental Dexterity, %d points) = %s attack power"):format(f(add.int), f(mdRatio, 2), md, f(apFromInt))) end
+    if (add.int or 0) ~= 0 and md > 0 then note(("%s Intellect × %s (Mental Dexterity, %d points) = %s attack power"):format(f(add.int), f(mdRatio, 2), md, f((add.int or 0) * mdRatio))) end
 
     local conv = ns.HitCrit.Conversions(L)
     q.target = ns.db().simTarget or "same"
@@ -242,7 +269,7 @@ function S.Apply(p, add, opts)
 
     q.hit = (p.hit or 0) + (add.hit or 0)
     q.spellHit = (p.spellHit or 0) + (add.hit or 0)
-    q.healing = (p.healing or 0) + (add.heal or 0) + spFromInt
+    q.healing = math.max(0, (p.healing or 0) + (add.heal or 0) + spFromInt)
     if opts.weapon and opts.weapon.min then q.weapon = opts.weapon end
     -- Weapon DPS (used by the stat weights): +1 DPS = + speed damage per hit.
     if (add.wdps or 0) ~= 0 and q.weapon and q.weapon.speed then

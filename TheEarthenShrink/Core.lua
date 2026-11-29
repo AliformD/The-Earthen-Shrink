@@ -6,7 +6,7 @@
 -- Think of it like a static class in C# that every file can add methods to.
 
 local ADDON, ns = ...
-ns.VERSION = "0.14.0"
+ns.VERSION = "0.15.0"
 
 ---------------------------------------------------------------------------
 -- Small helpers
@@ -76,6 +76,9 @@ local DEFAULTS = {
     simFight = 20,
     -- Who the Sim Lab fights: "same" (a mob your level) or "boss" (+3 levels).
     simTarget = "same",
+    -- Sim Lab "Now": "with" = your stats as the game shows them (buffs
+    -- included), "gear" = buffs you have on right now taken out.
+    simBuffs = "with",
     simUseFlameShock = true,
 
     -- Weapon buff comparison settings (change them on the Weapon Buffs tab).
@@ -194,6 +197,19 @@ for _, ev in ipairs({ "PLAYER_LEVEL_UP", "PLAYER_EQUIPMENT_CHANGED", "UNIT_INVEN
     end)
 end
 
+-- Buffs coming and going change the Sim Lab's "Now" numbers. UNIT_AURA
+-- fires a lot, so only redraw when the Sim Lab is open, at most twice a second.
+local auraPending = false
+ns.on("UNIT_AURA", function(unit)
+    if unit ~= "player" or auraPending then return end
+    if not (ns.UI and ns.UI.IsShowing and ns.UI.IsShowing("simlab")) then return end
+    auraPending = true
+    C_Timer.After(0.5, function()
+        auraPending = false
+        ns.refresh("UNIT_AURA")
+    end)
+end)
+
 ---------------------------------------------------------------------------
 -- Slash command
 ---------------------------------------------------------------------------
@@ -239,11 +255,13 @@ SlashCmdList.THEEARTHENSHRINK = function(msg)
         ns.Minimap.Slash(msg:match("^minimap%s+(%a+)"))
     elseif msg == "totemtest" or msg:match("^totemtest%s") then
         ns.TotemTracker.Slash(msg:match("^totemtest%s+(%a+)"))
+    elseif msg == "buffs" then
+        ns.BuffMath.Print()
     elseif msg == "talents" then
         ns.TalentMods.Print()
     elseif msg == "check" then
         ns.SpellData.PrintCheck()
     else
-        ns.say("commands: /es (open), /es spells, /es weapon, /es totems, /es healing, /es sim, /es test, /es meter, /es changes, /es talents, /es inspect, /es check, /es minimap, /es minimap reset, /es sound, /es sound test, /es totemtest, /es totemtest clear, /es sptooltip on|off, /es wftotem on|off, /es wfstack on|off, /es fttotem on|off, /es ftstack on|off, /es ftcoef 0.1, /es swings 50, /es setup, /es aoe 3, /es groupmelee 2, /es wastedwarn on|off, /es swing 1.7")
+        ns.say("commands: /es (open), /es spells, /es weapon, /es totems, /es healing, /es sim, /es test, /es meter, /es changes, /es talents, /es buffs, /es inspect, /es check, /es minimap, /es minimap reset, /es sound, /es sound test, /es totemtest, /es totemtest clear, /es sptooltip on|off, /es wftotem on|off, /es wfstack on|off, /es fttotem on|off, /es ftstack on|off, /es ftcoef 0.1, /es swings 50, /es setup, /es aoe 3, /es groupmelee 2, /es wastedwarn on|off, /es swing 1.7")
     end
 end

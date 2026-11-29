@@ -1041,3 +1041,91 @@ do
   end
 end
 print("lightning shield tests passed")
+-- Sim Lab: "Now" vs "Try" with no changes must match (Angel, 2026-11-29:
+-- every spell showed -10.1% right after pressing Real).
+do
+  SlashCmdList.THEEARTHENSHRINK("sim")
+  local SL = ns.Tabs.simlab
+  ns.SimMath.ResetTalents()
+  sim.clear._scripts.OnClick()
+  SL.SetView("spells")
+  T_METRIC = SL.metric; SL.metric = 1
+  local function allSame(title)
+    SL.Update(sim)
+    dumpSim(title)
+    for _, r in ipairs(sim.list.rows) do
+      if r._shown and not r.data.header and r.cols[3]._text ~= "-" and r.cols[3]._text ~= "" then
+        error(title .. ": " .. r.data.name .. " changed by " .. r.cols[3]._text .. " with nothing changed")
+      end
+    end
+  end
+  -- The bug: target = boss made Try miss more than Now.
+  ns.db().simTarget = "boss"
+  allSame("boss target, nothing changed")
+  local hasTargetRow = false
+  for _, r in ipairs(sim.list.rows) do if r._shown and r.data.header and r.data.header:find("boss") then hasTargetRow = true end end
+  assert(hasTargetRow, "spells view says the target is a boss")
+  SL.SetView("total")
+  allSame("total view, boss, nothing changed")
+  ns.db().simTarget = "same"
+
+  -- Buffs: Arcane Intellect (+31 Int), food (spell power), Kings-style 10%.
+  local AURAS = {
+    { name = "Arcane Intellect", text = "Increases Intellect by 31." },
+    { name = "Campfire", text = "Increases spell damage by up to 20 and Strength by 8." },
+    { name = "Blessing of Kings", text = "Increases stats by 10%." },
+    { name = "Lightning Shield", text = "Causes 67 Nature damage to attacker on hit. 3 charges." },
+    { name = "Mental Quickness", text = "Increases your spell damage and healing by 30% of your Intellect." },
+  }
+  C_UnitAuras = C_UnitAuras or {}
+  C_UnitAuras.GetAuraDataByIndex = function(u, i) local a = AURAS[i]; if a then return { name = a.name, icon = 1, auraInstanceID = i } end end
+  C_TooltipInfo.GetUnitAura = function(u, i) local a = AURAS[i]; if a then return { lines = { { leftText = a.name }, { leftText = a.text } } } end end
+  function UnitStat(u, i) local v = ({ 120, 50, 0, 110 })[i] or 40; return v, v end
+
+  local flat, pct = ns.BuffMath.ParseText("Increases armor by 285, all attributes by 12 and all resistances by 20.")
+  assert(flat.str == 12 and flat.agi == 12 and flat.int == 12 and not flat.ap, "Mark of the Wild style")
+  flat = ns.BuffMath.ParseText("Increases your attack power by 100% of your Intellect.")
+  assert(not flat.ap, "talent text is not a buff")
+  flat = ns.BuffMath.ParseText("Gives a 20% chance to grant an extra attack with 104 extra attack power.")
+  assert(not flat.ap, "Windfury proc is not a buff")
+  flat = ns.BuffMath.ParseText("Increases damage and healing done by magical spells and effects by up to 23.")
+  assert(flat.sp == 23 and flat.heal == 23)
+
+  SL.SetView("stats")
+  ns.db().simBuffs = "with"
+  allSame("stats, with buffs")
+  local rowsWith = {}
+  for _, r in ipairs(sim.list.rows) do if r._shown and r.data.name then rowsWith[r.data.name] = r.cols[1]._text end end
+  assert(sim.buffMode._text == "With buffs")
+  SL.ToggleBuffs()
+  allSame("stats, gear only")
+  assert(sim.buffMode._text == "Gear only")
+  local rowsGear = {}
+  for _, r in ipairs(sim.list.rows) do if r._shown and r.data.name then rowsGear[r.data.name] = r.cols[1]._text end end
+  print("Int with buffs:", rowsWith.Intellect, " gear only:", rowsGear.Intellect)
+  -- 110 Int now: 10% part = 10, flat 31 -> 69 left
+  assert(rowsGear.Intellect == "69", "Int without buffs")
+  local function num(s) return tonumber((s:gsub(",", ""))) end
+  assert(num(rowsGear["Max Mana"]) < num(rowsWith["Max Mana"]), "less Int = less mana")
+  assert(num(rowsGear["Attack Power"]) < num(rowsWith["Attack Power"]), "Strength buffs taken out")
+  local top = sim.list.rows[1].data
+  assert(top.header and top.header:find("3 buffs taken out"), "says how many buffs came out")
+  tlines = {}; top.tooltip(GameTooltip); for _, l in ipairs(tlines) do print("     tt: " .. l) end
+  SL.SetView("spells")
+  allSame("spells, gear only")
+  -- Talent points changed in the Sim Lab change the Intellect you already have.
+  ns.db().simBuffs = "with"
+  local mq = ns.SimMath.Talent("MQ")
+  print("MQ real", mq.real, "max", mq.max)
+  ns.SimMath.SetTalentPoints("MQ", (mq.real or 0) + 1)
+  SL.Update(sim)
+  dumpSim("spells, Mental Quickness +1 point")
+  local lb
+  for _, r in ipairs(sim.list.rows) do if r._shown and r.data.name == "Lightning Bolt" then lb = r end end
+  assert(lb.cols[3]._text:find("^%+"), "more Mental Quickness = more Lightning Bolt damage")
+  ns.SimMath.ResetTalents()
+  SlashCmdList.THEEARTHENSHRINK("buffs")
+  ns.db().simBuffs = "with"
+  SL.metric = T_METRIC
+  print("sim lab baseline tests passed")
+end
