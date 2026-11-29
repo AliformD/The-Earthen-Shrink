@@ -1007,6 +1007,10 @@ do
   local hasTargetRow = false
   for _, r in ipairs(sim.list.rows) do if r._shown and r.data.header and r.data.header:find("boss") then hasTargetRow = true end end
   assert(hasTargetRow, "spells view says the target is a boss")
+  assert(sim.targetMode._text:find("Boss"), "target button shows boss")
+  sim.targetMode._scripts.OnClick()
+  assert(ns.db().simTarget == "same" and sim.targetMode._text == "vs Same level", "target button switches")
+  sim.targetMode._scripts.OnClick()
   SL.SetView("total")
   allSame("total view, boss, nothing changed")
   ns.db().simTarget = "same"
