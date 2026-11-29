@@ -82,7 +82,7 @@ Angel's idea (2026-11-29): once you learn a new rank, some older ranks have no u
 - The one real exception, written in the tooltip: if you don't have enough mana left for the better rank.
 - Only ranks you know at your level are compared, so the answer changes as you level. Not checked in game yet.
 
-## Weapon Buffs tab, simplified (v0.18.0)
+## Weapon Buffs tab, simplified (v0.20.0)
 
 The game has released, so some rules are settled now (Angel, in game). They aren't settings any more:
 
@@ -189,3 +189,16 @@ The addon assumes you bought the highest rank you can learn at your level. It fi
 3. A starting list of old Classic spell IDs. Any ID the game doesn't recognise is skipped.
 
 So if a rank you should have is missing, visit your trainer once.
+
+## Game data export: `/es export` (v0.20.0)
+
+Saves your real Forever data to a file so the addon can be built from facts instead of guesses. Nothing extra to install: it's part of the addon now (same idea as the Libram Export helper in the Paladin addon).
+
+1. Type `/es export` out of combat. Wait about 3 seconds for "all done!".
+2. Type `/reload` (this is when the game writes the file).
+3. The file is `World of Warcraft\_forever_\WTF\Account\<YOUR ACCOUNT>\SavedVariables\TheEarthenShrink.lua`. Look for `EarthenShrinkExportDB` inside it.
+
+What it saves: every spell and rank in your spellbook (tooltip, mana cost, cast time), all three talent trees with the tooltip text for **every rank** of every talent (even ones you don't have), your stats, gear, weapon buff, totems and buffs.
+
+- `/es export nogear` saves under another name (any word), so you can save a few versions.
+- `/es export status` lists what's saved. `/es export clear` deletes it all (then `/reload`) to keep the file small.
