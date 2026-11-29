@@ -78,6 +78,8 @@ function S.Talent(key)
     -- Same points the spell math uses, if this way of asking didn't work.
     if real == nil and ns.TalentMods then real = (ns.TalentMods.RealPoints() or {})[t.name] end
     local maxFromGame = max ~= nil and max > 0
+    local data = ns.TALENT_DATA_BY_NAME and ns.TALENT_DATA_BY_NAME[t.name]
+    if not maxFromGame and data then max, maxFromGame = data.max, true end
     max = maxFromGame and max or t.maxFallback
     local d = talentDb(key)
     -- Settings from v0.9 (a tick box and a number) carry over once, but
@@ -122,12 +124,81 @@ function S.ResetTalents()
     local db = ns.db()
     db.simTalents = db.simTalents or {}
     for _, t in ipairs(S.TALENTS) do db.simTalents[t.key] = { migrated = true } end
+    db.simTalentPts = {}
+end
+
+---------------------------------------------------------------------------
+-- Any talent (the Sim Lab "Talents" view)
+---------------------------------------------------------------------------
+-- The four talents with their own rows on the left (MD, MQ, EW, SW) keep
+-- their settings there. Every other talent: db.simTalentPts[name] = points
+-- you picked to try (nil = your real points).
+local KEY_BY_NAME = {}
+for _, t in ipairs(S.TALENTS) do KEY_BY_NAME[t.name] = t.key end
+
+-- Returns { name, real, max, points, changed } for any talent name.
+function S.AnyTalent(name)
+    if KEY_BY_NAME[name] then
+        local t = S.Talent(KEY_BY_NAME[name])
+        return { name = name, real = t.real, max = t.max, points = t.points, changed = t.changed, key = t.key }
+    end
+    local data = ns.TALENT_DATA_BY_NAME and ns.TALENT_DATA_BY_NAME[name]
+    local real = (ns.TalentMods and ns.TalentMods.RealPoints() or {})[name]
+    local max = data and data.max or 1
+    local picked = (ns.db().simTalentPts or {})[name]
+    local points = math.max(0, math.min(max, picked or real or 0))
+    return { name = name, real = real, max = max, points = points, changed = picked ~= nil and picked ~= (real or 0) }
+end
+
+-- Try n points in a talent (nil = back to your real points).
+function S.SetAnyTalent(name, n)
+    if KEY_BY_NAME[name] then
+        S.SetTalentPoints(KEY_BY_NAME[name], n or (S.Talent(KEY_BY_NAME[name]).real or 0))
+        return
+    end
+    local db = ns.db()
+    db.simTalentPts = db.simTalentPts or {}
+    db.simTalentPts[name] = n
+end
+
+-- True if you changed any talent in the Sim Lab.
+function S.AnyTalentChanged()
+    for name in pairs(ns.db().simTalentPts or {}) do
+        if S.AnyTalent(name).changed then return true end
+    end
+    for _, t in ipairs(S.TALENTS) do if S.Talent(t.key).changed then return true end end
+    return false
+end
+
+-- Talent options like TalentOpts, with one talent set to n points.
+function S.TalentOptsWith(name, n)
+    local o = S.TalentOpts()
+    local pts = {}
+    for k, v in pairs(o.talentPoints) do pts[k] = v end
+    pts[name] = n
+    o.talentPoints = pts
+    if name == "Mental Dexterity" then o.mentalDex = n end
+    if name == "Mental Quickness" then o.mentalQuick = n end
+    return o
 end
 
 -- Attack power per Intellect from ONE point of Mental Dexterity. From the
 -- talent's own text if we can read it, otherwise the rule above.
 -- Returns ratio per point, source.
+-- From the game's text for the top rank (Data/TalentData.lua, made from
+-- /es export): "...equal to 100% of your Intellect" over 3 ranks = 1/3 per
+-- point. Returns ratio per point, or nil if that file doesn't have it.
+local function ratioFromData(name)
+    local d = ns.TALENT_DATA_BY_NAME and ns.TALENT_DATA_BY_NAME[name]
+    local top = d and d.ranks[#d.ranks]
+    local pct = top and tonumber(top:lower():match("(%d+)%% of your intellect"))
+    if pct and #d.ranks > 0 then return pct / 100 / #d.ranks end
+    return nil
+end
+
 function S.MentalDexRatio()
+    local fromData = ratioFromData("Mental Dexterity")
+    if fromData then return fromData, "talent" end
     local info = S.Talent("MD")
     local text = ns.Talents and ns.Talents.Description("Mental Dexterity")
     local pct = text and tonumber(text:lower():match("(%d+)%% of your intellect"))
@@ -150,6 +221,8 @@ end
 -- the talent's text if we can read it, else 30% at max rank split evenly.
 -- Returns ratio per point, source.
 function S.MentalQuickRatio()
+    local fromData = ratioFromData("Mental Quickness")
+    if fromData then return fromData, "talent" end
     local info = S.Talent("MQ")
     local maxPct = S.RULES.mentalQuickSpPerIntMax * 100
     local step = maxPct / info.max
@@ -172,6 +245,7 @@ end
 function S.TalentOpts()
     local points = {}
     for name, n in pairs(ns.TalentMods and ns.TalentMods.RealPoints() or {}) do points[name] = n end
+    for name, n in pairs(ns.db().simTalentPts or {}) do points[name] = S.AnyTalent(name).points end
     for _, t in ipairs(S.TALENTS) do points[t.name] = S.Talent(t.key).points end
     return { mentalDex = S.Talent("MD").points, mentalQuick = S.Talent("MQ").points, talentPoints = points }
 end

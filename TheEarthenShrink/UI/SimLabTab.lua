@@ -256,7 +256,7 @@ function T.BuffTalentLines(tt, name)
         end
     end
     if found then
-        tt:AddLine("Read from the talent's text in the game. |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t Assumes the text shows the total for your points (or 1 point if you have none).", 0.6, 0.6, 0.6, true)
+        tt:AddLine("Read from the game's text for each rank (your /es export).", 0.6, 0.6, 0.6, true)
     else
         tt:AddLine("The addon couldn't read a % for this talent from the game yet, so changing it does nothing here. /es talents shows what it read.", 1, 0.5, 0, true)
     end
@@ -353,6 +353,8 @@ local VIEWS = {
       note = "Move Spell Power or Attack Power to see when the best buff changes." },
     { id = "stats",  label = "Stats",   title = "Your stats",                  cols = { "Now", "Try", "Change" },
       note = "Now = from the game. Try = with your changes." },
+    { id = "talents", label = "Talents", title = "What each talent is worth",  cols = { "Points", "All pts", "Per pt" },
+      note = "Click a talent to try one more point (it goes back to 0 after max)." },
 }
 local VIEW_BY_ID = {}
 for _, v in ipairs(VIEWS) do VIEW_BY_ID[v.id] = v end
@@ -895,6 +897,93 @@ local function diff(now, try, decimals)
     local d = try - now
     if math.abs(d) < 0.05 then return "-", W.GREY end
     return (d > 0 and "+" or "") .. f(d, decimals or 1), d > 0 and W.GREEN or RED
+end
+
+-- The "Talents" view: every talent the math knows about, with how much
+-- your total goes up from it. "All pts" = with every point vs. with none,
+-- the rest of your build as it is in the Sim Lab. Click a row to try a
+-- point more.
+local TREE_ICON = {
+    Elemental = "Interface\\Icons\\Spell_Nature_Lightning",
+    Enhancement = "Interface\\Icons\\Spell_Nature_LightningShield",
+    Restoration = "Interface\\Icons\\Spell_Nature_MagicImmunity",
+}
+-- Talents the math uses that the text reader doesn't list as "mods".
+local ALSO = { "Mental Dexterity", "Mental Quickness", "Flurry" }
+
+function T.TalentNames()
+    local seen, out = {}, {}
+    local function add(n) if n and not seen[n] then seen[n] = true; out[#out + 1] = n end end
+    for _, n in ipairs(ns.TalentMods.TalentNames()) do add(n) end
+    for _, n in ipairs(ALSO) do add(n) end
+    return out
+end
+
+local function talentRows(p, q, why, opts)
+    local Ro, S = ns.Rotation, ns.SimMath
+    local style = Ro.Style()
+    local function total(name, n)
+        local o = S.TalentOptsWith(name, n)
+        o.weapon = opts.weapon
+        local qq = S.Apply(p, T.add, o)
+        return Ro.Total(qq, { style = style }).total
+    end
+    local list = {}
+    for _, name in ipairs(T.TalentNames()) do
+        local info = S.AnyTalent(name)
+        local data = ns.TALENT_DATA_BY_NAME and ns.TALENT_DATA_BY_NAME[name]
+        local none, all = total(name, 0), total(name, info.max)
+        local now = total(name, info.points)
+        list[#list + 1] = { name = name, info = info, data = data, worth = all - none, now = now, none = none, all = all }
+    end
+    table.sort(list, function(a, b)
+        if math.abs(a.worth - b.worth) > 1e-6 then return a.worth > b.worth end
+        return a.name < b.name
+    end)
+    local rows = {}
+    rows[#rows + 1] = { header = ("%s · how much each talent adds to your %s"):format(style.name, style.unit) }
+    local zeroHeader = false
+    for _, e in ipairs(list) do
+        local info, data = e.info, e.data
+        if math.abs(e.worth) < 0.05 and not zeroHeader then
+            zeroHeader = true
+            rows[#rows + 1] = { header = "No change to this mix (" .. style.short .. ")" }
+        end
+        local text = data and data.ranks[math.max(1, math.min(#data.ranks, info.points > 0 and info.points or 1))] or ns.Talents.Description(e.name, math.max(1, info.points))
+        local ptsCol = info.changed and W.GREEN or (info.points > 0 and W.WHITE or W.GREY)
+        local worthTxt = math.abs(e.worth) < 0.05 and "-" or ((e.worth > 0 and "+" or "") .. f(e.worth, 1))
+        local per = info.max > 0 and e.worth / info.max or 0
+        rows[#rows + 1] = {
+            icon = TREE_ICON[data and data.tree or ""] or 134400, name = e.name,
+            nameColor = info.points > 0 and W.WHITE or W.GREY,
+            sub = (data and data.tree or "Talent") .. (info.changed and (" · |cff1eff00trying " .. info.points .. "|r, you have " .. (info.real or 0)) or ""),
+            cols = { info.points .. "/" .. info.max, worthTxt, math.abs(per) < 0.05 and "-" or f(per, 1) },
+            colColors = { ptsCol, math.abs(e.worth) < 0.05 and W.GREY or (e.worth > 0 and W.GREEN or RED), W.GREY },
+            onClick = function()
+                local n = info.points + 1
+                if n > info.max then n = 0 end
+                S.SetAnyTalent(e.name, n)
+                T.Update(T.page)
+            end,
+            tooltip = function(tt)
+                tt:AddLine(e.name, 1, 1, 1)
+                if text then tt:AddLine(text, 1, 0.82, 0, true) end
+                tt:AddLine(" ")
+                tt:AddDoubleLine("Your character has", (info.real or 0) .. "/" .. info.max, 1, 0.82, 0, 1, 1, 1)
+                tt:AddDoubleLine("The Sim Lab uses", info.points .. "/" .. info.max, 1, 0.82, 0, info.changed and 0.12 or 1, 1, info.changed and 0 or 1)
+                tt:AddDoubleLine(("%s with 0 points"):format(style.unit), f(e.none, 1), 1, 0.82, 0, 1, 1, 1)
+                tt:AddDoubleLine(("%s with all %d points"):format(style.unit, info.max), f(e.all, 1), 1, 0.82, 0, 1, 1, 1)
+                if info.points > 0 and info.points < info.max then
+                    tt:AddDoubleLine(("%s with %d points"):format(style.unit, info.points), f(e.now, 1), 1, 0.82, 0, 1, 1, 1)
+                end
+                if math.abs(e.worth) < 0.05 then
+                    tt:AddLine("Doesn't change the " .. style.name .. " mix. It may still help another style, or do something the Sim Lab doesn't count (threat, defense, utility).", 0.6, 0.6, 0.6, true)
+                end
+                W.AddNote(tt, "Click: try one more point (back to 0 after max). \"Real\" on the left goes back to your own talents. Talent text from your /es export.")
+            end,
+        }
+    end
+    return rows
 end
 
 local function totalRows(p, q, why, opts)
@@ -1459,6 +1548,7 @@ function T.Update(page)
         row.label:SetTextColor(info.on and 1 or 0.6, info.on and 0.82 or 0.6, info.on and 0 or 0.6)
         anyChanged = anyChanged or info.changed
     end
+    anyChanged = anyChanged or S.AnyTalentChanged()
     if anyChanged then page.talentReset:Enable() else page.talentReset:Disable() end
     local style = ns.Rotation.Style()
     for id, b in pairs(page.styleButtons) do
@@ -1485,6 +1575,8 @@ function T.Update(page)
         rows = statRows(p, q, why)
     elseif viewId == "spells" then
         rows = spellRows(p, q, why, metric)
+    elseif viewId == "talents" then
+        rows = talentRows(p, q, why, opts)
     else
         rows = totalRows(p, q, why, opts)
     end

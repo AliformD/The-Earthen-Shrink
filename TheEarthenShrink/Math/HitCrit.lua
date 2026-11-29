@@ -211,10 +211,15 @@ end
 -- Flurry
 ---------------------------------------------------------------------------
 -- Returns { points, pct = attack speed per proc (%), fromText } or nil.
-function H.Flurry()
-    local points = ns.Talents and ns.Talents.Rank("Flurry")
+-- p (optional) = a profile with talentPoints (Sim Lab, inspect); else yours.
+-- The text for that many points comes from Data/TalentData.lua (before
+-- v0.21 the game's rank 1 text was read, so 5/5 counted as 6%, not 30%).
+function H.Flurry(p)
+    local points
+    if p and p.talentPoints then points = p.talentPoints["Flurry"] end
+    if points == nil then points = ns.Talents and ns.Talents.Rank("Flurry") end
     if not points or points <= 0 then return nil end
-    local text = ns.Talents.Description("Flurry")
+    local text = ns.Talents.Description("Flurry", points)
     local pct = text and tonumber(text:lower():match("attack speed by (%d+)%%"))
     if pct then return { points = points, pct = pct, fromText = true } end
     return { points = points, pct = points * H.RULES.flurryPerPoint }
@@ -223,7 +228,7 @@ end
 -- How much faster you swing on average with Flurry, as a multiplier (1 =
 -- no change). uptime = chance at least one of your last 3 swings crit.
 function H.FlurryFactor(p)
-    local fl = H.Flurry()
+    local fl = H.Flurry(p)
     if not fl then return 1, nil end
     local c = math.min(1, (p.meleeCrit or 0) / 100)
     local uptime = 1 - (1 - c) ^ H.RULES.flurrySwings

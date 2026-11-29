@@ -619,18 +619,18 @@ assert(ns.SimMath.Talent("MQ").points == 0, "no talent API in the fake game -> 0
 GetNumTalentTabs = function() return 1 end
 GetNumTalents = function() return 2 end
 GetTalentInfo = function(tab, i)
-  if i == 1 then return "Mental Quickness", 0, 1, 1, 1, 5 end
+  if i == 1 then return "Mental Quickness", 0, 1, 1, 1, 2 end
   return "Mental Dexterity", 0, 1, 1, 2, 3
 end
 local mq = ns.SimMath.Talent("MQ")
 print("mental quickness from talents:", mq.real, mq.max, mq.points)
-assert(mq.real == 1 and mq.max == 5 and mq.points == 1 and not mq.changed)
+assert(mq.real == 1 and mq.max == 2 and mq.points == 1 and not mq.changed)
 assert(ns.SimMath.Talent("MD").points == 2, "Mental Dexterity 2/3 read from talents")
 local p0 = ns.Profile.Player()
 local q0 = ns.SimMath.Apply(p0, { int = 100 }, { mentalQuick = 1 })
 print("+100 Int with 1 point: SP", p0.sp.Nature, "->", q0.sp.Nature, "healing", p0.healing, "->", q0.healing)
--- Patch rule (Angel 2026-11-13): 30% at max rank, split over 5 ranks here = 6% per point
-assert(math.abs(q0.sp.Nature - p0.sp.Nature - 6) < 1e-9 and math.abs(q0.healing - p0.healing - 6) < 1e-9)
+-- Forever text (/es export 2026-11-29): 15% / 30% over 2 ranks = 15% per point
+assert(math.abs(q0.sp.Nature - p0.sp.Nature - 15) < 1e-9 and math.abs(q0.healing - p0.healing - 15) < 1e-9)
 -- Mental Dexterity: 100% split over 3 points (patch rule) -> 2 points = 0.667 AP per Int
 local q1 = ns.SimMath.Apply(p0, { int = 30 }, { mentalDex = 2 })
 assert(math.abs(q1.ap - p0.ap - 20) < 1e-9, "2 points of MD: 30 Int = 20 AP")
@@ -638,7 +638,7 @@ assert(math.abs(q1.ap - p0.ap - 20) < 1e-9, "2 points of MD: 30 Int = 20 AP")
 ns.UI.Update()
 sim.talents.MQ:Set(2, true)  -- (the fake slider has no memory, so set it directly)
 assert(ns.SimMath.Talent("MQ").points == 2 and ns.SimMath.Talent("MQ").changed)
-assert(sim.talents.MQ.value._text:find("2/5"), "shows 2/5")
+assert(sim.talents.MQ.value._text:find("2/2"), "shows 2/2")
 sim.talents.MD.check:SetChecked(false); sim.talents.MD.check._scripts.OnClick(sim.talents.MD.check)
 assert(ns.SimMath.Talent("MD").points == 0)
 sim.talentReset._scripts.OnClick()
@@ -753,7 +753,8 @@ assert(#found == 3 and found[1].key == "ST" and found[2].key == "MT" and found[3
 local f2, unread = TM.ParseText("Your Rockbiter Weapon also gives 10 extra attack power.")
 assert(#f2 == 0 and unread[1] == "RB", "flat number: flagged, not guessed")
 f2 = TM.ParseText("Increases your chance to parry by 5%. Reduces the cooldown of your shocks by 1 sec.")
-assert(#f2 == 0, "not damage")
+-- v0.21: shock cooldown is read now (Reverberation); parry is still skipped.
+assert(#f2 == 3 and f2[1].kind == "cd" and f2[1].sec == -1, "cooldown read, parry not")
 f2 = TM.ParseText("Increases the critical strike chance of your Lightning Bolt by 2%.")
 assert(#f2 == 1 and f2[1].kind == "crit" and f2[1].pct == 2, "crit chance is read as crit, not damage")
 -- v0.16: the talents Angel listed (2026-11-29). Texts are MADE UP in the
@@ -807,12 +808,14 @@ end
 local mine, eMine = rbAp(me)
 print("Rockbiter for you:", mine)
 assert(mine == 150, "your own tooltip number stays the same (no double count)")
--- Inspect someone with no Elemental Weapons
+-- Inspect someone with no Elemental Weapons. Since v0.21 the numbers come
+-- from Forever's own text for each rank (Data/TalentData.lua): 2 points of
+-- Elemental Weapons = Rockbiter +13%, Flametongue +10%.
 local them = ns.Profile.FromGear("target", { name = "Kaz", level = 28, classFile = "SHAMAN" })
 assert(not them.talentsUnknown and them.talentPoints["Elemental Weapons"] == 0)
 local theirs, eThem = rbAp(them)
 print("Rockbiter for Kaz (no Elemental Weapons):", theirs)
-assert(math.abs(theirs - 150 / 1.14) < 1e-9, "talent taken out")
+assert(math.abs(theirs - 150 / 1.13) < 1e-9, "talent taken out")
 local ftMe, ftThem = ns.SpellData.Best("FT", 30, me), ns.SpellData.Best("FT", 28, them)
 assert(math.abs(ftThem.imbue.max - ftMe.imbue.max / 1.10) < 1e-9)
 for _, l in ipairs(eThem.calc.lines) do print("   ", type(l) == "table" and (l[1] .. ": " .. l[2]) or l) end
@@ -828,7 +831,7 @@ assert(math.abs(cAgain.mana - 30 / 0.96) < 1e-9, "never adjusted twice")
 THEIRS = { 0, 0, 0, 0, 0 }
 local unknown = ns.Profile.FromGear("target", { name = "Kaz", level = 28, classFile = "SHAMAN" })
 assert(unknown.talentsUnknown, "level 28 with 0 points = couldn't read")
-assert(math.abs(rbAp(unknown) - 150 / 1.14) < 1e-9)
+assert(math.abs(rbAp(unknown) - 150 / 1.13) < 1e-9)
 print("talents row:", ns.TalentMods.Summary(unknown))
 -- Sim Lab: the tick box and "Real" change Rockbiter too
 ns.SimMath.ResetTalents()
@@ -839,9 +842,9 @@ local function simRb()
 end
 assert(simRb() == 150, "real talents: same as your tooltip")
 ns.SimMath.SetTalentOn("EW", false)
-assert(math.abs(simRb() - 150 / 1.14) < 1e-9, "Elemental Weapons off in the Sim Lab")
+assert(math.abs(simRb() - 150 / 1.13) < 1e-9, "Elemental Weapons off in the Sim Lab")
 ns.SimMath.SetTalentPoints("EW", 3)
-assert(math.abs(simRb() - 150 / 1.14 * 1.21) < 1e-9, "3 points = 21%")
+assert(math.abs(simRb() - 150 / 1.13 * 1.20) < 1e-9, "3 points = 20% (Forever text)")
 ns.SimMath.ResetTalents()
 assert(simRb() == 150, "Real = back to your tooltip")
 -- Rockbiter already on YOUR weapon is taken out of your AP; an inspected
@@ -1214,8 +1217,11 @@ do
   local TM, SM, SimM, Ro = ns.TalentMods, ns.SpellMath, ns.SimMath, ns.Rotation
   local TEXTS = {
     { "Improved Lightning Shield", 2, 3, "Increases the damage done by your Lightning Shield orbs by 10%." },
-    { "Mindfulness", 1, 1, "Allows 50% of your Mana regeneration to continue while casting." },
-    { "Improved Stormstrike", 1, 1, "Allows 50% of your Mana regeneration to continue while casting." },
+    -- Points as in Forever (/es export): Mindfulness 3/3 = 50%, Improved
+    -- Stormstrike 2/2 = 100% chance of 50%. The numbers come from
+    -- Data/TalentData.lua, not these made-up texts.
+    { "Mindfulness", 3, 3, "Allows 50% of your Mana regeneration to continue while casting." },
+    { "Improved Stormstrike", 2, 2, "Allows 50% of your Mana regeneration to continue while casting." },
     { "Tidal Mastery", 0, 5, "Increases the critical effect chance of your healing spells by 1%." },
     { "Purification", 0, 5, "Increases the effectiveness of your healing spells by 2%." },
     { "Improved Healing Wave", 0, 5, "Reduces the casting time of your Healing Wave spell by 0.1 sec." },
@@ -1395,3 +1401,92 @@ SlashCmdList.THEEARTHENSHRINK("export status")
 SlashCmdList.THEEARTHENSHRINK("export clear")
 assert(EarthenShrinkExportDB == nil)
 print("export tests passed")
+
+-- v0.21: Forever's talent text for every rank (Data/TalentData.lua, from
+-- Angel's /es export) and the Elemental talents in the math ---------------------
+do
+  local TM, TL, Ro, SimM = ns.TalentMods, ns.Talents, ns.Rotation, ns.SimMath
+  -- The text for the points you have, not the game's rank 1 text.
+  assert(TL.Description("Flurry", 5):find("30%%"), "Flurry 5/5 = 30%")
+  assert(TL.Description("Flurry", 1):find("6%%"), "Flurry 1/5 = 6%")
+  local function one(text, key, kind)
+    for _, m in ipairs(TM.ParseText(text)) do if m.key == key and (not kind or m.kind == kind) then return m end end
+  end
+  local D = ns.TALENT_DATA_BY_NAME
+  local top = function(n) return D[n].ranks[#D[n].ranks] end
+  assert(one(top("Concussion"), "LB", "power").pct == 5 and one(top("Concussion"), "ES", "power"), "Concussion")
+  assert(one(top("Convection"), "CL", "cost").pct == 10 and one(top("Convection"), "FrS", "cost"), "Convection")
+  assert(one(top("Call of Thunder"), "LB", "crit").pct == 5, "Call of Thunder")
+  assert(math.abs(one(top("Elemental Alacrity"), "CL", "time").sec + 0.5) < 1e-9, "Elemental Alacrity")
+  assert(one(top("Elemental Fury"), "LB", "critdmg").pct == 100 and one(top("Elemental Fury"), "MT", "critdmg"), "Elemental Fury")
+  assert(one(top("Lightning Overload"), "LB", "proc").pct == 15, "Lightning Overload: 30% x half")
+  assert(one(top("Call of Flame"), "ST", "power").pct == 15 and one(top("Call of Flame"), "FlS", "power").pct == 15, "Call of Flame")
+  assert(not one(top("Call of Flame"), "FlS", "cd"), "Flame Shock duration is not a cooldown")
+  assert(one(top("Trial by Fire"), "FN", "power").pct == 20, "Trial by Fire")
+  assert(one(top("Reverberation"), "ES", "cd").sec == -1, "Reverberation")
+  local dev = one(top("Elemental Devastation"), "_devastation")
+  assert(dev and dev.pct == 9 and dev.dur == 10, "Elemental Devastation")
+  assert(one(top("Elemental Focus"), "_clearcast").pct == 10, "Elemental Focus")
+  assert(one(top("Improved Stormstrike"), "_regen").pct == 50, "Improved Stormstrike 2/2 = 100% x 50%")
+  assert(one(D["Improved Stormstrike"].ranks[1], "_regen").pct == 25, "Improved Stormstrike 1/2 = 50% x 50%")
+  -- Talents you press are not "always on": Stormstrike's +20% isn't a mod.
+  TM.Reset()
+  for _, m in ipairs(TM.ModsFor("LB")) do assert(m.talent ~= "Stormstrike" and m.talent ~= "Lightning Mastery", m.talent) end
+  -- Uneven steps come out exact: Mindfulness 17 / 33 / 50.
+  local ml
+  for _, m in ipairs(TM.ModsFor("_regen")) do if m.talent == "Mindfulness" then ml = m end end
+  assert(TM.ModValue(ml, 1) == 17 and TM.ModValue(ml, 3) == 50, "per-rank numbers")
+
+  -- Elemental Devastation: spell crit gives melee crit in the melee mix.
+  ns.db().simStyle = "enh"
+  local me = ns.Profile.Player()
+  local function enhTotal(pts, add)
+    local o = SimM.TalentOpts()
+    for k, v in pairs(pts) do o.talentPoints[k] = v end
+    local q = SimM.Apply(me, add or SimM.Empty(), o)
+    return Ro.Total(q, { style = Ro.STYLE_BY_ID.enh }), q
+  end
+  local base = enhTotal({ ["Elemental Devastation"] = 0 })
+  local withDev = enhTotal({ ["Elemental Devastation"] = 3 })
+  print("Elemental Devastation:", base.total, "->", withDev.total, withDev.devastation and withDev.devastation.line)
+  assert(withDev.devastation and withDev.devastation.extra > 0 and withDev.total > base.total, "Devastation adds melee damage")
+  -- and spell crit is worth more with it
+  local addC = SimM.Empty(); addC.scrit = 5
+  local gainWith = enhTotal({ ["Elemental Devastation"] = 3 }, addC).total - withDev.total
+  local gainWithout = enhTotal({ ["Elemental Devastation"] = 0 }, addC).total - base.total
+  print("+5% spell crit:", gainWithout, "without,", gainWith, "with Devastation")
+  assert(gainWith > gainWithout, "spell crit worth more with Elemental Devastation")
+
+  -- Elemental Focus: 10% of damage spells are free.
+  local noF = enhTotal({ ["Elemental Focus"] = 0 })
+  local withF = enhTotal({ ["Elemental Focus"] = 1 })
+  assert(withF.focus and withF.manaNeed < noF.manaNeed, "Elemental Focus cuts mana")
+
+  -- Elemental Fury: crits do +100% instead of +50%.
+  local lbRank = ns.SpellData.Best("LB", me.level)
+  local q0 = SimM.Apply(me, SimM.Empty(), { talentPoints = { ["Elemental Fury"] = 0 } })
+  local q5 = SimM.Apply(me, SimM.Empty(), { talentPoints = { ["Elemental Fury"] = 5 } })
+  local c0 = ns.SpellMath.Calc(ns.RANKS_BY_KEY.LB, lbRank, q0)
+  local c5 = ns.SpellMath.Calc(ns.RANKS_BY_KEY.LB, lbRank, q5)
+  if c0 and c5 then
+    assert(math.abs((c5.critMult - 1) - 2 * (c0.critMult - 1)) < 1e-9, "Elemental Fury doubles the crit bonus")
+  end
+
+  -- The Sim Lab "Talents" view: lists talents, click tries a point.
+  local T = ns.Tabs.simlab
+  SimM.ResetTalents()
+  T.SetView("talents")
+  local rows = sim.list.rows
+  local devRow
+  for _, r in ipairs(rows) do if r._shown and r.data and r.data.name == "Elemental Devastation" then devRow = r end end
+  assert(devRow, "Elemental Devastation is listed")
+  print("talents view:", devRow.data.name, table.concat(devRow.data.cols, " / "))
+  devRow._scripts.OnClick(devRow)
+  assert(SimM.AnyTalent("Elemental Devastation").points == 1 and SimM.AnyTalentChanged(), "click = +1 point")
+  local tlines = {}
+  devRow.data.tooltip({ AddLine = function(_, l) tlines[#tlines + 1] = l end, AddDoubleLine = function() end })
+  SimM.ResetTalents()
+  assert(not SimM.AnyTalentChanged(), "Real = back")
+  T.SetView("total")
+  print("elemental talents tests passed")
+end
