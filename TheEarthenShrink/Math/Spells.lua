@@ -21,7 +21,59 @@ M.RULES = {
     -- 🔶 Ranks learned before level 20 get less spell power:
     --    3.75% less for every level below 20.
     lowLevelPenaltyStart = 20, lowLevelPenaltyPerLevel = 0.0375,
+    -- ✅ Earth, Flame and Frost Shock share ONE 6 sec cooldown (Angel, in
+    --    game). Math/Rotation.lua has the same number for the Sim Lab.
+    shockCooldown = 6,
+    -- ✅ Stormstrike: 8 sec cooldown since the shaman patch (Angel, in game
+    --    2026-11-13). Used only when the tooltip doesn't say.
+    strikeCooldown = 8,
 }
+
+-- The shocks (they share one cooldown).
+M.SHOCKS = { ES = true, FlS = true, FrS = true }
+
+---------------------------------------------------------------------------
+-- How often can you really cast it?
+---------------------------------------------------------------------------
+-- "DPS" in this addon means: the damage per second you get if you cast this
+-- spell every time it's ready. That is the slowest of these three:
+--   * its cast time (or the 1.5 sec global cooldown for instant spells),
+--   * its cooldown (all shocks share one 6 sec cooldown, Stormstrike 8 sec),
+--   * how long its damage over time lasts. Casting Flame Shock again before
+--     it runs out just replaces the old one, so the last ticks are lost.
+--     🔶 That's how it worked in Classic; not tested in Forever yet.
+-- Returns the seconds, plus a word for why: "cast", "cooldown" or "dot".
+function M.RepeatTime(spell, rank, castTime)
+    local R = M.RULES
+    local cd = rank.cooldown
+    if not cd and M.SHOCKS[spell.key] then cd = R.shockCooldown end
+    if not cd and spell.kind == "strike" then cd = R.strikeCooldown end
+    local dotSec = rank.dmg and rank.dmg.dot and rank.dmg.dotSec or 0
+    local every, why = castTime, "cast"
+    if (cd or 0) > every then every, why = cd, "cooldown" end
+    if dotSec > every then every, why = dotSec, "dot" end
+    return every, why, cd, rank.cooldown ~= nil
+end
+
+-- Seconds for a tooltip: "12" instead of "12.0", but "2.5" stays "2.5".
+function M.Secs(v)
+    if math.abs(v - math.floor(v + 0.5)) < 0.05 then return ns.fmt(v) end
+    return ns.fmt(v, 1)
+end
+
+-- One line that says why a spell can't be cast more often (for tooltips).
+function M.RepeatReason(spell, c)
+    local f = M.Secs
+    if c.everyWhy == "dot" then
+        return ("It burns for %s sec. Casting it again sooner just replaces it, so: once every %s sec 🔶"):format(M.Secs(c.every), M.Secs(c.every))
+    elseif c.everyWhy == "cooldown" then
+        if M.SHOCKS[spell.key] then
+            return ("All shocks share one %s sec cooldown, so: once every %s sec"):format(M.Secs(c.cooldown), M.Secs(c.every))
+        end
+        return ("%s sec cooldown%s, so: once every %s sec"):format(M.Secs(c.cooldown), c.cooldownFromGame and "" or " (tooltip didn't say)", M.Secs(c.every))
+    end
+    return ("No cooldown: once every %s sec (%s)"):format(M.Secs(c.every), (c.time > ns.SpellMath.RULES.gcd) and "its cast time" or "the global cooldown")
+end
 
 -- Works out the spell power coefficient for one rank with the old Classic
 -- rules (🔶). M.Coefficients below uses your own test result instead, if
@@ -89,11 +141,15 @@ function M.Calc(spell, rank, profile)
     c.rankUsed = rank     -- with this character's talents (Math/TalentMods.lua)
     c.inTip = inTip
     c.avgBase, c.direct, c.dot, c.hit, c.critMult = avgBase, direct, dot, hit, critMult
-    c.expected = (direct * critMult + dot) * hit        -- dots don't crit (🔶)
-    c.time = math.max(rank.cast or 0, R.gcd)
+    c.instant = direct * critMult * hit                 -- lands right away
+    c.overTime = dot * hit                              -- dots don't crit (🔶)
+    c.expected = c.instant + c.overTime
+    c.time = math.max(rank.cast or 0, R.gcd)            -- YOUR time: cast or global cooldown
+    c.every, c.everyWhy, c.cooldown, c.cooldownFromGame = M.RepeatTime(spell, rank, c.time)
     c.mana = rank.mana
     c.dpm = c.expected / rank.mana
-    c.dps = c.expected / c.time
+    c.dps = c.expected / c.every                        -- cast every time it's ready
+    c.dpsCasting = c.expected / c.time                  -- per second you spend casting it
     c.manaPct = profile.mana and profile.mana > 0 and rank.mana / profile.mana * 100 or nil
     c.castsPerBar = profile.mana and math.floor(profile.mana / rank.mana) or nil
     c.dmgPerBar = c.castsPerBar and c.castsPerBar * c.expected or nil
@@ -126,9 +182,28 @@ function M.Explain(spell, rank, c)
             lines[#lines + 1] = ("Over time: %s spell power × %s%s"):format(f(c.sp), f(c.dotC, 3), tag(src.dot))
         end
     end
-    lines[#lines + 1] = ("× %s crit × %s%% hit = %s per cast"):format(f(c.critMult, 3), f(c.hit * 100), f(c.expected, 1))
+    -- Crits: a normal hit, a crit, and the average of the two for your crit chance.
+    if c.direct > 0 then
+        lines[#lines + 1] = { "Normal hit", f(c.direct, 1) }
+        lines[#lines + 1] = { ("Crit hit (+%s%% 🔶)"):format(f(M.RULES.spellCritBonus * 100)), f(c.direct * (1 + M.RULES.spellCritBonus), 1) }
+        lines[#lines + 1] = ("Average with your crit chance: × %s, and × %s%% chance to hit"):format(f(c.critMult, 3), f(c.hit * 100))
+    else
+        lines[#lines + 1] = ("× %s%% chance to hit"):format(f(c.hit * 100))
+    end
+    if d.dot then
+        lines[#lines + 1] = { "Lands right away", f(c.instant, 1) }
+        lines[#lines + 1] = { ("Then over %s sec"):format(f(d.dotSec)), ("%s (%s a sec)"):format(f(c.overTime, 1), f(c.overTime / d.dotSec, 1)) }
+        lines[#lines + 1] = "The part over time can't crit (🔶 old Classic rule)."
+    end
+    lines[#lines + 1] = { "Average per cast", f(c.expected, 1) }
     lines[#lines + 1] = ("%s ÷ %s mana = %s damage per mana"):format(f(c.expected, 1), f(c.mana), f(c.dpm, 2))
-    lines[#lines + 1] = ("%s ÷ %s sec = %s DPS"):format(f(c.expected, 1), f(c.time, 1), f(c.dps, 1))
+    -- DPS: how often you can really cast it.
+    lines[#lines + 1] = M.RepeatReason(spell, c)
+    lines[#lines + 1] = ("DPS: %s ÷ %s sec = %s"):format(f(c.expected, 1), M.Secs(c.every), f(c.dps, 1))
+    if c.every > c.time + 0.05 then
+        lines[#lines + 1] = ("It only takes %s sec of your time. The other %s sec are free for other spells."):format(
+            M.Secs(c.time), M.Secs(c.every - c.time))
+    end
     if c.penalty < 1 then
         lines[#lines + 1] = ("Low rank: gets only %s%% of spell power (old Classic rule, not tested yet)"):format(f(c.penalty * 100))
     end
@@ -159,6 +234,34 @@ function M.MarkUseful(entries, field)
             e.c.useful = not e.locked and (e.c[field] or 0) >= (top[e.spell.key] or 0) * M.RULES.usefulShare
         end
     end
+end
+
+---------------------------------------------------------------------------
+-- Picking "best per mana" (with a tie rule)
+---------------------------------------------------------------------------
+-- Two ranks can be almost tied on per mana (Flame Shock R3 2.913 vs R4 2.908).
+-- Then the one that does more per cast is the better pick: you get far more
+-- out of each global cooldown for the same efficiency. So any rank within
+-- this share of the top per-mana number counts as a tie.
+M.RULES.perManaTie = 0.03   -- 3%
+
+-- entries: list of { spell, rank, c }. field: "dpm" or "hpm".
+-- ok(e): optional filter (true = may be picked).
+-- Returns the entry with the most per cast among the (near-)tied best.
+function M.PickBestPerMana(entries, field, ok)
+    local top = 0
+    for _, e in ipairs(entries) do
+        if e.c and e.c.useful and (not ok or ok(e)) then top = math.max(top, e.c[field] or 0) end
+    end
+    if top <= 0 then return nil end
+    local floor = top * (1 - M.RULES.perManaTie)
+    local best
+    for _, e in ipairs(entries) do
+        if e.c and e.c.useful and (not ok or ok(e)) and (e.c[field] or 0) >= floor then
+            if not best or (e.c.expected or 0) > (best.c.expected or 0) then best = e end
+        end
+    end
+    return best
 end
 
 ---------------------------------------------------------------------------
@@ -256,11 +359,20 @@ function M.CalcStrike(spell, rank, p)
     if not (w and w.min and w.speed) then return nil end
     local IR = ns.ImbueMath.RULES
     local pct = rank.strikePct or M.RULES.strikePct
-    local hit = ((w.min + w.max) / 2 + (p.ap or 0) / IR.apPerDps * w.speed) * pct
+    local weaponAvg = (w.min + w.max) / 2
+    local apPart = (p.ap or 0) / IR.apPerDps * w.speed
+    local hit = (weaponAvg + apPart) * pct
     local c = { mana = rank.mana, time = M.RULES.gcd, pct = pct, pctFromGame = rank.strikePct ~= nil }
-    c.expected = hit * (1 + (p.meleeCrit or 0) / 100 * IR.meleeCritBonus)
+    c.weaponAvg, c.apPart, c.speed, c.ap = weaponAvg, apPart, w.speed, p.ap or 0
+    c.normal = hit                                          -- a hit that doesn't crit
+    c.crit = hit * (1 + IR.meleeCritBonus)                  -- a crit (🔶 +100%)
+    c.critChance = p.meleeCrit or 0
+    c.critMult = 1 + c.critChance / 100 * IR.meleeCritBonus
+    c.expected = hit * c.critMult                           -- the average of the two
+    c.every, c.everyWhy, c.cooldown, c.cooldownFromGame = M.RepeatTime(spell, rank, c.time)
     c.dpm = c.expected / rank.mana
-    c.dps = c.expected / c.time
+    c.dps = c.expected / c.every                            -- used every time it's ready
+    c.dpsCasting = c.expected / c.time
     c.manaPct = p.mana and p.mana > 0 and rank.mana / p.mana * 100 or nil
     return c
 end
@@ -280,11 +392,7 @@ function M.BestDamageRef(p)
         end
     end
     M.MarkUseful(entries, "dps")
-    local best
-    for _, e in ipairs(entries) do
-        if e.c and e.c.useful and (not best or e.c.dpm > best.c.dpm) then best = e end
-    end
-    return best
+    return M.PickBestPerMana(entries, "dpm")
 end
 
 -- Best healing per mana from a useful heal rank you have.
@@ -298,9 +406,5 @@ function M.BestHealRef(p)
         end
     end
     M.MarkUseful(entries, "hps")
-    local best
-    for _, e in ipairs(entries) do
-        if e.c and e.c.useful and (not best or e.c.hpm > best.c.hpm) then best = e end
-    end
-    return best
+    return M.PickBestPerMana(entries, "hpm")
 end
