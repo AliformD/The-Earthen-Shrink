@@ -266,6 +266,8 @@ function T.Update(page)
         rows[#rows + 1] = { header = (ns.TotemTracker and ns.TotemTracker.wastedNow) and ("|cffff4a3aWindfury and Flametongue Totem are both down: only %s counts (dropped last).|r"):format(ns.TotemTracker.wastedNow.active)
             or "|cffff4a3aWindfury Totem and Flametongue Totem are both on: a player only gets one (the one dropped last). Each buff counts the better one.|r" }
     end
+    -- Older ranks you know that have no upside left (UI/RankRows.lua).
+    for _, r in ipairs(ns.ImbueRankRows and ns.ImbueRankRows(p) or {}) do rows[#rows + 1] = r end
     if ns.Setup then
         for _, r in ipairs(ns.Setup.Rows(p)) do rows[#rows + 1] = r end
     end

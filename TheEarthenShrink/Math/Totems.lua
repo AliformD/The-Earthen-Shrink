@@ -32,6 +32,7 @@ local function totemPulse(spell, rank, p)
     end
     return avg
 end
+M.Pulse = totemPulse   -- also used by Math/RankCheck.lua
 
 -- Searing Totem damage per second at your level (nil if not learned or
 -- its tooltip couldn't be read). Used to compare with Flametongue Totem.

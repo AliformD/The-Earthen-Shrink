@@ -2,7 +2,7 @@
 ## Title: The Earthen Shrink
 ## Notes: Shaman helper: weapon buffs, spell damage per mana, totems, a Sim Lab to try stats and gear, a spell power test, a totem timer, and inspect. Type /es.
 ## Author: The Earthen Shrink
-## Version: 0.17.0
+## Version: 0.18.0
 ## Category: Shaman
 ## IconTexture: Interface\Icons\Spell_Nature_Lightning
 ## AddonCompartmentFunc: TheEarthenShrink_OnCompartmentClick
@@ -20,6 +20,7 @@ Math/HitCrit.lua
 Math/Spells.lua
 Math/Imbues.lua
 Math/Totems.lua
+Math/RankCheck.lua
 Math/SimLab.lua
 Math/Buffs.lua
 Math/Rotation.lua
@@ -31,6 +32,7 @@ TotemTracker.lua
 CoefTest.lua
 GameCheck.lua
 UI/Widgets.lua
+UI/RankRows.lua
 UI/Window.lua
 UI/Minimap.lua
 UI/WeaponTab.lua
