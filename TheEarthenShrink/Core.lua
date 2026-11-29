@@ -105,6 +105,11 @@ local DEFAULTS = {
     ftCoef = 0,
     -- How many main-hand swings the comparison simulates.
     swings = 50,
+    -- How often the mob you fight hits you, in seconds. Each hit pops one
+    -- Lightning Shield ball, so this sets how fast the shield does its
+    -- damage. 🔶 2.0 is our guess for a normal mob; fast ones hit about
+    -- every 1.7 sec (Angel, in game 2026-11-29). Change with /es swing 1.7.
+    enemySwing = 2.0,
 
     -- Spell Power Test tab: your Before/After hit lists, saved results,
     -- ticks per cast, and which box typed numbers go into.
@@ -240,6 +245,10 @@ SlashCmdList.THEEARTHENSHRINK = function(msg)
         ns.ImbueMath.Slash(msg)
     elseif msg == "setup" or msg:match("^aoe%s") or msg:match("^groupmelee%s") then
         ns.Setup.Slash(msg)
+    elseif msg == "swing" or msg:match("^swing%s") then
+        local v = tonumber(msg:match("^swing%s+([%d%.]+)"))
+        if v and v >= 0.5 and v <= 6 then ns.db().enemySwing = v; ns.refresh("settings") end
+        ns.say(("enemy swing speed for Lightning Shield: one hit every |cff1eff00%s sec|r. Change with /es swing 1.7"):format(ns.fmt(ns.SpellMath.EnemySwing(), 1)))
     elseif msg == "wastedwarn" or msg:match("^wastedwarn%s") then
         ns.TotemTracker.WastedSlash(msg:match("^wastedwarn%s+(%a+)"))
     elseif msg == "minimap" or msg:match("^minimap%s") then
@@ -253,6 +262,6 @@ SlashCmdList.THEEARTHENSHRINK = function(msg)
     elseif msg == "check" then
         ns.SpellData.PrintCheck()
     else
-        ns.say("commands: /es (open), /es spells, /es weapon, /es totems, /es healing, /es sim, /es test, /es meter, /es changes, /es talents, /es buffs, /es inspect, /es check, /es minimap, /es minimap reset, /es sound, /es sound test, /es totemtest, /es totemtest clear, /es sptooltip on|off, /es wftotem on|off, /es wfstack on|off, /es fttotem on|off, /es ftstack on|off, /es ftcoef 0.1, /es swings 50, /es setup, /es aoe 3, /es groupmelee 2, /es wastedwarn on|off")
+        ns.say("commands: /es (open), /es spells, /es weapon, /es totems, /es healing, /es sim, /es test, /es meter, /es changes, /es talents, /es buffs, /es inspect, /es check, /es minimap, /es minimap reset, /es sound, /es sound test, /es totemtest, /es totemtest clear, /es sptooltip on|off, /es wftotem on|off, /es wfstack on|off, /es fttotem on|off, /es ftstack on|off, /es ftcoef 0.1, /es swings 50, /es setup, /es aoe 3, /es groupmelee 2, /es wastedwarn on|off, /es swing 1.7")
     end
 end

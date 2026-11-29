@@ -133,8 +133,14 @@ function M.FireNovaBreakpoint(c, refDmg)
     return math.ceil(refDmg.c.dpm / c.dpm)
 end
 
--- Lightning Shield: how many charges must go off to match your best spell.
-function M.ShieldBreakpoint(c, refDmg)
-    if not c or not refDmg or c.perCharge <= 0 then return nil end
-    return math.ceil(c.mana * refDmg.c.dpm / c.perCharge)
+-- Lightning Shield: one press gives at most 3 balls (you can never get a
+-- 4th), so we don't ask "how many balls to pay off". We compare the most
+-- one press can do with what the same mana does on your best spell.
+-- Returns { pct = shield damage per mana as % of the best spell's,
+--           sameMana = damage that mana does on the best spell,
+--           worth = true if the full 3 balls beat it }.
+function M.ShieldValue(c, refDmg)
+    if not c or not refDmg or not refDmg.c or refDmg.c.dpm <= 0 then return nil end
+    local sameMana = c.mana * refDmg.c.dpm
+    return { pct = c.dpm / refDmg.c.dpm * 100, sameMana = sameMana, worth = c.expected >= sameMana }
 end
