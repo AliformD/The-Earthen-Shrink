@@ -104,10 +104,10 @@ local function buildItemBox(page, width)
 
     page.itemName = W.OneLine(W.Text(box, "GameFontNormal", nil, "LEFT"))
     page.itemName:SetPoint("TOPLEFT", btn, "TOPRIGHT", 10, -3)
-    page.itemName:SetPoint("RIGHT", -310, 0)
+    page.itemName:SetPoint("RIGHT", -416, 0)
     page.itemSub = W.OneLine(W.Text(box, "GameFontDisableSmall", nil, "LEFT"))
     page.itemSub:SetPoint("BOTTOMLEFT", btn, "BOTTOMRIGHT", 10, 3)
-    page.itemSub:SetPoint("RIGHT", -310, 0)
+    page.itemSub:SetPoint("RIGHT", -416, 0)
 
     page.clear = W.Button(box, "Clear", 80)
     page.clear:SetPoint("RIGHT", -8, 0)
@@ -122,9 +122,20 @@ local function buildItemBox(page, width)
         GameTooltip:Show()
     end)
     page.buffMode:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    -- Who you fight: same level mob or boss. Here (not only in the Weights
+    -- view) so you can see it on every view (Angel, 2026-11-29).
+    page.targetMode = W.Button(box, "", 100)
+    page.targetMode:SetPoint("RIGHT", page.buffMode, "LEFT", -6, 0)
+    page.targetMode:SetScript("OnClick", function() T.ToggleTarget() end)
+    page.targetMode:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        T.TargetTooltip(GameTooltip)
+        GameTooltip:Show()
+    end)
+    page.targetMode:SetScript("OnLeave", function() GameTooltip:Hide() end)
     -- Rings, trinkets and one-hand weapons fit in two slots.
     page.otherSlot = W.Button(box, "Other slot", 110)
-    page.otherSlot:SetPoint("RIGHT", page.buffMode, "LEFT", -6, 0)
+    page.otherSlot:SetPoint("RIGHT", page.targetMode, "LEFT", -6, 0)
     page.otherSlot:SetScript("OnClick", function()
         local it = T.item
         if it and it.slots and #it.slots > 1 then
@@ -471,6 +482,20 @@ end
 -- Buffs: "With buffs" (what the game shows right now) or "Gear only"
 -- (buffs like Arcane Intellect, food, world buffs and campfires taken out).
 function T.GearOnly() return ns.db().simBuffs == "gear" end
+
+function T.ToggleTarget()
+    local db = ns.db()
+    db.simTarget = (db.simTarget == "boss") and "same" or "boss"
+    if T.page then T.Update(T.page) end
+end
+
+function T.TargetTooltip(tt)
+    local boss = ns.db().simTarget == "boss"
+    tt:AddLine("Who you're fighting: " .. (boss and "Boss (+3 levels)" or "Same level mob"), 1, 1, 1)
+    tt:AddLine("Bosses are 3 levels higher than you, so you miss them more and the hit cap is higher. This changes every number in the Sim Lab (Now and Try), not other tabs.", 1, 0.82, 0, true)
+    tt:AddLine("Click to switch to " .. (boss and "a mob your level." or "a boss."), 0.12, 1, 0)
+    W.AddNote(tt, "🔶 Miss chances are Classic numbers: melee 5% (same level) / 9% (boss), spells 3% / 16% you can remove, plus 1% that always misses.")
+end
 
 function T.ToggleBuffs()
     local db = ns.db()
@@ -1110,11 +1135,7 @@ function T.CritHitRows(rows, w, q, real)
     rows[#rows + 1] = {
         icon = "Interface\\Icons\\Ability_Hunter_SniperShot", name = "Target: " .. target.name,
         sub = "click to switch same level / boss", cols = { "", "", "switch" }, colColors = { nil, nil, W.GOLD },
-        onClick = function()
-            local db = ns.db()
-            db.simTarget = (db.simTarget == "boss") and "same" or "boss"
-            T.Update(T.page)
-        end,
+        onClick = function() T.ToggleTarget() end,
         tooltip = function(tt)
             tt:AddLine("Who you're fighting", 1, 1, 1)
             tt:AddLine("Bosses are 3 levels higher than you, so you miss them more and the hit cap is higher. This changes every number in the Sim Lab, not other tabs.", 1, 0.82, 0, true)
@@ -1462,6 +1483,7 @@ function T.Update(page)
     local p, buffInfo = T.Baseline()
     T.buffInfo = buffInfo
     page.buffMode:SetText(buffInfo.gear and "Gear only" or "With buffs")
+    page.targetMode:SetText(p.target == "boss" and "|cffff8000vs Boss +3|r" or "vs Same level")
     local opts = S.TalentOpts()
     opts.weapon = T.item and T.item.weapon
     local q, why = S.Apply(p, T.add, opts)

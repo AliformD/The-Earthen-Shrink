@@ -97,7 +97,7 @@ local function makeRow(e, p, best, maxDpm, refDmg)
     local sub = ("Rank %d · %s"):format(rank.rank, rank.cast and rank.cast > 0 and (f(rank.cast, 1) .. " sec cast") or "instant")
     if e.locked then sub = sub .. " · not yet"
     elseif c and not c.useful then sub = sub .. " · low rank" end
-    if c and c.every and c.every > c.time + 0.05 then sub = sub .. (" · every %s sec"):format(f(c.every)) end
+    if c and c.every and c.every > c.time + 0.05 and spell.kind ~= "shield" then sub = sub .. (" · every %s sec"):format(f(c.every)) end
     if rank.levelSource == "guess" then sub = sub .. " · level is a guess" end
     if not c then sub = sub .. " · couldn't read tooltip" end
     sub = sub .. extraSub(e, refDmg)

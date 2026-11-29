@@ -1005,64 +1005,6 @@ drop(1, 3599, "Searing Totem")
 assert(not TT.wastedNow, "Searing replaced Flametongue: fine again")
 print("shaman patch tests passed")
 
--- DPS column: cooldowns and damage over time count (not just the 1.5 sec GCD)
-do
-  local SM, p = ns.SpellMath, ns.Profile.Player()
-  local function first(key) return ns.SpellData.Ranks(key)[1] end
-  local fs = SM.Calc(ns.RANKS_BY_KEY.FlS, first("FlS"), p)
-  assert(fs.every == 12 and fs.everyWhy == "dot" and math.abs(fs.dps - fs.expected / 12) < 1e-9, "Flame Shock: once per 12 sec burn")
-  assert(math.abs(fs.instant + fs.overTime - fs.expected) < 1e-9, "Flame Shock: right away + over time = per cast")
-  local es = SM.Calc(ns.RANKS_BY_KEY.ES, first("ES"), p)
-  assert(es.every == 6 and es.everyWhy == "cooldown", "Earth Shock: shared 6 sec shock cooldown")
-  local lb = SM.Calc(ns.RANKS_BY_KEY.LB, first("LB"), p)
-  assert(lb.everyWhy == "cast" and lb.every == lb.time, "Lightning Bolt: no cooldown")
-  local ss = SM.CalcStrike(ns.RANKS_BY_KEY.SS, first("SS"), p)
-  -- (the fake tooltip says its own cooldown by now; the tooltip wins over the 8 sec fallback)
-  assert(ss.everyWhy == "cooldown" and ss.every == ss.cooldown and math.abs(ss.dps - ss.expected / ss.every) < 1e-9, "Stormstrike: per cooldown")
-  assert(math.abs(ss.normal * ss.critMult - ss.expected) < 1e-9 and ss.crit > ss.normal, "Stormstrike: average of normal and crit")
-  print("dps column tests passed")
-end
--- Lightning Shield: one cast = 3 balls at most, DPS from the mob's swing speed
-do
-  local p = ns.Profile.Player()
-  local ls = ns.SpellData.Best("LS", p.level)
-  local c = ns.SpellMath.CalcShield(ns.RANKS_BY_KEY.LS, ls, p)
-  assert(c.charges == 3 and math.abs(c.expected - c.perCharge * 3) < 1e-9, "max per cast = 3 balls")
-  assert(math.abs(c.dps - c.perCharge / 2.0) < 1e-9 and c.every == 2.0, "default: mob hits every 2 sec")
-  SlashCmdList.THEEARTHENSHRINK("swing 1.7")
-  local c2 = ns.SpellMath.CalcShield(ns.RANKS_BY_KEY.LS, ls, p)
-  assert(math.abs(c2.dps - c2.perCharge / 1.7) < 1e-9, "/es swing changes shield DPS")
-  assert(math.abs(c2.dpm - c.dpm) < 1e-9, "damage per mana doesn't depend on swing speed")
-  SlashCmdList.THEEARTHENSHRINK("swing 99")   -- out of range: ignored
-  assert(ns.SpellMath.EnemySwing() == 1.7)
-  -- Sim Lab mix: one cast per fight, a slow mob in a short fight pops fewer balls
-  SlashCmdList.THEEARTHENSHRINK("swing 4")
-  local function lsPart(fight)
-    for _, part in ipairs(ns.Rotation.Total(p, { fight = fight }).parts) do if part.key == "LS" then return part end end
-  end
-  local short, long = lsPart(10), lsPart(30)
-  assert(short.sub:find("2 of 3"), short.sub)
-  assert(long.sub:find("3 of 3"), long.sub)
-  assert(math.abs(long.mana * 30 - ls.mana) < 1e-6, "one cast's mana per fight")
-  SlashCmdList.THEEARTHENSHRINK("swing 2")
-  -- No "needs N to pay off" text anywhere
-  SlashCmdList.THEEARTHENSHRINK("spells"); ns.UI.Update()
-  SlashCmdList.THEEARTHENSHRINK("totems"); ns.UI.Update()
-  for _, id in ipairs({ "spells", "totems" }) do
-    for _, r in ipairs(TheEarthenShrinkFrame.pages[id].list.rows) do
-      if r._shown and not r.data.header then
-        assert(not r.sub._text:find("pay off"), r.sub._text)
-        if r.name._text == "Lightning Shield" then
-          local cols = {}
-          for _, t in ipairs(r.cols) do cols[#cols+1] = tostring(t._text) end
-          print(id .. ": " .. r.sub._text .. " | " .. table.concat(cols, " / "))
-          tlines = {}; r.data.tooltip(GameTooltip); for _, l in ipairs(tlines) do print("     tt: " .. l) end
-        end
-      end
-    end
-  end
-end
-print("lightning shield tests passed")
 -- Sim Lab: "Now" vs "Try" with no changes must match (Angel, 2026-11-29:
 -- every spell showed -10.1% right after pressing Real).
 do
@@ -1087,6 +1029,10 @@ do
   local hasTargetRow = false
   for _, r in ipairs(sim.list.rows) do if r._shown and r.data.header and r.data.header:find("boss") then hasTargetRow = true end end
   assert(hasTargetRow, "spells view says the target is a boss")
+  assert(sim.targetMode._text:find("Boss"), "target button shows boss")
+  sim.targetMode._scripts.OnClick()
+  assert(ns.db().simTarget == "same" and sim.targetMode._text == "vs Same level", "target button switches")
+  sim.targetMode._scripts.OnClick()
   SL.SetView("total")
   allSame("total view, boss, nothing changed")
   ns.db().simTarget = "same"
@@ -1150,6 +1096,65 @@ do
   ns.db().simBuffs = "with"
   SL.metric = T_METRIC
   print("sim lab baseline tests passed")
+end
+
+-- Lightning Shield: one cast = 3 balls at most, DPS from the mob's swing speed
+do
+  local p = ns.Profile.Player()
+  local ls = ns.SpellData.Best("LS", p.level)
+  local c = ns.SpellMath.CalcShield(ns.RANKS_BY_KEY.LS, ls, p)
+  assert(c.charges == 3 and math.abs(c.expected - c.perCharge * 3) < 1e-9, "max per cast = 3 balls")
+  assert(math.abs(c.dps - c.perCharge / 2.0) < 1e-9 and c.every == 2.0, "default: mob hits every 2 sec")
+  SlashCmdList.THEEARTHENSHRINK("swing 1.7")
+  local c2 = ns.SpellMath.CalcShield(ns.RANKS_BY_KEY.LS, ls, p)
+  assert(math.abs(c2.dps - c2.perCharge / 1.7) < 1e-9, "/es swing changes shield DPS")
+  assert(math.abs(c2.dpm - c.dpm) < 1e-9, "damage per mana doesn't depend on swing speed")
+  SlashCmdList.THEEARTHENSHRINK("swing 99")   -- out of range: ignored
+  assert(ns.SpellMath.EnemySwing() == 1.7)
+  -- Sim Lab mix: one cast per fight, a slow mob in a short fight pops fewer balls
+  SlashCmdList.THEEARTHENSHRINK("swing 4")
+  local function lsPart(fight)
+    for _, part in ipairs(ns.Rotation.Total(p, { fight = fight }).parts) do if part.key == "LS" then return part end end
+  end
+  local short, long = lsPart(10), lsPart(30)
+  assert(short.sub:find("2 of 3"), short.sub)
+  assert(long.sub:find("3 of 3"), long.sub)
+  assert(math.abs(long.mana * 30 - ls.mana) < 1e-6, "one cast's mana per fight")
+  SlashCmdList.THEEARTHENSHRINK("swing 2")
+  -- No "needs N to pay off" text anywhere
+  SlashCmdList.THEEARTHENSHRINK("spells"); ns.UI.Update()
+  SlashCmdList.THEEARTHENSHRINK("totems"); ns.UI.Update()
+  for _, id in ipairs({ "spells", "totems" }) do
+    for _, r in ipairs(TheEarthenShrinkFrame.pages[id].list.rows) do
+      if r._shown and not r.data.header then
+        assert(not r.sub._text:find("pay off"), r.sub._text)
+        if r.name._text == "Lightning Shield" then
+          local cols = {}
+          for _, t in ipairs(r.cols) do cols[#cols+1] = tostring(t._text) end
+          print(id .. ": " .. r.sub._text .. " | " .. table.concat(cols, " / "))
+          tlines = {}; r.data.tooltip(GameTooltip); for _, l in ipairs(tlines) do print("     tt: " .. l) end
+        end
+      end
+    end
+  end
+end
+print("lightning shield tests passed")
+-- DPS column: cooldowns and damage over time count (not just the 1.5 sec GCD)
+do
+  local SM, p = ns.SpellMath, ns.Profile.Player()
+  local function first(key) return ns.SpellData.Ranks(key)[1] end
+  local fs = SM.Calc(ns.RANKS_BY_KEY.FlS, first("FlS"), p)
+  assert(fs.every == 12 and fs.everyWhy == "dot" and math.abs(fs.dps - fs.expected / 12) < 1e-9, "Flame Shock: once per 12 sec burn")
+  assert(math.abs(fs.instant + fs.overTime - fs.expected) < 1e-9, "Flame Shock: right away + over time = per cast")
+  local es = SM.Calc(ns.RANKS_BY_KEY.ES, first("ES"), p)
+  assert(es.every == 6 and es.everyWhy == "cooldown", "Earth Shock: shared 6 sec shock cooldown")
+  local lb = SM.Calc(ns.RANKS_BY_KEY.LB, first("LB"), p)
+  assert(lb.everyWhy == "cast" and lb.every == lb.time, "Lightning Bolt: no cooldown")
+  local ss = SM.CalcStrike(ns.RANKS_BY_KEY.SS, first("SS"), p)
+  -- (the fake tooltip says its own cooldown by now; the tooltip wins over the 8 sec fallback)
+  assert(ss.everyWhy == "cooldown" and ss.every == ss.cooldown and math.abs(ss.dps - ss.expected / ss.every) < 1e-9, "Stormstrike: per cooldown")
+  assert(math.abs(ss.normal * ss.critMult - ss.expected) < 1e-9 and ss.crit > ss.normal, "Stormstrike: average of normal and crit")
+  print("dps column tests passed")
 end
 
 -- v0.16: talents in the spell and stat math (Angel, 2026-11-29) --------------------
