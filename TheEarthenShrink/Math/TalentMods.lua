@@ -158,7 +158,12 @@ function TM.ParseText(text)
         local kept = {}
         for _, h in ipairs(hits) do
             local prev = kept[#kept]
-            if not (h.group and prev and not prev.group and h.pos - prev.stop <= TM.GROUP_GAP) then kept[#kept + 1] = h end
+            -- A group word only counts after "your", "all" or "of"
+            -- ("the mana cost of your totems"). "your Strength of Earth
+            -- and Grace of Air Totems" is about two totems, not all of them.
+            local before = sentence:sub(1, h.pos - 1):match("(%a+)%s*$")
+            local generic = before == "your" or before == "all" or before == "of"
+            if not (h.group and ((prev and not prev.group and h.pos - prev.stop <= TM.GROUP_GAP) or not generic)) then kept[#kept + 1] = h end
         end
         hits = kept
         local segStart = 1

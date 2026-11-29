@@ -730,6 +730,8 @@ f2 = TM.ParseText("Increases the damage done by your Lightning Shield orbs by 5%
 assert(#f2 == 1 and f2[1].key == "LS" and f2[1].kind == "power" and f2[1].pct == 5, "Improved Lightning Shield")
 f2 = TM.ParseText("Reduces the Mana cost of your totems by 5%.")
 assert(#f2 >= 8 and f2[1].kind == "cost", "Totemic Focus: every totem")
+f2 = TM.ParseText("Increases the effect of your Strength of Earth and Grace of Air Totems by 15%.")
+assert(#f2 == 0, "two named totems are not all totems")
 f2 = TM.ParseText("Reduces the cooldown of your Totemic Recall.")
 assert(#f2 == 0, "totemic is not totem")
 f2 = TM.ParseText("Reduces the casting time of your Healing Wave spell by 0.1 sec.")
