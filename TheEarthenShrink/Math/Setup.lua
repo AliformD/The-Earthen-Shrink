@@ -170,7 +170,7 @@ function SU.Rows(p)
                         tt:AddDoubleLine(choice.name, why[choice.key] or "-", 1, 1, 1, 0.6, 0.6, 0.6)
                     end
                 end
-                W.AddNote(tt, "Flametongue Totem takes your Fire spot, so no Searing or Magma Totem with it. Magma Totem is only tried with 2 or more enemies. Totem mana isn't counted. Maelstrom Weapon isn't in the math yet.")
+                W.AddNote(tt, "Flametongue Totem takes your Fire spot, so no Searing or Magma Totem with it. Magma Totem is only tried with 2 or more enemies. Totem mana isn't counted. Maelstrom Weapon's free Lightning Bolts are in the Sim Lab melee mix.")
             end,
         }
     end

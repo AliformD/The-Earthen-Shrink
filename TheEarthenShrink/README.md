@@ -222,3 +222,17 @@ Built from Angel's `/es export` (2026-11-29). `Data/TalentData.lua` has the game
 **Sim Lab "Talents" view:** a new button on the right. Every talent the math uses, sorted by how much it adds to your total (All pts = all points vs none, Per pt = per point). Click a talent to try one more point (back to 0 after max). "Real" on the left undoes it.
 
 Not checked in game yet: whether spell tooltips already include Concussion / Call of Flame (the addon assumes they do, like Elemental Weapons), and whether tooltips show the shorter shock cooldown.
+
+## Enhancement talents in the Sim Lab mix (v0.22.0)
+
+From the talent review (`docs/talent-review.md`). These talents change how Enhancement plays, so the Melee mix now has them:
+
+- **Maelstrom Weapon:** every melee hit that lands (swings, Windfury extra attacks, Stormstrike) has the talent's chance (62% at 5/5) to give a stack. 5 stacks = an instant, free Lightning Bolt. The mix has a new line "Lightning Bolt (Maelstrom)": one bolt per 5 stacks. It costs no mana, so running low on mana never cuts it, and it makes Spell Power and Intellect worth more for melee. Stacks left at the end of a fight carry into the next one, so this is the average over many fights.
+- **Stormstrike's +20%:** each Stormstrike makes your next Earth Shock or Lightning Bolt hit 20% harder. It goes on your biggest one (Earth Shock when it's in the mix). When Stormstrike comes faster than those spells, the extra buffs are wasted (a new Stormstrike replaces the old buff).
+- **Improved Stormstrike resets:** each dodge or parry can reset Stormstrike. Uses your dodge and parry from the game (Anticipation and Spirit Weapons are in them) and how fast the mob hits you (`/es swing`). Stormstrike's line shows how often you really get it.
+- **Ancestral Knowledge:** Intellect you add in the Sim Lab (sliders, items, stat weights) gets the +2 to 10%. Your own Intellect already has it, so it isn't added twice.
+- **New switches under "Your mix":**
+  - **Earth Shock on / off.** Off = you skip Earth Shock to save mana. Compare the total and the mana line.
+  - **Cooldowns on / off.** On = you press Rage of the Farseer (+30% attack speed for 25 sec) and Lightning Mastery (faster bolts for 15 sec, Caster mix) this fight. Off (default) = a normal fight.
+
+Not checked in game yet: what "based on weapon speed" means for the Maelstrom chance, and whether Rage of the Farseer adds on top of Flurry.

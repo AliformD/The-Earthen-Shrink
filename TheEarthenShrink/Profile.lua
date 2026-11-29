@@ -169,6 +169,11 @@ function P.Player()
     p.spellHit = ns.clean(ns.try(GetSpellHitModifier)) or p.hit
     if p.spellHit > 30 then p.spellHit = p.hit end      -- not a sane % (some clients); use melee hit
     if p.spellHit < p.hit then p.spellHit = p.hit end   -- Forever: one combined hit
+    -- Dodge and parry (in %): with Improved Stormstrike each one can reset
+    -- Stormstrike's cooldown. Spirit Weapons (parry) and Anticipation
+    -- (dodge) are already inside these game numbers.
+    p.dodge = ns.clean(ns.try(GetDodgeChance)) or 0
+    p.parry = ns.clean(ns.try(GetParryChance)) or 0
 
     -- Strength, Agility and Intellect as the game shows them (with buffs).
     -- The Sim Lab uses them to take buffs out ("Gear only") and for talents

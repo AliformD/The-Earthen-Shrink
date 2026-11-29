@@ -1123,6 +1123,39 @@ local function totalRows(p, q, why, opts)
                 tt:AddLine("On: Flame Shock goes out once and again when it runs out; the other shock casts are Earth Shock. Off: only Earth Shock. Click to switch.", 1, 0.82, 0, true)
             end,
         }
+        local esOn = ns.db().simUseEarthShock ~= false
+        rows[#rows + 1] = {
+            icon = "Interface\\Icons\\Spell_Nature_EarthShock", name = "Earth Shock: " .. (esOn and "on" or "off (saving mana)"),
+            nameColor = esOn and W.GREEN or W.GREY,
+            sub = esOn and "cast every time the shock cooldown is free" or "no Earth Shock: more mana for everything else",
+            cols = { "", "", "" },
+            onClick = function()
+                ns.db().simUseEarthShock = not esOn
+                T.Update(T.page)
+            end,
+            tooltip = function(tt)
+                tt:AddLine("Earth Shock in your mix", 1, 1, 1)
+                tt:AddLine("On: Earth Shock every time the shock cooldown is free. Off: you skip it to save mana. Switch it and look at the total and the mana line to see what it costs you.", 1, 0.82, 0, true)
+                tt:AddLine("Stormstrike's +20% goes on your biggest spell: Earth Shock when it's on, otherwise your free Maelstrom Lightning Bolt.", 0.91, 0.89, 0.78, true)
+            end,
+        }
+        local cdOn = ns.Rotation.CooldownsOn()
+        rows[#rows + 1] = {
+            icon = "Interface\\Icons\\Spell_Nature_BloodLust", name = "Cooldowns: " .. (cdOn and "on" or "off"),
+            nameColor = cdOn and W.GREEN or W.GREY,
+            sub = cdOn and "Rage of the Farseer / Lightning Mastery pressed this fight" or "a normal fight, no 3 min cooldowns",
+            cols = { "", "", "" },
+            onClick = function()
+                ns.db().simCooldowns = not cdOn
+                T.Update(T.page)
+            end,
+            tooltip = function(tt)
+                tt:AddLine("Big cooldowns (3 min)", 1, 1, 1)
+                tt:AddLine("On: you press your 3 min cooldowns at the start of this fight. Rage of the Farseer: +30% attack speed for 25 sec. Lightning Mastery: faster Lightning Bolts for 15 sec. Only talents you have (or try in the Sim Lab) count.", 1, 0.82, 0, true)
+                tt:AddLine("They come back every 3 min, so in solo play that's one fight in every few. Off shows a normal fight.", 0.91, 0.89, 0.78, true)
+                W.AddNote(tt, "|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t We assume Rage of the Farseer adds on top of Flurry. Not tested in game yet.")
+            end,
+        }
     end
     return rows
 end

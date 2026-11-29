@@ -104,6 +104,97 @@ end
 -- q's talents, not just yours (see Math/TalentMods.lua)
 local function best(key, q) return ns.SpellData.Best(key, q.level or 1, q) end
 
+-- Points in a talent for q (Sim Lab changes included), the points already
+-- inside the game's numbers, and a number from that talent's own text.
+local function pts(q, name) return ns.TalentMods and ns.TalentMods.PointsIn(name, q) or 0 end
+local function realPts(q, name) return ns.TalentMods and ns.TalentMods.RealPointsIn(name, q) or 0 end
+local function rankNum(name, n, pattern)
+    if not ns.TalentMods then return 0 end
+    return (ns.TalentMods.RankNumber(name, n, pattern))
+end
+
+---------------------------------------------------------------------------
+-- Cooldowns you press (Rage of the Farseer, Lightning Mastery)
+---------------------------------------------------------------------------
+-- The Sim Lab "Cooldowns" switch. Off (the default): a normal fight, no
+-- big cooldowns. On: you press them at the start of this fight. They come
+-- back every 3 min, so in solo play that's about one fight in every few.
+function R.CooldownsOn() return ns.db().simCooldowns == true end
+
+-- Rage of the Farseer: "Increases your attack speed by 30% for 25 sec."
+-- 3 min cooldown. Returns nil, or { pct, dur, uptime, factor } where
+-- factor = how much faster you swing on average over the whole fight.
+-- 🔶 We assume it multiplies with Flurry (30% x 30%). Not tested in game.
+function R.Farseer(q, fight)
+    if not R.CooldownsOn() then return nil end
+    local n = pts(q, "Rage of the Farseer")
+    if n <= 0 then return nil end
+    local pct = rankNum("Rage of the Farseer", n, "attack speed by (%d+)%%")
+    local dur = rankNum("Rage of the Farseer", n, "for (%d+) sec")
+    if pct <= 0 then pct = 30 end
+    if dur <= 0 then dur = 25 end
+    local up = math.min(1, dur / math.max(1, fight))
+    return { pct = pct, dur = dur, uptime = up, factor = 1 + pct / 100 * up,
+        line = ("Rage of the Farseer: +%s%% attack speed for %s of the %s sec fight"):format(f(pct), f(math.min(dur, fight)), f(fight)) }
+end
+
+-- Lightning Mastery: "reducing the cast time of your Lightning Bolt spell
+-- by 0.5 sec ... Lasts 15 sec." Returns nil, or { sec, dur, uptime }.
+function R.LightningMastery(q, fight)
+    if not R.CooldownsOn() then return nil end
+    local n = pts(q, "Lightning Mastery")
+    if n <= 0 then return nil end
+    local sec = rankNum("Lightning Mastery", n, "by (%d+%.?%d*) sec")
+    local dur = rankNum("Lightning Mastery", n, "lasts (%d+) sec")
+    if sec <= 0 then sec = 0.5 end
+    if dur <= 0 then dur = 15 end
+    return { sec = sec, dur = dur, uptime = math.min(1, dur / math.max(1, fight)) }
+end
+
+---------------------------------------------------------------------------
+-- How often you Stormstrike
+---------------------------------------------------------------------------
+-- Improved Stormstrike: "Stormstrike's cooldown has a 50/100% chance to
+-- reset each time you Dodge or Parry." So when a mob attacks you, every
+-- dodge or parry can give you Stormstrike back early. Your dodge and parry
+-- come from the game (Anticipation and Spirit Weapons are already in them).
+--
+-- The math: resets come at  rate = (mob attacks a sec) x (dodge + parry)
+-- x (reset chance). The time until the next Stormstrike is whichever comes
+-- first: the 8 sec cooldown, or a reset. On average that's
+--   (1 - e^(-8 x rate)) / rate   seconds.
+-- 🔶 Assumes the mob is hitting YOU the whole fight (solo play), and that
+-- you press Stormstrike right after a reset.
+-- Returns { cd, every, chance, dodge, parry, swing, rate } or nil.
+function R.StrikeEvery(q)
+    local rank = best("SS", q)
+    if not rank then return nil end
+    local cd = rank.cooldown or R.RULES.strikeCooldown
+    local out = { cd = cd, every = cd, chance = 0 }
+    local n = pts(q, "Improved Stormstrike")
+    local chance = rankNum("Improved Stormstrike", n, "cooldown has a (%d+)%% chance to reset")
+    if chance <= 0 then return out end
+    out.chance = chance
+    -- Dodge, with Anticipation points changed in the Sim Lab.
+    local pat = "dodge by an additional (%d+)%%"
+    local dodge = (q.dodge or 0) + rankNum("Anticipation", pts(q, "Anticipation"), pat)
+        - rankNum("Anticipation", realPts(q, "Anticipation"), pat)
+    -- Parry: a Shaman only parries with Spirit Weapons. Taken away in the
+    -- Sim Lab = no parry. Added in the Sim Lab = 🔶 5% (Classic's base).
+    local parry = q.parry or 0
+    local swNow, swReal = pts(q, "Spirit Weapons"), realPts(q, "Spirit Weapons")
+    if swNow <= 0 and swReal > 0 then parry = 0 end
+    if swNow > 0 and swReal <= 0 and parry <= 0 then parry = 5 end
+    dodge, parry = math.max(0, dodge), math.max(0, parry)
+    local swing = ns.SpellMath.EnemySwing()
+    local rate = (1 / swing) * (dodge + parry) / 100 * chance / 100
+    out.dodge, out.parry, out.swing, out.rate = dodge, parry, swing, rate
+    if rate > 0 then
+        out.every = math.max(gcd(), (1 - math.exp(-cd * rate)) / rate)
+    end
+    return out
+end
+
 ---------------------------------------------------------------------------
 -- The parts of your mix
 ---------------------------------------------------------------------------
@@ -113,15 +204,17 @@ local function best(key, q) return ns.SpellData.Best(key, q.level or 1, q) end
 
 -- Weapon swings and the weapon buff. imbueKey = the buff to use (so a
 -- stat that changes which buff is best doesn't jump the numbers).
-local function meleeParts(q, opts, out)
+local function meleeParts(q, opts, out, farseer)
     local IM = ns.ImbueMath
     if not (q.weapon and q.weapon.min and q.weapon.speed and q.weapon.speed > 0) then return end
     local list = IM.Compare(q)
     local ctx = IM.lastCtx
     if not ctx then return end
     -- Flurry (if you have it): crits make your next swings faster, so crit
-    -- also means MORE swings. 1 = no Flurry.
+    -- also means MORE swings. 1 = no Flurry. Rage of the Farseer (when the
+    -- Cooldowns switch is on) makes them faster again.
     local flurry, fl = ns.HitCrit.FlurryFactor(q)
+    flurry = flurry * (farseer and farseer.factor or 1)
     local swingDps = ctx.base / q.weapon.speed * flurry
     out[#out + 1] = {
         key = "melee", name = "Weapon swings", kind = "melee",
@@ -132,7 +225,8 @@ local function meleeParts(q, opts, out)
             ctx.totem and "Includes Windfury Totem" or "",
             ctx.ftTotem and "Includes Flametongue Totem fire on each hit" or "",
             fl and ("Flurry %d: +%s%% speed, on %s%% of the time = %s× swings%s"):format(fl.points, f(fl.pct),
-                f(fl.uptime * 100), f(flurry, 3), fl.fromText and "" or " |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t") or "",
+                f(fl.uptime * 100), f(ns.HitCrit.FlurryFactor(q), 3), fl.fromText and "" or " |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t") or "",
+            farseer and farseer.line or "",
             { "DPS", f(swingDps, 1) },
         },
     }
@@ -151,23 +245,143 @@ local function meleeParts(q, opts, out)
 end
 
 -- Stormstrike: a weapon hit every cooldown.
-local function strikePart(q, out)
+local function strikePart(q, out, strike)
     local spell, rank = ns.RANKS_BY_KEY.SS, best("SS", q)
     if not rank then return end
     local c = ns.SpellMath.CalcStrike(spell, rank, q)
     local melee = ns.SimMath.Melee(q)
     if not (c and melee) then return end
+    strike = strike or R.StrikeEvery(q)
     local cd = rank.cooldown or R.RULES.strikeCooldown
+    local every = strike and strike.every or cd
     local per = c.expected * melee.land
+    local resetLine = ""
+    if strike and strike.rate and strike.rate > 0 then
+        resetLine = ("Improved Stormstrike: you dodge %s%% + parry %s%%, mob hits every %s sec (/es swing), %s%% reset chance = a reset every %s sec, so Stormstrike every %s sec instead of %s"):format(
+            f(strike.dodge, 1), f(strike.parry, 1), f(strike.swing, 1), f(strike.chance), f(1 / strike.rate), f(every, 1), f(cd))
+    end
     out[#out + 1] = {
         key = "SS", name = "Stormstrike", kind = "melee", icon = rank.icon,
-        dps = per / cd, mana = rank.mana / cd, usesMana = true, every = cd, gcd = true,
+        dps = per / every, mana = rank.mana / every, usesMana = true, every = every, gcd = true,
+        sub = every < cd - 0.05 and ("every %s sec (cooldown resets)"):format(f(every, 1)) or nil,
         lines = {
             ("%s%% weapon damage, %s%% land = %s per use"):format(f(c.pct * 100), f(melee.land * 100), f(per, 1)),
-            ("Every %s sec%s"):format(f(cd), rank.cooldown and "" or " |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t (tooltip didn't say)"),
-            { "DPS", f(per / cd, 1) },
+            ("Cooldown %s sec%s"):format(f(cd), rank.cooldown and "" or " |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t (tooltip didn't say)"),
+            resetLine,
+            { "DPS", f(per / every, 1) },
         },
     }
+end
+
+-- Maelstrom Weapon: "When you deal damage with a melee attack, you have a
+-- 37/43/49/56/62% chance (based on weapon speed) to reduce the cast time
+-- and Mana cost of your next Lightning Bolt spell by 20%. Stacks up to 5
+-- times." 5 stacks x 20% = an instant Lightning Bolt for no mana.
+-- Angel (2026-11-29): Lightning Bolt is only cast at 5 stacks, never for
+-- mana. So: one free bolt for every 5 stacks.
+--
+-- Melee attacks that land a second: your swings (faster with Flurry and
+-- Rage of the Farseer), Windfury extra attacks, and Stormstrike.
+-- Stacks left over at the end of a fight carry into the next one (the
+-- buff lasts 30 sec), so over many fights it averages out to this.
+-- 🔶 "based on weapon speed": we use the % as the chance per hit. Not
+-- tested in game yet (count your stacks in one minute of fighting).
+local function meleeHitsPerSec(q, opts, farseer, strike)
+    local w = q.weapon
+    if not (w and w.min and w.speed and w.speed > 0) then return 0 end
+    local IM = ns.ImbueMath
+    local list = IM.Compare(q)
+    local ctx = IM.lastCtx
+    if not ctx then return 0 end
+    local speed = ns.HitCrit.FlurryFactor(q) * (farseer and farseer.factor or 1)
+    local swings = speed / w.speed
+    -- Extra attacks per swing (Windfury Totem, Windfury Weapon).
+    local extra = 0
+    if ctx.totem and ctx.totem.chance then extra = extra + ctx.land * ctx.totem.chance / 100 * (ctx.totem.attacks or 1) end
+    local pick
+    for _, e in ipairs(list) do
+        if e.calc and (e.key == opts.imbueKey or (not opts.imbueKey and not pick)) then pick = e end
+    end
+    local im = pick and pick.key == "WF" and pick.rank and pick.rank.imbue
+    if im and im.chance then extra = extra + ctx.land * im.chance / 100 * (im.attacks or 2) end
+    local hits = swings * ctx.land * (1 + extra)
+    if strike and strike.every and strike.every > 0 then hits = hits + ctx.land / strike.every end
+    return hits, swings, extra, ctx.land
+end
+
+local function maelstromPart(q, out, opts, farseer, strike)
+    local n = pts(q, "Maelstrom Weapon")
+    if n <= 0 then return nil end
+    local chance = rankNum("Maelstrom Weapon", n, "(%d+)%% chance")
+    local perStack = rankNum("Maelstrom Weapon", n, "spell by (%d+)%%")
+    if chance <= 0 then return nil end
+    if perStack <= 0 then perStack = 20 end
+    local stacks = math.ceil(100 / perStack - 1e-9)
+    local spell, rank = ns.RANKS_BY_KEY.LB, best("LB", q)
+    local c = rank and ns.SpellMath.Calc(spell, rank, q)
+    if not c then return nil end
+    local hits, swings, extra = meleeHitsPerSec(q, opts, farseer, strike)
+    if hits <= 0 then return nil end
+    local stackRate = hits * chance / 100
+    local every = stacks / stackRate
+    local fight = (opts and opts.fight) or R.FightSeconds()
+    out[#out + 1] = {
+        key = "MWLB", name = "Lightning Bolt (Maelstrom)", kind = "spell", icon = rank.icon,
+        dps = c.expected / every, mana = 0, usesMana = false, every = every, gcd = true, per = c.expected,
+        sub = ("free and instant at %d stacks, about every %s sec"):format(stacks, f(every, 1)),
+        lines = {
+            ("Maelstrom Weapon %d: %s%% chance a stack on each melee hit; %d stacks = %s%% faster and cheaper = instant and free"):format(
+                n, f(chance), stacks, f(stacks * perStack)),
+            ("%s melee hits land a sec (swings, Windfury extra attacks, Stormstrike) x %s%% = %s stacks a sec"):format(
+                f(hits, 2), f(chance), f(stackRate, 2)),
+            ("So a free Lightning Bolt every %s sec: %s per bolt (crits and misses counted)"):format(f(every, 1), f(c.expected, 1)),
+            ("In a %s sec fight that's about %s bolts. Stacks left at the end carry into your next fight."):format(f(fight), f(fight / every, 1)),
+            "Costs no mana, so running low on mana never cuts it.",
+            "|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t The chance per hit is from the talent text. \"Based on weapon speed\" isn't tested yet.",
+            { "DPS", f(c.expected / every, 1) },
+        },
+    }
+    return { points = n, chance = chance, stacks = stacks, hitsPerSec = hits, every = every, per = c.expected }
+end
+
+-- Stormstrike: "increase the damage you deal to the target with your next
+-- Lightning Bolt, Chain Lightning, or Earth Shock spell by 20% for 12 sec."
+-- Every Stormstrike gives ONE buffed spell. You spend it on the bigger hit
+-- when you can (Earth Shock is usually bigger than Lightning Bolt). When
+-- Stormstrike comes faster than those spells (resets!), the extra buffs
+-- are wasted: a new Stormstrike replaces the old buff.
+local BUFFED = { ES = true, MWLB = true, LB = true, CL = true }
+function R.StrikeBuff(q, parts, strike)
+    if not (strike and strike.every and strike.every > 0) then return nil end
+    local hasSS
+    for _, p in ipairs(parts) do if p.key == "SS" then hasSS = true end end
+    if not hasSS then return nil end
+    local pct = rankNum("Stormstrike", 1, "spell by (%d+)%%")
+    if pct <= 0 then pct = 20 end
+    local list = {}
+    for _, p in ipairs(parts) do
+        if BUFFED[p.key] and p.every and p.every > 0 and p.per then list[#list + 1] = p end
+    end
+    table.sort(list, function(a, b) return a.per > b.per end)
+    local left = 1 / strike.every
+    local info = { pct = pct, perSec = left, used = {} }
+    for _, p in ipairs(list) do
+        local rate = 1 / p.every
+        local used = math.min(left, rate)
+        if used > 0 then
+            local add = used * p.per * pct / 100
+            p.dps = p.dps + add
+            p.strikeBuff = add
+            table.insert(p.lines, #p.lines, ("Stormstrike +%s%%: %s%% of these casts get it = +%s DPS"):format(
+                f(pct), f(used / rate * 100), f(add, 1)))
+            local last = p.lines[#p.lines]
+            if type(last) == "table" and last[1] == "DPS" then p.lines[#p.lines] = { "DPS", f(p.dps, 1) } end
+            info.used[#info.used + 1] = { name = p.name, share = used / rate, dps = add }
+            left = left - used
+        end
+    end
+    info.wasted = left * strike.every
+    return info
 end
 
 -- Shocks share one cooldown. Flame Shock goes out once per its duration
@@ -198,13 +412,17 @@ local function shockParts(q, out)
             },
         }
     end
-    local esc = esRank and M.Calc(es, esRank, q)
+    -- The "Earth Shock" switch in the Sim Lab: off = save the mana (you
+    -- only use Flame Shock, or no shock at all).
+    local useES = ns.db().simUseEarthShock ~= false
+    local esc = useES and esRank and M.Calc(es, esRank, q)
     if esc then
         local rate = 1 / cd - (fsEvery and 1 / fsEvery or 0)
         if rate > 0 then
             out[#out + 1] = {
                 key = "ES", name = "Earth Shock", kind = "spell", icon = esRank.icon,
                 dps = esc.expected * rate, mana = esRank.mana * rate, usesMana = true, every = 1 / rate, gcd = true,
+                per = esc.expected,
                 sub = ("every %s sec (the shock cooldown%s)"):format(f(1 / rate, 1), fsEvery and " not used by Flame Shock" or ""),
                 lines = {
                     ("%s per cast (crits and misses counted)"):format(f(esc.expected, 1)),
@@ -276,20 +494,31 @@ local function totemPart(q, out, opts)
 end
 
 -- Lightning Bolt in all the time the other spells leave free.
-local function boltPart(q, out)
+local function boltPart(q, out, opts)
     local spell, rank = ns.RANKS_BY_KEY.LB, best("LB", q)
     local c = rank and ns.SpellMath.Calc(spell, rank, q)
     if not c then return end
     local busy = 0
     for _, p in ipairs(out) do if p.gcd and p.every then busy = busy + gcd() / p.every end end
     local free = math.max(0, 1 - busy)
-    local rate = free / c.time
+    -- Lightning Mastery (Cooldowns switch on): faster bolts for 15 sec.
+    local time = c.time
+    local lm = R.LightningMastery(q, (opts and opts.fight) or R.FightSeconds())
+    local lmLine = ""
+    if lm then
+        local fast = math.max(gcd(), c.time - lm.sec)
+        time = c.time * (1 - lm.uptime) + fast * lm.uptime
+        lmLine = ("Lightning Mastery: %s sec faster casts for %s%% of the fight = %s sec on average"):format(f(lm.sec, 1), f(lm.uptime * 100), f(time, 2))
+    end
+    local rate = free / time
     out[#out + 1] = {
         key = "LB", name = "Lightning Bolt", kind = "spell", icon = rank.icon,
         dps = c.expected * rate, mana = rank.mana * rate, usesMana = true, every = rate > 0 and 1 / rate or nil,
+        per = c.expected,
         sub = ("in the %s%% of time shocks leave free"):format(f(free * 100)),
         lines = {
             ("%s per cast, %s sec cast"):format(f(c.expected, 1), f(c.time, 1)),
+            lmLine,
             ("Cast in %s%% of your time"):format(f(free * 100)),
             { "DPS", f(c.expected * rate, 1) },
         },
@@ -325,7 +554,7 @@ end
 -- So with this talent, spell crit also raises your melee crit, and it is
 -- worth more in the stat weights.
 -- Returns a copy of q with the extra melee crit, and info (or q, nil).
-local DIRECT = { ES = true, FlS = true, FrS = true, LB = true, CL = true }
+local DIRECT = { ES = true, FlS = true, FrS = true, LB = true, CL = true, MWLB = true }
 function R.Devastation(q, spells)
     local TM = ns.TalentMods
     if not TM then return q, nil end
@@ -406,27 +635,34 @@ function R.Total(q, opts)
     opts = opts or {}
     local style = opts.style or R.Style()
     local parts = {}
-    local dev
+    local dev, farseer, strike, maelstrom, strikeBuff
     if style.id == "enh" then
         -- Spells first: Elemental Devastation turns their crits into melee
         -- crit, so the swings need to know how often you crit with spells.
+        local fightLen = opts.fight or R.FightSeconds()
+        farseer = R.Farseer(q, fightLen)
+        strike = R.StrikeEvery(q)
         local spells = {}
         shockParts(q, spells)
         shieldPart(q, spells, opts)
         totemPart(q, spells, opts)
+        -- Free Lightning Bolts from Maelstrom Weapon (needs your melee
+        -- speed, so it's worked out with your crit before Devastation).
+        maelstrom = maelstromPart(q, spells, opts, farseer, strike)
         local qm
         qm, dev = R.Devastation(q, spells)
-        meleeParts(qm, opts, parts)
-        strikePart(qm, parts)
+        meleeParts(qm, opts, parts, farseer)
+        strikePart(qm, parts, strike)
         for _, p in ipairs(spells) do parts[#parts + 1] = p end
         if dev and parts[1] and parts[1].key == "melee" then
             table.insert(parts[1].lines, #parts[1].lines, dev.line)
         end
+        strikeBuff = R.StrikeBuff(q, parts, strike)
     elseif style.id == "ele" then
         shockParts(q, parts)
         shieldPart(q, parts, opts)
         totemPart(q, parts, opts)
-        boltPart(q, parts)
+        boltPart(q, parts, opts)
     else
         healPart(q, parts)
     end
@@ -440,7 +676,8 @@ function R.Total(q, opts)
     local fight = opts.fight or R.FightSeconds()
     local perSec = 0
     for _, p in ipairs(parts) do perSec = perSec + (p.mana or 0) end
-    local res = { parts = parts, unit = style.unit, style = style, fight = fight, devastation = dev, focus = focus }
+    local res = { parts = parts, unit = style.unit, style = style, fight = fight, devastation = dev, focus = focus,
+        farseer = farseer, strike = strike, maelstrom = maelstrom, strikeBuff = strikeBuff }
     local regen = ns.SimMath and ns.SimMath.CombatRegen(q) or { share = 0, from = {} }
     res.regenInfo = regen
     res.regen = regen.perSec or 0

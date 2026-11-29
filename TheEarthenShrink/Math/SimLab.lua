@@ -368,6 +368,39 @@ end
 -- Returns a copy of profile p with the extra stats in "add".
 -- weapon = a different main-hand weapon to use (from an item you tried on).
 -- Also returns a list of lines saying where each change came from.
+-- Ancestral Knowledge for S.Apply. Returns a copy of add with the
+-- Intellect change it really gives, and info { now, real, pct } (or nil).
+function S.AncestralKnowledge(p, add, opts, note)
+    local TM = ns.TalentMods
+    if not TM then return add, nil end
+    local name = "Ancestral Knowledge"
+    local pts = (opts and opts.talentPoints) or p.talentPoints or TM.RealPoints() or {}
+    local real = (p.realTalentPoints or p.talentPoints or TM.RealPoints() or {})[name] or 0
+    local now = pts[name] or 0
+    local pat = "intellect by (%d+)%%"
+    local pctNow, pctReal = TM.RankNumber(name, now, pat), TM.RankNumber(name, real, pat)
+    if pctNow == 0 and pctReal == 0 then return add, nil end
+    local out = {}
+    for k, v in pairs(add) do out[k] = v end
+    local gearInt = add.int or 0
+    local extra = gearInt * pctNow / 100
+    -- Points changed in the Sim Lab: your Intellect without the talent,
+    -- times the new %.
+    local fromChange = 0
+    if now ~= real and p.int then
+        fromChange = p.int / (1 + pctReal / 100) * (pctNow - pctReal) / 100
+    end
+    out.int = gearInt + extra + fromChange
+    local f = ns.fmt
+    if note and extra ~= 0 then
+        note(("%s Intellect + %s%% (Ancestral Knowledge %d) = %s Intellect"):format(f(gearInt), f(pctNow), now, f(gearInt + extra, 1)))
+    end
+    if note and fromChange ~= 0 then
+        note(("Ancestral Knowledge %d -> %d points: your Intellect %s%s"):format(real, now, fromChange > 0 and "+" or "", f(fromChange, 1)))
+    end
+    return out, { now = now, real = real, pct = pctNow }
+end
+
 function S.Apply(p, add, opts)
     opts = opts or {}
     local R, L = S.RULES, p.level or 60
@@ -376,6 +409,13 @@ function S.Apply(p, add, opts)
     local why = {}
     local function note(s) why[#why + 1] = s end
     local f = ns.fmt
+
+    -- Ancestral Knowledge: "Increases your Intellect by 2/4/6/8/10%".
+    -- Your Intellect from the game already has it, so it is NOT added to
+    -- that again. Only Intellect the Sim Lab adds (sliders, items, stat
+    -- weights) gets the extra %, and if you change its points in the Sim
+    -- Lab, the Intellect you already have goes up or down to match.
+    add, q.ancestral = S.AncestralKnowledge(p, add, opts, note)
 
     -- Your Strength / Agility / Intellect with the changes.
     for _, k in ipairs({ "str", "agi", "int" }) do
@@ -402,6 +442,8 @@ function S.Apply(p, add, opts)
     q.source = "sim"
     -- Talents for spells and buffs (nil = your real talents).
     q.talentPoints = opts.talentPoints or p.talentPoints
+    -- The talents already inside the game's numbers (yours, or theirs).
+    q.realTalentPoints = p.realTalentPoints or p.talentPoints or (ns.TalentMods and ns.TalentMods.RealPoints())
     if (add.int or 0) ~= 0 and mq > 0 then
         note(("%s Intellect × %s%% × %d (Mental Quickness) = %s spell power and healing"):format(
             f(add.int), f(mqPer * 100, 1), mq, f((add.int or 0) * mqPer * mq, 1)))
