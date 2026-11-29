@@ -34,13 +34,11 @@ R.RULES = {
     -- Stormstrike cooldown if its tooltip doesn't say. The shaman patch is
     -- live (Angel, in game 2026-11-13): 8 sec.
     strikeCooldown = 8,
-    -- Lightning Shield (Angel, in game 2026-11-12): one cast puts up 3 balls
-    -- (charges). Each time something hits you, one ball strikes it and goes
-    -- away (at most one every few seconds). When all 3 are gone you recast
-    -- it and pay the mana again. 🔶 Our guess: one ball goes off every 15
-    -- sec in a fight, so you recast every 45 sec. It depends on how often
-    -- mobs hit you.
-    shieldSecondsPerCharge = 15,
+    -- Lightning Shield: see Math/Spells.lua CalcShield. One cast = 3 balls,
+    -- one pops each time the mob hits you (how often: /es swing). In the
+    -- mix we count ONE cast per fight: you put it up, the mob knocks the
+    -- balls off, and you don't recast mid-fight (a recast with balls left
+    -- costs full mana for only a top-up).
     -- 🔶 How long your fire totem lasts, if its tooltip doesn't say.
     totemDuration = 55,
     -- Stamina gives no damage, so it can't be measured like the others.
@@ -213,25 +211,30 @@ local function shockParts(q, out)
     end
 end
 
--- Lightning Shield: charges go off when mobs hit you.
-local function shieldPart(q, out)
+-- Lightning Shield: one cast per fight. Balls pop each time the mob hits
+-- you, so a short fight vs a slow mob may not use all 3.
+local function shieldPart(q, out, opts)
     local rank = best("LS", q)
     local sh = rank and rank.shield
     if not (sh and rank.mana) then return end
     local coef, tested = testedCoef("LS", rank, "direct", ns.SpellMath.RULES.shieldCoef)
     local per = withSpellPower(sh.dmg, rank, coef, q.sp and q.sp.Nature) * spellCritMult(q)
-    local every = R.RULES.shieldSecondsPerCharge
+    local swing = ns.SpellMath.EnemySwing()
     local charges = sh.charges or 3
-    local castEvery = charges * every
+    local fight = (opts and opts.fight) or R.FightSeconds()
+    local used = math.min(charges, math.floor(fight / swing))
+    local dmg = per * used
     out[#out + 1] = {
         key = "LS", name = "Lightning Shield", kind = "spell", icon = rank.icon,
-        dps = per / every, mana = rank.mana / castEvery, usesMana = true, every = castEvery, gcd = true,
-        sub = ("%d balls, recast every %s sec 🔶"):format(charges, f(castEvery)),
+        dps = dmg / fight, mana = rank.mana / fight, usesMana = true, every = fight, gcd = true,
+        sub = ("1 cast per fight, %d of %d balls go off"):format(used, charges),
         lines = {
-            ("One cast: %d balls × %s = %s damage for %s mana"):format(charges, f(per, 1), f(per * charges), f(rank.mana)),
+            ("One cast: up to %d balls × %s = %s damage for %s mana"):format(charges, f(per, 1), f(per * charges), f(rank.mana)),
+            ("Mob hits you every %s sec (/es swing to change), so in a %s sec fight %d of %d balls go off = %s damage"):format(
+                f(swing, 1), f(fight), used, charges, f(dmg)),
             ("Spell power share per ball %s%s"):format(f(coef, 2), tested and " (your test)" or " 🔶"),
-            ("🔶 We guess a mob hits you (and pops a ball) every %s sec, so you recast every %s sec."):format(f(every), f(castEvery)),
-            { "DPS", f(per / every, 1) },
+            "We count one cast per fight. Recasting with balls left costs full mana for a top-up.",
+            { "DPS", f(dmg / fight, 1) },
         },
     }
 end
@@ -320,11 +323,11 @@ function R.Total(q, opts)
         meleeParts(q, opts, parts)
         strikePart(q, parts)
         shockParts(q, parts)
-        shieldPart(q, parts)
+        shieldPart(q, parts, opts)
         totemPart(q, parts, opts)
     elseif style.id == "ele" then
         shockParts(q, parts)
-        shieldPart(q, parts)
+        shieldPart(q, parts, opts)
         totemPart(q, parts, opts)
         boltPart(q, parts)
     else

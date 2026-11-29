@@ -203,7 +203,7 @@ local function row(name, rank, p, res, extraTooltip)
             W.AddMath(tt, res.lines)
             if extraTooltip then extraTooltip(tt) end
             tt:AddLine(" ")
-            tt:AddLine(VERDICT_TEXT[res.verdict or "info"], col[1], col[2], col[3], true)
+            tt:AddLine(res.verdictText or VERDICT_TEXT[res.verdict or "info"], col[1], col[2], col[3], true)
             W.AddNote(tt, "Totem numbers come from the game. Attack speed (if the tooltip doesn't say), spell power share and crit are old Classic rules until tested.")
         end,
     }
@@ -258,18 +258,26 @@ function T.Update(page)
     local ls = ns.SpellData.Best("LS", p.level)
     local lsc = ls and ns.SpellMath.CalcShield(ns.RANKS_BY_KEY.LS, ls, p)
     if lsc then
-        local n = ns.TotemMath.ShieldBreakpoint(lsc, refDmg)
+        local v = ns.TotemMath.ShieldValue(lsc, refDmg)
+        local lines = {
+            { "Damage per ball", f(lsc.perCharge, 1) },
+            ("One cast = %d balls (never more). %d × %s = %s damage at most"):format(lsc.charges, lsc.charges, f(lsc.perCharge, 1), f(lsc.expected)),
+            ("%s ÷ %s mana = %s damage per mana"):format(f(lsc.expected, 1), f(ls.mana), f(lsc.dpm, 2)),
+            v and ("Same mana on %s = %s damage (shield is %s%% of that)"):format(refDmg.spell.name, f(v.sameMana), f(v.pct)) or "",
+            "Recasting with balls left only tops you up to 3, for the full mana. Let all 3 go off first.",
+            " ",
+        }
+        for _, l in ipairs(ns.SpellMath.ShieldSwingLines(lsc)) do lines[#lines + 1] = l end
+        lines[#lines + 1] = " "
+        lines[#lines + 1] = "It does its damage while you cast other spells. The buff lasts 10 min, so it's worth it with spare mana, or when you'll have time to get mana back before the next fight."
         bp[#bp + 1] = row("Lightning Shield", ls, p, {
-            mana = ls.mana, manaPct = lsc.manaPct, sub = lsc.charges .. " charges, then recast",
-            breakEven = n and (n .. " of " .. lsc.charges .. " charges") or "?",
-            verdict = n and (n <= lsc.charges and "ok" or "bad") or "info",
-            lines = {
-                { "Damage per charge", f(lsc.perCharge, 1) },
-                ("%d charges × %s = %s per cast"):format(lsc.charges, f(lsc.perCharge, 1), f(lsc.expected)),
-                refDmg and ("Same mana on %s = %s damage"):format(refDmg.spell.name, f(ls.mana * refDmg.c.dpm)) or "",
-                n and ("Needs %d charges to go off to match it. Each charge goes off when something hits you."):format(n) or "",
-                "It still does damage while you cast other spells, so it's free damage on top.",
-            },
+            mana = ls.mana, manaPct = lsc.manaPct, sub = lsc.charges .. " balls per cast, then recast",
+            breakEven = v and (f(v.pct) .. "% of " .. refDmg.spell.name .. " per mana") or (f(lsc.expected) .. " max per cast"),
+            verdict = v and (v.worth and "ok" or "mid") or "info",
+            verdictText = v and (v.worth
+                and "Good value: if all 3 balls go off, it beats your best spell for the same mana."
+                or "Less damage per mana than your best spell. Use it when you have spare mana or downtime to drink.") or nil,
+            lines = lines,
         })
     end
     if #bp > 0 then
