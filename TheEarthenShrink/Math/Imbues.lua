@@ -24,6 +24,10 @@ M.RULES = {
     ftRefSpeed = 4.0,       -- 🔶 Flametongue tooltip max = a 4.0 speed weapon
     fbPPM = 9,              -- 🔶 Frostbrand procs about 9 times a minute (if its tooltip has no %)
     fbCoef = 0,             -- 🔶 share of Frost spell power Frostbrand adds (unknown, so 0)
+    -- ✅ Flametongue Weapon gets about 10% of your Fire spell power on each
+    --    hit. Angel measured it in game (2026-11-12) by swapping gear and
+    --    reading the tooltip. A saved SP Test result for it still wins.
+    ftCoef = 0.10,
 }
 
 M.ORDER = { "RB", "FT", "FB", "WF" }
@@ -51,13 +55,15 @@ local function imbueData(key, rank)
     return nil
 end
 
--- M.override: the "best setup" comparer (Math/Setup.lua) sets this for a
--- moment to try totem plans without changing your settings.
---   { wfTotem = true/false, ftTotem = true/false }
+-- M.override: which totem to count. The Weapon Buffs tab and the "best
+-- setup" comparer (Math/Setup.lua) set this for a moment to try each one:
+--   { wfTotem = true } or { ftTotem = true }
+-- nil = no Air or Fire buff totem (the weapon buff on its own).
+-- There are no settings for this any more: the rules are known now (game
+-- released), and only YOUR damage counts.
 M.override = nil
 local function totemOn(name)
-    if M.override then return M.override[name] and true or false end
-    return db()[name]
+    return M.override and M.override[name] and true or false
 end
 
 -- Windfury Totem in your group: its proc numbers, or nil + why not.
@@ -80,7 +86,7 @@ function M.FlametonguePerHit(key, im, p)
     local perHit = im.min == im.max and im.max or im.max * w.speed / R.ftRefSpeed
     local best = ns.SpellData.Best(key, p.level or 1)
     local tested = best and ns.CoefTest and ns.CoefTest.Saved(key, best.rank).proc
-    local coef = tested and tested.coef or (key == "FT" and set.ftCoef) or 0
+    local coef = tested and tested.coef or (key == "FT" and R.ftCoef) or 0
     local sp = p.sp and p.sp.Fire or 0
     local inTip = (set.tooltipIncludesSpellPower and best and best.spRead or 0) * coef
     local base = math.max(0, perHit - inTip)
@@ -89,7 +95,7 @@ function M.FlametonguePerHit(key, im, p)
     if im.min ~= im.max then
         L[#L + 1] = ("%s × %s speed ÷ %s = %s fire per hit"):format(f(im.max, 1), f(w.speed, 2), f(R.ftRefSpeed, 1), f(perHit, 1))
     end
-    L[#L + 1] = { "Spell power bonus " .. (tested and "|cff1eff00(your SP Test)|r" or "|cffff8000(unverified)|r"),
+    L[#L + 1] = { "Spell power bonus " .. (tested and "|cff1eff00(your SP Test)|r" or key == "FT" and "(measured in game)" or "|cffff8000(not known)|r"),
         ("%s × %s%% = +%s"):format(f(sp), f(coef * 100, 1), f(sp * coef, 1)) }
     return base + sp * coef, coef, tested, L
 end
@@ -144,35 +150,23 @@ end
 ---------------------------------------------------------------------------
 -- Totems in your group
 ---------------------------------------------------------------------------
--- The rules since the shaman patch (Angel, in game 2026-11-13):
+-- The rules (✅ Angel, in game; settled now the game has released):
 --   * Windfury Totem stacks with Windfury Weapon, and Flametongue Totem
---     stacks with Flametongue Weapon (the totem that MATCHES your weapon
---     buff adds on top of it). Settings: /es wfstack, /es ftstack.
+--     stacks with Flametongue Weapon (the totem adds on top of the buff).
 --   * But a player only gets ONE of Windfury Totem or Flametongue Totem,
---     even with both on the ground. The game lets you drop both; one is
---     simply wasted, for you and for your party.
---   * When both are down, the one dropped LAST overwrites the other's buff
---     (Angel, in game 2026-11-13). If the totem timer sees both of YOUR
---     totems down, we count the one you dropped last. Otherwise (the
---     settings only say "both in the group") we count the better one,
---     because you'd drop that one last.
+--     even with both on the ground. The one placed LAST (by anyone) replaces
+--     the other's buff. So we always test one totem at a time.
 
 -- Adds one totem plan to a copy of the buff. use = "WFT" or "FTT".
 -- Returns the new buff and the explanation line (or nil if it can't add).
 local function addTotem(ctx, key, buff, use)
-    local set, f = db(), ns.fmt
+    local f = ns.fmt
     local b = { ap = buff.ap, onHit = buff.onHit, procs = {} }
     for i, pr in ipairs(buff.procs or {}) do b.procs[i] = pr end
     if use == "FTT" then
-        if key == "FT" and not set.ftStacks then
-            return b, { "Flametongue Totem", "|cffff4a3areplaced by the weapon buff (setting)|r" }
-        end
         b.onHit = (b.onHit or 0) + ctx.ftTotemHit
         return b, { "Flametongue Totem" .. (key == "FT" and " (stacks)" or ""), "+" .. f(ctx.ftTotem.perHit, 1) .. " fire per hit" }
     elseif use == "WFT" then
-        if key == "WF" and not set.wfStacks then
-            return b, { "Windfury Totem", "|cffff4a3aturned off by this buff (setting)|r" }
-        end
         b.procs[#b.procs + 1] = ctx.totem
         return b, { "Windfury Totem" .. (key == "WF" and " (stacks)" or ""),
             ("%s%% chance, %s extra attack%s"):format(f(ctx.totem.chance), f(ctx.totem.attacks), ctx.totem.attacks == 1 and "" or "s") }
@@ -345,46 +339,74 @@ function M.CalcOne(key, im, p, ctx)
 end
 
 ---------------------------------------------------------------------------
--- Settings: /es wftotem, /es wfstack, /es ftcoef, /es swings
+-- Weapon buff + ONE totem (the Weapon Buffs tab's table)
+---------------------------------------------------------------------------
+-- For every weapon buff: the DPS it adds to your swings on its own, with
+-- Windfury Totem, and with Flametongue Totem. All three are measured from
+-- the same start (no weapon buff, no totem), so they can be compared.
+-- Returns a list in M.ORDER:
+--   { key, name, rank, reason, alone, wft, ftt }  (each = { dps, calc } or nil)
+-- and why each totem couldn't be tested: { WFT = "...", FTT = "..." }.
+function M.Pairings(p)
+    local plain = M.Compare(p)
+    local ctx0 = M.lastCtx
+    local out, byKey, why = {}, {}, {}
+    for _, key in ipairs(M.ORDER) do
+        for _, e in ipairs(plain) do
+            if e.key == key then
+                local row = { key = key, name = e.name, rank = e.rank, reason = e.reason }
+                if e.calc then row.alone = { dps = e.calc.dps, calc = e.calc } end
+                out[#out + 1] = row
+                byKey[key] = row
+            end
+        end
+    end
+    if not (ctx0 and p.weapon and p.weapon.speed and p.weapon.speed > 0) then return out, why end
+    for _, t in ipairs({ { use = "WFT", flag = "wfTotem", field = "wft" }, { use = "FTT", flag = "ftTotem", field = "ftt" } }) do
+        M.override = { [t.flag] = true }
+        local ok, list = pcall(M.Compare, p)
+        local ctx = M.lastCtx
+        M.override = nil
+        local have = ok and ctx and (t.use == "WFT" and ctx.totem or ctx.ftTotem)
+        if not have then
+            why[t.use] = ok and ctx and (t.use == "WFT" and ctx.totemWhy or ctx.ftTotemWhy) or "couldn't test it"
+        else
+            -- The totem alone, with no weapon buff.
+            byKey.none = byKey.none or { key = "none" }
+            byKey.none[t.field] = { dps = (ctx.base - ctx0.base) / p.weapon.speed }
+            for _, e in ipairs(list) do
+                local row = byKey[e.key]
+                if row and e.calc then
+                    -- e.calc.dps is on top of the totem; add the totem's part back.
+                    local total = (e.calc.perSwing + ctx.base - ctx0.base) / p.weapon.speed
+                    row[t.field] = { dps = total, calc = e.calc }
+                end
+            end
+        end
+    end
+    -- Put the plain numbers back (Compare remembers its last run).
+    pcall(M.Compare, p)
+    return out, why, byKey.none
+end
+
+---------------------------------------------------------------------------
+-- Settings: /es swings
 ---------------------------------------------------------------------------
 
-M.FT_COEF_STEPS = { 0, 0.05, 0.1, 0.15, 0.2, 0.3, 0.4 }
-
-function M.CycleFtCoef()
-    local set, steps = db(), M.FT_COEF_STEPS
-    local now = set.ftCoef or 0
-    for i, v in ipairs(steps) do
-        if v > now + 0.0001 then set.ftCoef = v; ns.refresh("settings"); return end
-    end
-    set.ftCoef = steps[1]
-    ns.refresh("settings")
-end
-
-local function onOff(arg, current)
-    if arg == "on" or arg == "yes" then return true end
-    if arg == "off" or arg == "no" then return false end
-    return not current
-end
+-- Old commands for things that are settled now. They just say so.
+local GONE = {
+    wftotem = "Windfury Totem is tested by itself on the Weapon Buffs tab now, so there's nothing to switch.",
+    fttotem = "Flametongue Totem is tested by itself on the Weapon Buffs tab now, so there's nothing to switch.",
+    wfstack = "Settled: Windfury Totem always stacks with Windfury Weapon.",
+    ftstack = "Settled: Flametongue Totem always stacks with Flametongue Weapon.",
+    ftcoef = "Settled: Flametongue Weapon uses the share you measured in game (about 10% of Fire spell power).",
+}
 
 function M.Slash(msg)
     local set = db()
     local cmd, arg = msg:match("^(%a+)%s*(.-)$")
-    if cmd == "wftotem" then
-        set.wfTotem = onOff(arg, set.wfTotem)
-        ns.say("Windfury Totem in your group: " .. (set.wfTotem and "|cff1eff00on|r" or "|cffff4a3aoff|r"))
-    elseif cmd == "wfstack" then
-        set.wfStacks = onOff(arg, set.wfStacks)
-        ns.say("Windfury Totem stacks with Windfury Weapon: " .. (set.wfStacks and "|cff1eff00yes|r" or "|cffff4a3ano|r"))
-    elseif cmd == "fttotem" then
-        set.ftTotem = onOff(arg, set.ftTotem)
-        ns.say("Flametongue Totem in your group: " .. (set.ftTotem and "|cff1eff00on|r" or "|cffff4a3aoff|r"))
-    elseif cmd == "ftstack" then
-        set.ftStacks = onOff(arg, set.ftStacks)
-        ns.say("Flametongue Totem stacks with Flametongue Weapon: " .. (set.ftStacks and "|cff1eff00yes|r" or "|cffff4a3ano|r") .. " (unverified)")
-    elseif cmd == "ftcoef" then
-        local v = tonumber(arg)
-        if v and v >= 0 and v <= 2 then set.ftCoef = v end
-        ns.say(("Flametongue spell power bonus: %s%% of Fire spell power (unverified). Example: /es ftcoef 0.1 = 10%%."):format(ns.fmt((set.ftCoef or 0) * 100, 1)))
+    if GONE[cmd] then
+        ns.say(GONE[cmd])
     elseif cmd == "swings" then
         local v = tonumber(arg)
         if v and v >= 10 and v <= 1000 then set.swings = math.floor(v) end

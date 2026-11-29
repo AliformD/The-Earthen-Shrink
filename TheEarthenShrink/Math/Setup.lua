@@ -1,28 +1,28 @@
 -- The Earthen Shrink: best weapon buff + totem setup
 --
--- Angel's question after the shaman patch (2026-11-13): which weapon buff
--- and which Air/Fire totems give the most damage now?
+-- Which weapon buff and which Air/Fire totems give YOU the most damage?
 --
--- The rules Angel saw in game:
+-- The rules (✅ Angel, in game; settled now the game has released):
 --   * Windfury Totem stacks with Windfury Weapon, Flametongue Totem stacks
---     with Flametongue Weapon (the totem that matches your buff adds on top).
+--     with Flametongue Weapon (the totem adds on top of the buff).
 --   * A player only gets ONE of Windfury Totem / Flametongue Totem, even if
---     both are on the ground. So you pick one:
---       - Windfury Totem (Air) leaves your Fire spot free for Searing Totem
---         (one target) or Magma Totem (many targets).
---       - Flametongue Totem uses the Fire spot, so no Searing or Magma.
+--     both are on the ground. The one placed last (by anyone) replaces the
+--     other. So there are three choices:
+--       - Windfury Totem (Air): your Fire spot is free for Searing Totem
+--         (one enemy) or Magma Totem (many enemies).
+--       - Flametongue Totem: uses the Fire spot, so no Searing or Magma.
+--       - Neither: just Searing or Magma in the Fire spot.
 --
--- How we test it: for every weapon buff and every totem plan we run the
--- Sim Lab's full damage mix (Math/Rotation.lua: swings, buff, Stormstrike,
+-- Only your own damage counts. (For a party, Windfury Totem is always the
+-- better one: no other class has much spell power AND auto attacks.)
+--
+-- How we test it: for every weapon buff and every choice we run the Sim
+-- Lab's full damage mix (Math/Rotation.lua: swings, buff, Stormstrike,
 -- shocks, Lightning Shield, fire totem) and compare the totals.
---
--- "Group" adds what the totem gives the OTHER melee players in your party.
--- We can't see their weapons or attack power, so 🔶 we use YOUR weapon and
--- attack power as a stand-in for each of them, with no weapon buff of their
--- own. Searing and Magma Totem only count once (they don't help others).
+-- The number of enemies is the one you set on the Spells tab (/es aoe 3).
 --
 -- C# comparison: a static class with one method that loops over two lists
--- (buffs × plans) and returns a sorted List of results.
+-- (buffs × choices) and returns the results in a table.
 
 local _, ns = ...
 local SU = {}
@@ -30,198 +30,179 @@ ns.Setup = SU
 
 local f = function(...) return ns.fmt(...) end
 
--- Totem plans. air/fire = which totem goes in that spot.
-SU.PLANS = {
-    { key = "WFT+ST", air = "WFT", fire = "ST",  name = "Windfury Totem + Searing Totem" },
-    { key = "WFT+MT", air = "WFT", fire = "MT",  name = "Windfury Totem + Magma Totem", aoe = true },
-    { key = "FTT",    fire = "FTT",              name = "Flametongue Totem (no fire damage totem)" },
-    { key = "ST",     fire = "ST",               name = "Searing Totem, no Windfury Totem" },
-    { key = "MT",     fire = "MT",               name = "Magma Totem, no Windfury Totem", aoe = true },
+-- The three choices (= the three number columns on the Weapon Buffs tab).
+SU.CHOICES = {
+    { key = "none", air = nil,   name = "No Windfury or Flametongue Totem" },
+    { key = "WFT",  air = "WFT", name = "Windfury Totem" },
+    { key = "FTT",  fire = "FTT", name = "Flametongue Totem" },
 }
 
--- Settings: enemies for the AoE plans (1 = one target, Magma plans hidden),
--- and how many OTHER melee players are in your party for "Group".
-function SU.Targets() return math.max(1, math.min(10, tonumber(ns.db().setupTargets) or 1)) end
-function SU.GroupMelee() return math.max(0, math.min(4, tonumber(ns.db().groupMelee) or 3)) end
+-- Enemies in the fight: one setting for the whole addon (Spells tab).
+function SU.Targets() return ns.SpellMath.Enemies() end
 
 local function learned(key, q)
     return ns.SpellData.Best(key, q.level or 1, q) ~= nil
 end
 
--- What the group's totem gives ONE other melee player per second (using
--- your weapon and attack power as a stand-in, no weapon buff of theirs).
-local function perMember(q, ctx, plan)
-    local IM = ns.ImbueMath
-    if not (ctx and q.weapon and q.weapon.speed and q.weapon.speed > 0) then return 0 end
-    local none = IM.Swing(q, ctx, { procs = {} })
-    local with
-    if plan.air == "WFT" and ctx.totem then
-        with = IM.Swing(q, ctx, { procs = { ctx.totem } })
-    elseif plan.fire == "FTT" and ctx.ftTotem then
-        with = IM.Swing(q, ctx, { procs = {}, onHit = ctx.ftTotemHit })
-    else
-        return 0
-    end
-    return (with - none) / q.weapon.speed
+-- One run of the whole damage mix. Returns the result, or nil.
+local function run(q, key, choice, fire, targets)
+    local IM, R = ns.ImbueMath, ns.Rotation
+    IM.override = { wfTotem = choice.air == "WFT", ftTotem = choice.fire == "FTT" }
+    local ok, res = pcall(R.Total, q, { style = R.STYLE_BY_ID.enh, imbueKey = key, fireTotem = fire, targets = targets })
+    IM.override = nil
+    if not ok then return nil end
+    for _, part in ipairs(res.parts) do if part.imbueKey == key then return res end end
+    return nil
 end
 
--- Runs every weapon buff × totem plan. q = a profile (your real one).
--- Returns a list, best SOLO first:
---   { buff = "WF", buffName, plan, solo, group, member, total = R.Total result }
--- and a list of plans that couldn't be tested, with why.
+-- Runs every weapon buff × choice. q = a profile (your real one).
+-- Returns:
+--   rows = list (in weapon buff order) of
+--          { buff = "WF", buffName, rank, cells = { none = cell, WFT = cell, FTT = cell } }
+--          cell = { total = DPS, res = R.Total result, fire = "ST"/"MT"/nil }
+--   best = { row, choice, cell } (the highest total)
+--   why  = { WFT = "not learned" ... } for choices that couldn't be tested
 function SU.Compare(q)
-    local IM, R = ns.ImbueMath, ns.Rotation
-    local targets, others = SU.Targets(), SU.GroupMelee()
-    local style = R.STYLE_BY_ID.enh
-    local out, skipped = {}, {}
-    if not (q.weapon and q.weapon.min and q.weapon.speed) then return out, { "no weapon found" } end
+    local IM = ns.ImbueMath
+    local targets = SU.Targets()
+    local rows, why = {}, {}
+    if not (q.weapon and q.weapon.min and q.weapon.speed) then return rows, nil, { all = "no weapon found" } end
 
-    for _, plan in ipairs(SU.PLANS) do
-        local why
-        if plan.aoe and targets < 2 then why = "AoE plan (set enemies to 2 or more)"
-        elseif plan.air == "WFT" and not learned("WFT", q) then why = "Windfury Totem not learned"
-        elseif plan.fire == "FTT" and not learned("FTT", q) then why = "Flametongue Totem not learned"
-        elseif (plan.fire == "ST" or plan.fire == "MT") and not learned(plan.fire, q) then
-            why = (plan.fire == "MT" and "Magma" or "Searing") .. " Totem not learned"
-        end
-        if why then
-            if not (plan.aoe and targets < 2) then skipped[#skipped + 1] = plan.name .. ": " .. why end
-        else
-            for _, key in ipairs(IM.ORDER) do
-                if learned(key, q) then
-                    IM.override = { wfTotem = plan.air == "WFT", ftTotem = plan.fire == "FTT" }
-                    local ok, res = pcall(R.Total, q, { style = style, imbueKey = key, fireTotem = plan.fire, targets = targets })
-                    local ctx = IM.lastCtx
-                    local member = ok and perMember(q, ctx, plan) or 0
-                    IM.override = nil
-                    local hasBuff = false
-                    if ok then for _, part in ipairs(res.parts) do if part.imbueKey == key then hasBuff = true end end end
-                    if ok and hasBuff then
-                        out[#out + 1] = {
-                            buff = key, buffName = IM.SHORT[key], plan = plan,
-                            solo = res.total, member = member, group = res.total + member * others,
-                            total = res,
-                        }
+    -- Fire totems to try in a free Fire spot. Magma only with 2+ enemies.
+    local fires = {}
+    if learned("ST", q) then fires[#fires + 1] = "ST" end
+    if targets >= 2 and learned("MT", q) then fires[#fires + 1] = "MT" end
+    if #fires == 0 then fires[1] = "none" end
+
+    if not learned("WFT", q) then why.WFT = "Windfury Totem not learned" end
+    if not learned("FTT", q) then why.FTT = "Flametongue Totem not learned" end
+
+    local best
+    for _, key in ipairs(IM.ORDER) do
+        local rank = ns.SpellData.Best(key, q.level or 1, q)
+        if rank then
+            local row = { buff = key, buffName = IM.SHORT[key], rank = rank, cells = {} }
+            for _, choice in ipairs(SU.CHOICES) do
+                if not why[choice.key] then
+                    local cell
+                    for _, fire in ipairs(choice.fire and { choice.fire } or fires) do
+                        local res = run(q, key, choice, fire, targets)
+                        if res and (not cell or res.total > cell.total) then
+                            cell = { total = res.total, res = res, fire = (fire == "ST" or fire == "MT") and fire or nil }
+                        end
                     end
+                    row.cells[choice.key] = cell
+                    if cell and (not best or cell.total > best.cell.total) then best = { row = row, choice = choice, cell = cell } end
                 end
             end
+            rows[#rows + 1] = row
         end
     end
     IM.override = nil
-    -- Put the normal settings' numbers back (Compare remembers its last run).
+    -- Put the normal numbers back (Compare remembers its last run).
     pcall(IM.Compare, q)
-    table.sort(out, function(a, b) return a.solo > b.solo end)
-    return out, skipped
+    return rows, best, why
 end
 
--- The best entry for "group" (a different order than solo).
-function SU.BestGroup(list)
-    local best
-    for _, e in ipairs(list) do if not best or e.group > best.group then best = e end end
-    return best
+local FIRE_NAME = { ST = "Searing Totem", MT = "Magma Totem" }
+
+-- "Windfury Weapon + Windfury Totem + Searing Totem"
+function SU.Label(row, choice, cell)
+    local t = row.buffName .. " Weapon"
+    if choice.key ~= "none" then t = t .. " + " .. choice.name end
+    if cell and cell.fire then t = t .. " + " .. FIRE_NAME[cell.fire] end
+    return t
 end
 
--- One line for chat or a row: "Windfury + Windfury Totem + Searing Totem".
-function SU.Label(e)
-    return e.buffName .. " Weapon + " .. e.plan.name
+-- Short text for the chip at the top: "Windfury + WF Totem"
+function SU.Short(best)
+    if not best then return nil end
+    local t = { none = "", WFT = " + WF Totem", FTT = " + FT Totem" }
+    return best.row.buffName .. t[best.choice.key]
 end
 
 ---------------------------------------------------------------------------
--- Rows for the Weapon Buffs tab
+-- Rows for the Weapon Buffs tab (3 number columns: Neither, WF, FT)
 ---------------------------------------------------------------------------
 function SU.Rows(p)
     local W = ns.Widgets
-    local list, skipped = SU.Compare(p)
-    local targets, others = SU.Targets(), SU.GroupMelee()
-    local rows = { { header = ("Best setup: weapon buff + totems · left = your DPS, right = with %d other melee in party · %s"):format(
-        others, targets > 1 and (targets .. " enemies") or "1 enemy") } }
-    if #list == 0 then
-        rows[#rows + 1] = { name = "Can't compare yet", sub = (skipped[1] or "nothing learned yet"), dim = true, cols = { "-", "-" } }
-        return rows
+    local rows, best, why = SU.Compare(p)
+    local targets = SU.Targets()
+    local out = { { header = ("Your whole damage mix (DPS) · %s · change enemies on the Spells tab"):format(
+        targets > 1 and (targets .. " enemies") or "1 enemy") } }
+    if #rows == 0 or not best then
+        out[#out + 1] = { name = "Can't compare yet", sub = (why and (why.all or why.WFT)) or "nothing learned yet", dim = true, cols = { "-", "-", "-" } }
+        return out, best
     end
-    local topSolo, bestGroup = list[1].solo, SU.BestGroup(list)
-    for i, e in ipairs(list) do
-        if i > 8 then break end
-        local isSolo, isGroup = i == 1, e == bestGroup
-        local tags = (isSolo and "  |cff1eff00(best solo)|r" or "") .. (isGroup and "  |cff3fc7eb(best group)|r" or "")
-        local diff = e.solo - topSolo
-        rows[#rows + 1] = {
-            icon = ns.SpellData.Best(e.buff, p.level or 1, p) and ns.SpellData.Best(e.buff, p.level or 1, p).icon,
-            name = SU.Label(e) .. tags,
-            sub = (diff < -0.05 and ("%s DPS less than the best solo"):format(f(-diff, 1)) or "your whole damage mix")
-                .. (e.member > 0 and (" · totem gives each other melee +%s DPS |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t"):format(f(e.member, 1)) or ""),
-            cols = { f(e.solo, 1), f(e.group, 1) },
-            colColors = { isSolo and W.GREEN or W.WHITE, isGroup and W.GREEN or W.WHITE },
-            meter = topSolo > 0 and math.max(0, e.solo) / topSolo or nil,
+    local top = best.cell.total
+    for _, row in ipairs(rows) do
+        local cols, colors = {}, {}
+        local rowBest
+        for i, choice in ipairs(SU.CHOICES) do
+            local cell = row.cells[choice.key]
+            cols[i] = cell and f(cell.total, 1) or "-"
+            local isBest = best.row == row and best.choice == choice
+            colors[i] = isBest and W.GREEN or (cell and W.WHITE or W.GREY)
+            if cell and (not rowBest or cell.total > rowBest.cell.total) then rowBest = { choice = choice, cell = cell } end
+        end
+        local isBestRow = best.row == row
+        out[#out + 1] = {
+            icon = row.rank and row.rank.icon,
+            name = row.buffName .. " Weapon" .. (isBestRow and "  |cff1eff00(best)|r" or ""),
+            nameColor = isBestRow and W.GREEN or nil,
+            badge = isBestRow,
+            sub = rowBest and (isBestRow and ("Best: " .. SU.Label(row, rowBest.choice, rowBest.cell))
+                or ("Best with it: %s · %s DPS less"):format(rowBest.choice.name, f(top - rowBest.cell.total, 1))) or "can't test",
+            cols = cols, colColors = colors,
+            meter = rowBest and top > 0 and math.max(0, rowBest.cell.total) / top or nil,
             tooltip = function(tt)
-                tt:AddLine(SU.Label(e), 1, 1, 1)
-                tt:AddLine("Your whole damage mix with this weapon buff and these totems (same math as the Sim Lab's Total view).", 1, 0.82, 0, true)
-                tt:AddLine(" ")
-                for _, part in ipairs(e.total.parts) do
-                    tt:AddDoubleLine(part.name, f(part.dps, 1) .. " DPS", 0.91, 0.89, 0.78, 1, 1, 1)
+                tt:AddLine(row.buffName .. " Weapon: your whole damage mix", 1, 1, 1)
+                tt:AddLine("Same math as the Sim Lab's Total view, with each totem choice.", 1, 0.82, 0, true)
+                for _, choice in ipairs(SU.CHOICES) do
+                    local cell = row.cells[choice.key]
+                    tt:AddLine(" ")
+                    if cell then
+                        tt:AddDoubleLine(SU.Label(row, choice, cell), f(cell.total, 1) .. " DPS", 1, 1, 1, 0.12, 1, 0)
+                        for _, part in ipairs(cell.res.parts) do
+                            tt:AddDoubleLine("   " .. part.name, f(part.dps, 1), 0.91, 0.89, 0.78, 1, 1, 1)
+                        end
+                    else
+                        tt:AddDoubleLine(choice.name, why[choice.key] or "-", 1, 1, 1, 0.6, 0.6, 0.6)
+                    end
                 end
-                tt:AddDoubleLine("Your total", f(e.solo, 1) .. " DPS", 1, 0.82, 0, 0.12, 1, 0)
-                if e.member > 0 then
-                    tt:AddDoubleLine(("+ %d other melee × %s"):format(others, f(e.member, 1)), "+" .. f(e.member * others, 1) .. " DPS", 1, 0.82, 0, 1, 1, 1)
-                end
-                tt:AddDoubleLine("Group total", f(e.group, 1) .. " DPS", 1, 0.82, 0, 0.12, 1, 0)
-                W.AddNote(tt, "Rules (Angel, in game after the patch): the totem that matches your weapon buff stacks with it, but a player only gets ONE of Windfury Totem or Flametongue Totem. Flametongue Totem takes your Fire spot, so no Searing or Magma with it.")
-                W.AddNote(tt, "|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t Other melee use YOUR weapon and attack power as a stand-in. Totem mana for Windfury/Flametongue Totem isn't counted. Maelstrom Weapon isn't in the math yet.")
+                W.AddNote(tt, "Flametongue Totem takes your Fire spot, so no Searing or Magma Totem with it. Magma Totem is only tried with 2 or more enemies. Totem mana isn't counted. Maelstrom Weapon isn't in the math yet.")
             end,
         }
     end
-    for _, s in ipairs(skipped) do
-        rows[#rows + 1] = { name = "|cff9d9d9dNot tested:|r " .. s, dim = true, cols = { "", "" } }
+    for _, k in ipairs({ "WFT", "FTT" }) do
+        if why[k] then out[#out + 1] = { name = "|cff9d9d9dNot tested:|r " .. why[k], dim = true, cols = { "", "", "" } } end
     end
-    return rows
-end
-
--- Setting rows (click to change).
-function SU.SettingRows()
-    local W = ns.Widgets
-    local targets, others = SU.Targets(), SU.GroupMelee()
-    return {
-        {
-            icon = 135826, name = "Enemies (for Magma Totem)",
-            sub = targets > 1 and ("%d enemies · Magma Totem plans are tested"):format(targets) or "1 enemy · Magma Totem plans are hidden",
-            cols = { "", tostring(targets) },
-            colColors = { nil, targets > 1 and W.ORANGE or W.GREY },
-            onClick = function() ns.db().setupTargets = targets >= 5 and 1 or targets + 1; ns.refresh("settings") end,
-            tooltip = function(tt)
-                tt:AddLine("How many enemies are in the fight", 1, 1, 1)
-                tt:AddLine("Magma Totem hits every enemy near it, so it only wins with more than one. Click to go 1, 2, 3, 4, 5. Also: /es aoe 3", 1, 0.82, 0, true)
-            end,
-        },
-        {
-            icon = 136018, name = "Other melee in your party",
-            sub = ("%d · each one gets your Windfury or Flametongue Totem too"):format(others),
-            cols = { "", tostring(others) },
-            onClick = function() ns.db().groupMelee = others >= 4 and 0 or others + 1; ns.refresh("settings") end,
-            tooltip = function(tt)
-                tt:AddLine("Other melee players in your party", 1, 1, 1)
-                tt:AddLine("Warriors, Rogues and other melee get your Air or Fire totem's buff. Casters and healers don't. Click to go 0 to 4. Also: /es groupmelee 2", 1, 0.82, 0, true)
-            end,
-        },
-    }
+    return out, best
 end
 
 ---------------------------------------------------------------------------
--- /es setup (chat), /es aoe N, /es groupmelee N
+-- /es setup (chat), /es aoe N
 ---------------------------------------------------------------------------
 function SU.Slash(msg)
     local cmd, arg = msg:match("^(%a+)%s*(.-)$")
     local n = tonumber(arg)
-    if cmd == "aoe" and n then ns.db().setupTargets = math.max(1, math.min(10, math.floor(n)))
-    elseif cmd == "groupmelee" and n then ns.db().groupMelee = math.max(0, math.min(4, math.floor(n))) end
+    if cmd == "aoe" and n then ns.SpellMath.SetEnemies(n) end
+    if cmd == "groupmelee" then ns.say("Party melee isn't counted any more: only your own damage is.") end
     local p = ns.Profile.Player()
-    local list, skipped = SU.Compare(p)
-    if #list == 0 then ns.say("best setup: can't compare yet (" .. (skipped[1] or "nothing learned") .. ").") return end
-    ns.say(("best setup (%s, %d other melee):"):format(SU.Targets() > 1 and (SU.Targets() .. " enemies") or "1 enemy", SU.GroupMelee()))
-    for i = 1, math.min(5, #list) do
-        local e = list[i]
-        ns.say(("  %d. %s: %s DPS solo, %s group"):format(i, SU.Label(e), f(e.solo, 1), f(e.group, 1)))
+    local rows, best = SU.Compare(p)
+    if not best then ns.say("best setup: can't compare yet.") return end
+    local targets = SU.Targets()
+    ns.say(("best setup (%s):"):format(targets > 1 and (targets .. " enemies") or "1 enemy"))
+    local all = {}
+    for _, row in ipairs(rows) do
+        for _, choice in ipairs(SU.CHOICES) do
+            local cell = row.cells[choice.key]
+            if cell then all[#all + 1] = { label = SU.Label(row, choice, cell), total = cell.total } end
+        end
     end
-    local g = SU.BestGroup(list)
-    if g ~= list[1] then ns.say("  best for the group: " .. SU.Label(g)) end
+    table.sort(all, function(a, b) return a.total > b.total end)
+    for i = 1, math.min(5, #all) do
+        ns.say(("  %d. %s: %s DPS"):format(i, all[i].label, f(all[i].total, 1)))
+    end
     ns.refresh("settings")
 end

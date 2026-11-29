@@ -14,6 +14,10 @@
 -- half the DPS of that spell's top rank (so Lightning Bolt Rank 1 is shown
 -- but never picked). If two ranks are within 3% per mana, the one that does
 -- more damage per cast wins (Flame Shock R4 over R3).
+-- Enemies button: Fire Nova, Magma Totem and Chain Lightning hit more than
+-- one enemy. Click it to set how many, and their Damage, Per Mana and DPS
+-- become the total for all of them (SpellMath.ApplyEnemies). With 2 or
+-- more enemies they can also be picked as "best".
 
 local _, ns = ...
 local W = ns.Widgets
@@ -47,8 +51,9 @@ local COLS = {
 }
 
 -- Which calc to use for each kind of spell.
-local function calc(spell, rank, p)
+local function calc1(spell, rank, p)
     if spell.kind == "spell" then return ns.SpellMath.Calc(spell, rank, p) end
+    if spell.key == "MT" then return ns.TotemMath.MagmaCalc(spell, rank, p) end
     if spell.kind == "shield" then return ns.SpellMath.CalcShield(spell, rank, p) end
     if spell.kind == "strike" then
         local c = ns.SpellMath.CalcStrike(spell, rank, p)
@@ -67,6 +72,14 @@ local function calc(spell, rank, p)
     end
 end
 
+-- Spells that hit many enemies get the enemies from the button.
+local function calc(spell, rank, p)
+    return ns.SpellMath.ApplyEnemies(spell, rank, calc1(spell, rank, p), ns.SpellMath.Enemies())
+end
+
+-- Fire Nova, Magma Totem and Chain Lightning (their numbers change with enemies).
+local function multiTarget(spell) return spell.aoe or spell.key == "MT" or spell.key == "CL" end
+
 function T.Build(page)
     local width = ns.UI.CONTENT_W
     page.chips = W.Chips(page, 3, width)
@@ -76,9 +89,26 @@ function T.Build(page)
 
     page.note = W.Text(page, "GameFontDisableSmall", nil, "LEFT")
     page.note:SetPoint("BOTTOMLEFT", 0, 4)
-    page.note:SetPoint("RIGHT", -434, 0)
+    page.note:SetPoint("RIGHT", -530, 0)
     W.OneLine(page.note)
-    page.note:SetText("Tick = best per mana. Hover DPS or Burst for help.")
+    page.note:SetText("Tick = best per mana.")
+
+    -- How many enemies Fire Nova, Magma Totem and Chain Lightning hit.
+    page.enemies = W.Button(page, "Enemies: 1", 92)
+    page.enemies:SetPoint("BOTTOMRIGHT", -432, 0)
+    page.enemies:SetScript("OnClick", function()
+        local n = ns.SpellMath.Enemies()
+        ns.SpellMath.SetEnemies(n >= ns.SpellMath.MAX_ENEMIES and 1 or n + 1)
+        T.Update(page)
+    end)
+    page.enemies:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine("Enemies in the fight", 1, 1, 1)
+        GameTooltip:AddLine("Click to go 1, 2, 3, 4, 5. Fire Nova, Magma Totem and Chain Lightning then show the damage, per mana and DPS for all the enemies they hit together.", 1, 0.82, 0, true)
+        GameTooltip:AddLine("The Weapon Buffs tab uses it too (Magma Totem in the best setup). Also: /es aoe 3", 0.6, 0.6, 0.6, true)
+        GameTooltip:Show()
+    end)
+    page.enemies:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
     -- Folds or opens every spell at once.
     page.fold = W.Button(page, "Collapse all", 110)
@@ -106,8 +136,11 @@ end
 local function extraSub(e, refDmg)
     local c = e.c
     if not c then return "" end
-    if e.spell.key == "FN" then
-        local n = ns.TotemMath.FireNovaBreakpoint(c, refDmg)
+    if multiTarget(e.spell) and c.enemies and c.enemies > 1 then
+        return (" · |cffffd100%d enemies (hits %d)|r"):format(c.enemies, c.hits or c.enemies)
+    elseif e.spell.key == "FN" then
+        -- Compared per enemy with your best one-target spell.
+        local n = ns.TotemMath.FireNovaBreakpoint(c.single or c, refDmg)
         return n and (" · |cffffd100worth it at " .. n .. "+ enemies|r") or ""
     elseif e.spell.kind == "shield" then
         return (" · %d balls per cast · DPS: mob hits every %ss"):format(c.charges, f(c.swing, 1))
@@ -153,7 +186,9 @@ local function makeRow(e, p, best, maxDpm, refDmg)
                 rank.cast and rank.cast > 0 and (f(rank.cast, 1) .. " sec cast") or "Instant", 1, 1, 1, 1, 1, 1)
             if rank.desc then tt:AddLine(rank.desc, 1, 0.82, 0, true) end
             tt:AddLine(" ")
-            if c and spell.kind == "spell" then
+            if c and c.totemCalc then
+                W.AddMath(tt, ns.TotemMath.MagmaLines(c))
+            elseif c and spell.kind == "spell" then
                 W.AddMath(tt, ns.SpellMath.Explain(spell, rank, c))
             elseif c and spell.kind == "shield" then
                 local L = {
@@ -227,9 +262,17 @@ function T.Update(page)
     page.future:SetText(T.showFuture and "Hide higher ranks" or "Show higher ranks")
 
     local p = ns.Profile.Player()
+    local enemies = ns.SpellMath.Enemies()
+    page.enemies:SetText("Enemies: " .. enemies)
+    -- With 2+ enemies, spells that hit many can be picked as best too.
+    local function pickable(e)
+        if e.spell.kind ~= "spell" and e.spell.key ~= "MT" then return false end
+        if e.spell.aoe or e.spell.key == "MT" then return enemies > 1 end
+        return true
+    end
     local entries = {}
     for _, spell in ipairs(ns.RANKS) do
-        if spell.kind == "spell" or spell.kind == "shield" or spell.kind == "strike" then
+        if spell.kind == "spell" or spell.kind == "shield" or spell.kind == "strike" or spell.key == "MT" then
             for _, rank in ipairs(ns.SpellData.Ranks(spell.key)) do
                 local locked = rank.level and rank.level > p.level
                 if T.showFuture or not locked then
@@ -245,16 +288,18 @@ function T.Update(page)
         local c = e.c
         if c and not e.locked then
             maxDpm = math.max(maxDpm, c.dpm)
-            -- Lightning Shield and Fire Nova depend on hits/enemies, so they
-            -- aren't picked as the plain "best per mana".
-            local plain = e.spell.kind == "spell" and not e.spell.aoe
+            -- Lightning Shield depends on hits, so it's never picked. Fire
+            -- Nova and Magma Totem only with 2+ enemies (see pickable).
+            local plain = pickable(e)
             if plain and (not bestDps or c.dps > bestDps.c.dps) then bestDps = e end
         end
     end
     best = ns.SpellMath.PickBestPerMana(entries, "dpm", function(e)
-        return not e.locked and e.spell.kind == "spell" and not e.spell.aoe
+        return not e.locked and pickable(e)
     end)
-    local refDmg = best
+    -- Fire Nova's "worth it at N enemies" compares with your best
+    -- one-enemy spell, whatever the button says.
+    local refDmg = ns.SpellMath.BestDamageRef(p)
 
     page.chips[1]:Set("Max mana", f(p.mana))
     page.chips[2]:Set("Best damage per mana", best and (best.spell.name .. " R" .. best.rank.rank .. ": " .. f(best.c.dpm, 2)) or "-",

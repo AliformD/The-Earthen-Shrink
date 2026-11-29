@@ -204,6 +204,41 @@ dump("totems")
 SlashCmdList.THEEARTHENSHRINK("spells")
 TheEarthenShrinkFrame.pages.spells.sort._scripts.OnClick()
 dump("spells")
+-- Enemies button: Fire Nova, Magma Totem and Chain Lightning scale with it
+do
+  local sp = TheEarthenShrinkFrame.pages.spells
+  local SM = ns.SpellMath
+  local function rowFor(name)
+    for _, r in ipairs(sp.list.rows) do if r._shown and r.data.name == name and not r.data.dim then return r end end
+  end
+  ns.db().enemies = 1
+  ns.UI.Update()
+  assert(sp.enemies._text == "Enemies: 1")
+  local fn1, mt1 = rowFor("Fire Nova"), rowFor("Magma Totem")
+  assert(fn1 and mt1, "Fire Nova and Magma Totem on the Spells tab")
+  local fnDmg1 = tonumber((fn1.cols[4]._text:gsub(",", "")))
+  local mtDmg1 = tonumber((mt1.cols[4]._text:gsub(",", "")))
+  sp.enemies._scripts.OnClick(); sp.enemies._scripts.OnClick()
+  assert(ns.db().enemies == 3 and sp.enemies._text == "Enemies: 3")
+  local fnDmg3 = tonumber((rowFor("Fire Nova").cols[4]._text:gsub(",", "")))
+  local mtDmg3 = tonumber((rowFor("Magma Totem").cols[4]._text:gsub(",", "")))
+  print("Fire Nova 1 vs 3 enemies:", fnDmg1, fnDmg3, "Magma:", mtDmg1, mtDmg3)
+  assert(math.abs(fnDmg3 - 3 * fnDmg1) <= 2 and math.abs(mtDmg3 - 3 * mtDmg1) <= 2, "x3 damage")
+  print("FN sub:", rowFor("Fire Nova").sub._text)
+  dump("spells")
+  -- Chain Lightning: tooltip rules, or the guess (3 targets, 30% less each jump)
+  local m, hits = SM.AoeHits({ key = "CL" }, { desc = "jumping to additional nearby enemies." }, 5)
+  assert(hits == 3 and math.abs(m - (1 + 0.7 + 0.49)) < 1e-9, "CL guess")
+  m, hits = SM.AoeHits({ key = "CL" }, { desc = "Each jump reduces the damage by 20%. Affects 4 total targets." }, 5)
+  assert(hits == 4 and math.abs(m - (1 + 0.8 + 0.64 + 0.512)) < 1e-9, "CL from tooltip")
+  assert(SM.AoeHits({ key = "LB" }, {}, 3) == nil, "Lightning Bolt hits one")
+  for i = 1, 3 do sp.enemies._scripts.OnClick() end
+  assert(ns.db().enemies == 1, "wraps 5 -> 1")
+  SlashCmdList.THEEARTHENSHRINK("aoe 2")
+  assert(SM.Enemies() == 2)
+  SlashCmdList.THEEARTHENSHRINK("aoe 1")
+  print("enemies button tests passed")
+end
 SlashCmdList.THEEARTHENSHRINK("healing")
 dump("healing")
 -- trainer test: Forever has a new Chain Lightning ID 99001 at level 28
@@ -283,7 +318,7 @@ sim.clear._scripts.OnClick()
 dumpSim("cleared")
 -- Weapon buff view: does a lot of spell power make Flametongue the best?
 ns.Tabs.simlab.SetView("weapon")
-SlashCmdList.THEEARTHENSHRINK("ftcoef 0.5")
+ns.ImbueMath.RULES.ftCoef = 0.5
 dumpSim("weapon view, ftcoef 0.5")
 local function bestRow()
   for _, r in ipairs(sim.list.rows) do if r._shown and r.data.name and (r.data.name:find("^New best: ") or r.data.name:find("^Best: ")) then return r.data.name end end
@@ -299,10 +334,10 @@ sim.sliders.sp:Set(math.min(150, need + 1), true)
 dumpSim("weapon view, + spell power")
 if need + 1 <= 150 then assert(bestRow():find("Flametongue"), "Flametongue should be best now") end
 -- Flametongue Totem in group: Windfury's extra attacks get the totem fire
-SlashCmdList.THEEARTHENSHRINK("fttotem on")
+ns.ImbueMath.override = { ftTotem = true }
 dumpSim("weapon view, Flametongue Totem on")
-SlashCmdList.THEEARTHENSHRINK("fttotem off")
-SlashCmdList.THEEARTHENSHRINK("ftcoef 0")
+ns.ImbueMath.override = nil
+ns.ImbueMath.RULES.ftCoef = 0.1
 sim.clear._scripts.OnClick()
 ns.Tabs.simlab.SetView("stats")
 dumpSim("stats view")
@@ -393,23 +428,22 @@ print("default:", best, "WF", base.WF.calc.dps, "RB", base.RB.calc.dps, "FT", ba
 assert(base.WF.calc and not base.WF.calc.fromFallback, "WF tooltip should be read now")
 
 -- Windfury Totem on: the totem helps every buff; WF still adds on top if they stack
-SlashCmdList.THEEARTHENSHRINK("wftotem on")
+ns.ImbueMath.override = { wfTotem = true }
 local t1 = compare()
 print("totem on, stacks:", "WF", t1.WF.calc.dps, "RB", t1.RB.calc.dps)
 assert(t1.RB.calc.dps > base.RB.calc.dps, "Rockbiter should gain from totem extra attacks")
+ns.ImbueMath.override = nil
+-- Old setting commands only say it's settled now
 SlashCmdList.THEEARTHENSHRINK("wfstack off")
-local t2 = compare()
-print("totem on, no stack:", "WF", t2.WF.calc.dps, "RB", t2.RB.calc.dps)
-assert(t2.WF.calc.dps < t1.WF.calc.dps, "WF should be worth less when it turns the totem off")
-SlashCmdList.THEEARTHENSHRINK("wftotem off")
-SlashCmdList.THEEARTHENSHRINK("wfstack on")
-
--- Flametongue spell power setting
 SlashCmdList.THEEARTHENSHRINK("ftcoef 0.5")
+assert(ns.ImbueMath.RULES.ftCoef == 0.1, "Flametongue share is the measured one")
+
+-- Flametongue spell power share
+ns.ImbueMath.RULES.ftCoef = 0.5
 local c1 = compare()
 print("ftcoef 0.5: FT", c1.FT.calc.dps)
 assert(c1.FT.calc.dps > base.FT.calc.dps)
-SlashCmdList.THEEARTHENSHRINK("ftcoef 0")
+ns.ImbueMath.RULES.ftCoef = 0.1
 
 -- Tooltip missing: Windfury rank 1 falls back to the built-in numbers
 local saved = SPELLS[8232].desc
@@ -560,7 +594,8 @@ ct.save._scripts.OnClick()
 local after_ft, ftLines
 for _, e in ipairs(ns.ImbueMath.Compare(ns.Profile.Player())) do if e.key == "FT" then after_ft = e.calc.dps; ftLines = e.calc.lines end end
 print("FT dps before save", before_ft, "after", after_ft)
-assert(after_ft > before_ft, "saved Flametongue result is used by Weapon Buffs")
+-- The test says 3 per 60 SP = 0.05, less than the measured 0.10, so it drops.
+assert(math.abs(after_ft - before_ft) > 1e-6, "saved Flametongue result is used by Weapon Buffs")
 for _, l in ipairs(ftLines) do if type(l) == "table" and l[1]:find("Spell power") then print("  weapon tab:", l[1], l[2]) end end
 local stT = pick("Searing Totem")
 assert(stT and stT.part == "totem")
@@ -664,16 +699,13 @@ local function ftDps()
   return out
 end
 local off = ftDps()
-SlashCmdList.THEEARTHENSHRINK("fttotem on")
+ns.ImbueMath.override = { ftTotem = true }
 local stack = ftDps()
-SlashCmdList.THEEARTHENSHRINK("ftstack off")
-local nostack = ftDps()
-print("FT weapon gain: totem off", off.FT, "totem stacks", stack.FT, "totem doesn't stack", nostack.FT)
+print("FT weapon gain: totem off", off.FT, "totem stacks", stack.FT)
 assert(math.abs(stack.FT - off.FT) < 1e-6, "stacking: the weapon adds the same on top")
-assert(nostack.FT < stack.FT, "not stacking: the weapon only replaces the totem")
 local fttT = ns.ImbueMath.FtTotem(ns.Profile.Player())
 print("FT totem per hit", fttT.perHit, "searing dps", ns.TotemMath.SearingDps(ns.Profile.Player()))
-SlashCmdList.THEEARTHENSHRINK("fttotem off"); SlashCmdList.THEEARTHENSHRINK("ftstack on")
+ns.ImbueMath.override = nil
 local ss = ns.SpellData.Best("SS", 30)
 print("Stormstrike", ss.strikePct, ss.cooldown)
 assert(ss.strikePct == 1.5 and ss.cooldown == 6)
@@ -847,11 +879,9 @@ local m3 = ns.Chat.Build(unk, ns.ImbueMath.Compare(unk))
 print("chat (unknown):", m3)
 assert(m3:find("Talents") and #m3 <= 255)
 -- Flametongue with a spell power share: says how much it needs
-ns.db().ftCoef = 0.1
 local m4 = ns.Chat.Build(ns.Profile.Player(), ns.ImbueMath.Compare(ns.Profile.Player()))
 print("chat (ft coef):", m4, #m4)
 assert(#m4 <= 255)
-ns.db().ftCoef = 0
 print("chat message tests passed")
 
 -- Totem timer ------------------------------------------------------------------
@@ -931,11 +961,11 @@ local function dpsBy()
   for _, e in ipairs(ns.ImbueMath.Compare(ns.Profile.Player())) do out[e.key] = e.calc end
   return out, ns.ImbueMath.lastCtx
 end
-SlashCmdList.THEEARTHENSHRINK("wftotem on")
+ns.ImbueMath.override = { wfTotem = true }
 local onlyWF, cW = dpsBy()
-SlashCmdList.THEEARTHENSHRINK("wftotem off"); SlashCmdList.THEEARTHENSHRINK("fttotem on")
+ns.ImbueMath.override = { ftTotem = true }
 local onlyFT, cF = dpsBy()
-SlashCmdList.THEEARTHENSHRINK("wftotem on")
+ns.ImbueMath.override = { wfTotem = true, ftTotem = true }
 local both, cB = dpsBy()
 assert(cB.bothTotems)
 for _, k in ipairs({ "RB", "FT", "FB", "WF" }) do
@@ -948,7 +978,7 @@ end
 local warned = false
 for _, l in ipairs(both.WF.lines) do if type(l) == "string" and l:find("you only get one") then warned = true end end
 assert(warned, "the math says only one counts")
-SlashCmdList.THEEARTHENSHRINK("wftotem off"); SlashCmdList.THEEARTHENSHRINK("fttotem off")
+ns.ImbueMath.override = nil
 
 -- Stormstrike fallback is the patch value now
 assert(ns.SpellMath.RULES.strikePct == 1.0 and ns.Rotation.RULES.strikeCooldown == 8)
@@ -957,20 +987,38 @@ assert(ns.SpellMath.RULES.strikePct == 1.0 and ns.Rotation.RULES.strikeCooldown 
 C_Spell.GetSpellName = function(id) return ({ [8512] = "Windfury Totem", [8227] = "Flametongue Totem", [3599] = "Searing Totem", [8190] = "Magma Totem" })[id] end
 local SU = ns.Setup
 SlashCmdList.THEEARTHENSHRINK("aoe 1")
-local list = SU.Compare(ns.Profile.Player())
-assert(#list > 0)
-for _, e in ipairs(list) do
-  assert(not e.plan.aoe, "no Magma with 1 enemy")
-  print(("  setup 1 enemy: %-55s solo %.1f group %.1f (each melee +%.1f)"):format(SU.Label(e), e.solo, e.group, e.member))
+local rowsS, bestS, whyS = SU.Compare(ns.Profile.Player())
+assert(#rowsS > 0 and bestS, "setup has a best")
+for _, row in ipairs(rowsS) do
+  for _, ch in ipairs(SU.CHOICES) do
+    local cell = row.cells[ch.key]
+    if cell then
+      assert(cell.fire ~= "MT", "no Magma with 1 enemy")
+      if ch.key == "FTT" then assert(not cell.fire, "Flametongue Totem takes the Fire spot") end
+      print(("  setup 1 enemy: %-60s %.1f"):format(SU.Label(row, ch, cell), cell.total))
+    end
+  end
 end
+print("  best:", SU.Short(bestS))
 SlashCmdList.THEEARTHENSHRINK("aoe 4")
-local list4 = SU.Compare(ns.Profile.Player())
+assert(ns.SpellMath.Enemies() == 4)
+local rows4 = SU.Compare(ns.Profile.Player())
 local sawMagma = false
-for _, e in ipairs(list4) do if e.plan.fire == "MT" then sawMagma = true end end
-assert(sawMagma, "Magma plans tested with 4 enemies")
-print("  best with 4 enemies:", SU.Label(list4[1]))
+for _, row in ipairs(rows4) do for _, cell in pairs(row.cells) do if cell.fire == "MT" then sawMagma = true end end end
+assert(sawMagma, "Magma tried with 4 enemies (and wins over Searing here)")
 SlashCmdList.THEEARTHENSHRINK("aoe 1")
 assert(not ns.ImbueMath.override, "override cleared")
+-- Weapon buff + one totem table
+local pl, pwhy, pnone = ns.ImbueMath.Pairings(ns.Profile.Player())
+for _, e in ipairs(pl) do
+  if e.alone then
+    print(("  %s: alone %.2f  +WFT %s  +FTT %s"):format(e.key, e.alone.dps, e.wft and ("%.2f"):format(e.wft.dps) or "-", e.ftt and ("%.2f"):format(e.ftt.dps) or "-"))
+    if e.wft then assert(e.wft.dps > e.alone.dps, "Windfury Totem adds on top") end
+    if e.ftt then assert(e.ftt.dps > e.alone.dps, "Flametongue Totem adds on top") end
+  end
+end
+assert(pnone and pnone.wft and pnone.ftt, "totems alone")
+assert(not ns.ImbueMath.override, "override cleared after Pairings")
 SlashCmdList.THEEARTHENSHRINK("weapon")
 ns.UI.Update()
 SlashCmdList.THEEARTHENSHRINK("setup")
@@ -989,7 +1037,7 @@ ns.UI.Update()
 print("totems tab:", tp.logLine._text)
 assert(tp.logLine._text:find("Active: Flametongue Totem"))
 -- The math counts only the active one when both settings are on
-SlashCmdList.THEEARTHENSHRINK("wftotem on"); SlashCmdList.THEEARTHENSHRINK("fttotem on")
+ns.ImbueMath.override = { wfTotem = true, ftTotem = true }
 local liveFT = dpsBy()
 assert(math.abs(liveFT.RB.perSwing - onlyFT.RB.perSwing) < 1e-6, "both down, FT last: counts Flametongue Totem")
 -- Re-drop Windfury Totem: now it is active and Flametongue is wasted
@@ -998,7 +1046,7 @@ drop(4, 8512, "Windfury Totem")
 assert(TT.wastedNow.active == "Windfury Totem" and TT.wastedNow.drop == "Flametongue Totem" and TT.wastedNow.bestIsActive)
 local liveWF = dpsBy()
 assert(math.abs(liveWF.RB.perSwing - onlyWF.RB.perSwing) < 1e-6, "WF dropped last: counts Windfury Totem")
-SlashCmdList.THEEARTHENSHRINK("wftotem off"); SlashCmdList.THEEARTHENSHRINK("fttotem off")
+ns.ImbueMath.override = nil
 ns.UI.Update()
 print("totems tab:", tp.logLine._text)
 drop(1, 3599, "Searing Totem")
