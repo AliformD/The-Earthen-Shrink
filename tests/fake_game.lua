@@ -982,3 +982,21 @@ print("totems tab:", tp.logLine._text)
 drop(1, 3599, "Searing Totem")
 assert(not TT.wastedNow, "Searing replaced Flametongue: fine again")
 print("shaman patch tests passed")
+
+-- DPS column: cooldowns and damage over time count (not just the 1.5 sec GCD)
+do
+  local SM, p = ns.SpellMath, ns.Profile.Player()
+  local function first(key) return ns.SpellData.Ranks(key)[1] end
+  local fs = SM.Calc(ns.RANKS_BY_KEY.FlS, first("FlS"), p)
+  assert(fs.every == 12 and fs.everyWhy == "dot" and math.abs(fs.dps - fs.expected / 12) < 1e-9, "Flame Shock: once per 12 sec burn")
+  assert(math.abs(fs.instant + fs.overTime - fs.expected) < 1e-9, "Flame Shock: right away + over time = per cast")
+  local es = SM.Calc(ns.RANKS_BY_KEY.ES, first("ES"), p)
+  assert(es.every == 6 and es.everyWhy == "cooldown", "Earth Shock: shared 6 sec shock cooldown")
+  local lb = SM.Calc(ns.RANKS_BY_KEY.LB, first("LB"), p)
+  assert(lb.everyWhy == "cast" and lb.every == lb.time, "Lightning Bolt: no cooldown")
+  local ss = SM.CalcStrike(ns.RANKS_BY_KEY.SS, first("SS"), p)
+  -- (the fake tooltip says its own cooldown by now; the tooltip wins over the 8 sec fallback)
+  assert(ss.everyWhy == "cooldown" and ss.every == ss.cooldown and math.abs(ss.dps - ss.expected / ss.every) < 1e-9, "Stormstrike: per cooldown")
+  assert(math.abs(ss.normal * ss.critMult - ss.expected) < 1e-9 and ss.crit > ss.normal, "Stormstrike: average of normal and crit")
+  print("dps column tests passed")
+end
