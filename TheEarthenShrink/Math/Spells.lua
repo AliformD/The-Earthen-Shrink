@@ -162,6 +162,34 @@ function M.MarkUseful(entries, field)
 end
 
 ---------------------------------------------------------------------------
+-- Picking "best per mana" (with a tie rule)
+---------------------------------------------------------------------------
+-- Two ranks can be almost tied on per mana (Flame Shock R3 2.913 vs R4 2.908).
+-- Then the one that does more per cast is the better pick: you get far more
+-- out of each global cooldown for the same efficiency. So any rank within
+-- this share of the top per-mana number counts as a tie.
+M.RULES.perManaTie = 0.03   -- 3%
+
+-- entries: list of { spell, rank, c }. field: "dpm" or "hpm".
+-- ok(e): optional filter (true = may be picked).
+-- Returns the entry with the most per cast among the (near-)tied best.
+function M.PickBestPerMana(entries, field, ok)
+    local top = 0
+    for _, e in ipairs(entries) do
+        if e.c and e.c.useful and (not ok or ok(e)) then top = math.max(top, e.c[field] or 0) end
+    end
+    if top <= 0 then return nil end
+    local floor = top * (1 - M.RULES.perManaTie)
+    local best
+    for _, e in ipairs(entries) do
+        if e.c and e.c.useful and (not ok or ok(e)) and (e.c[field] or 0) >= floor then
+            if not best or (e.c.expected or 0) > (best.c.expected or 0) then best = e end
+        end
+    end
+    return best
+end
+
+---------------------------------------------------------------------------
 -- Healing spells
 ---------------------------------------------------------------------------
 M.RULES.healCritBonus = 0.5   -- 🔶 a heal crit heals +50%
@@ -247,11 +275,7 @@ function M.BestDamageRef(p)
         end
     end
     M.MarkUseful(entries, "dps")
-    local best
-    for _, e in ipairs(entries) do
-        if e.c and e.c.useful and (not best or e.c.dpm > best.c.dpm) then best = e end
-    end
-    return best
+    return M.PickBestPerMana(entries, "dpm")
 end
 
 -- Best healing per mana from a useful heal rank you have.
@@ -265,9 +289,5 @@ function M.BestHealRef(p)
         end
     end
     M.MarkUseful(entries, "hps")
-    local best
-    for _, e in ipairs(entries) do
-        if e.c and e.c.useful and (not best or e.c.hpm > best.c.hpm) then best = e end
-    end
-    return best
+    return M.PickBestPerMana(entries, "hpm")
 end
