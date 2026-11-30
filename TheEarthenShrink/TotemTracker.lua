@@ -34,6 +34,7 @@ T.KEEP = 50              -- how many drops we remember per totem
 local active = {}        -- active["Water"] = the record of the totem down right now
 local slotOf = {}        -- slotOf["Water"] = 3 (learned from the game, not assumed)
 local lastMana           -- your mana the last time we looked (to see how much it went up)
+local lastManaAt         -- and when (GetTime)
 
 local function note(msg)
     if T.debug then ns.say("|cff9d9d9d[totem test]|r " .. msg) end
@@ -67,10 +68,19 @@ T.SpellFromName = totemSpellFromName
 
 -- The rank you cast: the one with this spell ID, or else your best rank.
 local function rankFor(spell, spellID)
-    for _, r in ipairs(ns.SpellData.Ranks(spell.key)) do
+    local ranks = ns.SpellData.Ranks(spell.key)
+    for _, r in ipairs(ranks) do
         if spellID and r.id == spellID then return r end
     end
-    return ns.SpellData.Best(spell.key, UnitLevel("player") or 1)
+    -- We don't know which rank (for example the totem came from Call of the
+    -- Elements). Take the highest rank you really know whose tooltip we could
+    -- read. Before v0.26.0 we took "highest rank for your level", which can
+    -- be a rank you haven't bought yet: then we had no tick amount at all.
+    local best
+    for _, r in ipairs(ranks) do
+        if r.known and r.totem and (not best or (r.rank or 0) > (best.rank or 0)) then best = r end
+    end
+    return best or ns.SpellData.Best(spell.key, UnitLevel("player") or 1)
 end
 
 -- Your mana right now, or nil if the game hides it.
@@ -202,8 +212,9 @@ local function start(spell, rank, how, gameStart, gameDuration)
         duration = gameDuration or t.duration,
         durationFrom = gameDuration and "game timer" or (t.duration and "tooltip") or nil,
         cost = rank and rank.mana,
-        ticks = 0, gained = 0, auraSec = 0, fullSec = 0,
+        ticks = 0, gained = 0, auraSec = 0, fullSec = 0, hiddenSec = 0,
         how = how,
+        isMana = spell.totem == "mana" or nil,
     }
     if spell.totem == "mana" and t.mana then
         rec.perTick = t.manaIsPercent and (maxMana() or 0) * t.mana / 100 or t.mana
@@ -214,7 +225,7 @@ local function start(spell, rank, how, gameStart, gameDuration)
         end
     end
     active[el] = rec
-    lastMana = mana()
+    lastMana, lastManaAt = mana(), GetTime()
     note(("%s started (found by: %s). Lasts %s sec (%s)."):format(spell.name, how,
         tostring(rec.duration or "?"), rec.durationFrom or "unknown"))
     T.EnsureTicker()
@@ -302,27 +313,71 @@ ns.on("PLAYER_ENTERING_WORLD", function() for el in pairs(active) do finish(el, 
 -- 3. Mana ticks
 ---------------------------------------------------------------------------
 
+-- Forever gives addons no combat log, so we can't read "Mana Spring gave
+-- you 4 mana" directly. Instead we watch your mana number: every time it
+-- goes up, we look at HOW MUCH it went up.
+--
+-- A gain counts as a Mana Spring tick when the extra mana is the totem's
+-- amount. "Extra" because the totem tick often lands at the same moment as
+-- your normal mana regen, so the game shows one bigger jump (4 + 15 = 19).
+-- We know your normal regen from GetManaRegen (mana per second), so we try:
+--   * the gain on its own              (tick came alone)
+--   * the gain minus 2 sec of regen    (tick came with a normal regen tick)
+--   * the gain minus regen since the last change (smooth regen)
+-- The amount may be up to 25% more than the tooltip says (Restorative
+-- Totems talent), so anything from the tooltip amount to +30% counts.
+-- And Mana Spring only ticks once per 2 sec, so two "ticks" closer than
+-- that are one tick and one normal regen.
+
+local function regenPerSec()
+    local base, casting = ns.try(GetManaRegen)
+    base, casting = tonumber(ns.clean(base)) or 0, tonumber(ns.clean(casting)) or 0
+    return math.max(base, casting)
+end
+
+-- Is "extra" mana (after taking away regen) one Mana Spring tick?
+local function looksLikeTick(extra, perTick)
+    return extra >= perTick * 0.95 - 1 and extra <= perTick * 1.3 + 1
+end
+
 local function onPower(unit, powerType)
     if unit ~= "player" then return end
     if powerType and ns.clean(powerType) and ns.clean(powerType) ~= "MANA" then return end
     local now = mana()
-    if not now then lastMana = nil return end
-    local before = lastMana
-    lastMana = now
+    local t = GetTime()
+    if not now then
+        -- The game hides your mana right now (combat): we can't see ticks.
+        for _, rec in pairs(active) do if rec.isMana then rec.manaHidden = true end end
+        lastMana = nil
+        return
+    end
+    local before, beforeAt = lastMana, lastManaAt
+    lastMana, lastManaAt = now, t
     if not before then return end
     local up = now - before
     if up <= 0 then return end
+    local regen = regenPerSec()
+    local dt = beforeAt and (t - beforeAt) or 2
+    local full = maxMana()
     for _, rec in pairs(active) do
         if rec.perTick and rec.perTick > 0 then
-            -- "Exactly the Mana Spring amount" (a little slack for rounding,
-            -- or for the last tick topping you up to full mana).
-            local full = maxMana()
-            local exact = math.abs(up - rec.perTick) <= math.max(1, rec.perTick * 0.05)
-            local toppedUp = full and now >= full and up < rec.perTick
-            if exact or toppedUp then
+            local gap = rec.lastTickAt and (t - rec.lastTickAt) or math.huge
+            local minGap = (rec.interval or 2) * 0.6
+            local extra
+            for _, guess in ipairs({ 0, regen * 2, regen * math.min(dt, 2) }) do
+                if looksLikeTick(up - guess, rec.perTick) then extra = up - guess break end
+            end
+            -- The last tick can top you up to full mana, then it's smaller.
+            local toppedUp = not extra and full and now >= full and up < rec.perTick * 1.3
+            if (extra or toppedUp) and gap >= minGap then
                 rec.ticks = rec.ticks + 1
-                rec.gained = rec.gained + up
-                note(("%s tick %d: +%d mana"):format(rec.name, rec.ticks, up))
+                rec.gained = rec.gained + (extra or up)
+                rec.lastTickAt = t
+                if extra then rec.seenPerTick = math.floor(extra + 0.5) end
+                note(("%s tick %d: +%d mana (regen guess %.1f/sec)"):format(rec.name, rec.ticks, up, regen))
+            else
+                note(("mana +%d: not a %s tick (wanted about %d extra, regen %.1f/sec%s)"):format(
+                    up, rec.name, rec.perTick, regen, gap < minGap and ", too soon after the last tick" or ""))
             end
         end
     end
@@ -355,6 +410,7 @@ local function onUpdate(_, elapsed)
             local aura = C_UnitAuras and ns.try(C_UnitAuras.GetAuraDataBySpellName, "player", "Mana Spring", "HELPFUL")
             if aura then rec.auraSec = rec.auraSec + dt; rec.auraSeen = true end
             if full and cur and cur >= full then rec.fullSec = rec.fullSec + dt end
+            if not cur then rec.hiddenSec = rec.hiddenSec + dt end
         end
         if rec.duration and age >= rec.duration + 0.5 then
             finish(el, "ranout")
