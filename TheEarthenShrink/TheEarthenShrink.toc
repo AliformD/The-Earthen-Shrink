@@ -41,6 +41,7 @@ UI/WeaponTab.lua
 UI/SpellsTab.lua
 UI/HealingTab.lua
 UI/TotemsTab.lua
+UI/TotemMode.lua
 UI/SimLabTab.lua
 UI/CoefTab.lua
 UI/InspectTab.lua

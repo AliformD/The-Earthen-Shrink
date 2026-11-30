@@ -53,25 +53,77 @@ local ELEMENT_COLOR = {
     Water = { 0.25, 0.6, 1 }, Air = { 0.7, 0.85, 1 },
 }
 
+-- Everything the bars show for one element, worked out once so the Totems
+-- tab and the small Totem mode window (UI/TotemMode.lua) always agree.
+-- Returns nil when no totem of that element is down.
+function T.LiveInfo(el)
+    local rec, age, left = TR().Active(el)
+    if not rec then return nil end
+    local info = { rec = rec, age = age, left = left, dur = rec.duration }
+    local col = ELEMENT_COLOR[el]
+    -- Mana totems turn green once they've paid for themselves.
+    info.paid = rec.payoffTicks and ((rec.ticks or 0) >= rec.payoffTicks or (rec.payoffSec and age >= rec.payoffSec)) or false
+    if info.paid then col = W.GREEN end
+    -- Red: this totem is wasted (Windfury + Flametongue Totem both down).
+    local wasted = TR().wastedNow
+    info.wasted = wasted and rec.name == wasted.drop or false
+    if info.wasted then col = { 1, 0.2, 0.15 } end
+    info.color = col
+    info.short = rec.name:gsub(" Totem$", "")
+    info.timeText = left and (ns.fmt(left, 0) .. "s") or (ns.fmt(age, 0) .. "s")
+    if rec.payoffTicks then info.tickText = ("%d/%d"):format(rec.ticks or 0, rec.payoffTicks) end
+    return info
+end
+T.ELEMENT_COLOR = ELEMENT_COLOR
+T.ELEMENTS = ELEMENTS
+
+-- The hover tooltip for one element's bar (used by both windows).
+function T.ShowLiveTooltip(owner, el, anchor)
+    local rec = TR().Active(el)
+    local key = rec and rec.key or (el == "Water" and "MST") or nil
+    GameTooltip:SetOwner(owner, anchor or "ANCHOR_BOTTOM")
+    GameTooltip:AddLine(rec and rec.name or (el .. " totems"), 1, 1, 1)
+    if rec then
+        local _, age, left = TR().Active(el)
+        W.AddMath(GameTooltip, {
+            { "Down for", ns.fmt(age, 1) .. " sec" },
+            { "Time left", left and (ns.fmt(left, 1) .. " sec") or "?" },
+            { "Duration from", rec.durationFrom or "unknown" },
+            rec.perTick and { "Ticks seen", ("%d (pays off at %d)"):format(rec.ticks or 0, rec.payoffTicks or 0) } or "",
+            rec.perTick and { "Mana back so far", ns.fmt(rec.gained or 0) .. " of " .. ns.fmt(rec.cost or 0) .. " spent" } or "",
+        })
+        if rec.payoffTicks then
+            local paid = (rec.ticks or 0) >= rec.payoffTicks
+            GameTooltip:AddLine(paid and "Paid for itself: everything from now on is free mana."
+                or ("Not paid off yet: %d more ticks to go."):format(rec.payoffTicks - (rec.ticks or 0)),
+                paid and 0.12 or 1, paid and 1 or 0.82, 0, true)
+        end
+        local wasted = TR().wastedNow
+        if wasted and rec.name == wasted.drop then
+            GameTooltip:AddLine(("Wasted: %s is the one working right now."):format(wasted.active), 1, 0.29, 0.23, true)
+        end
+        GameTooltip:AddLine(" ")
+    end
+    if key then
+        GameTooltip:AddLine("Your log", 1, 0.82, 0)
+        W.AddMath(GameTooltip, TR().TooltipLines(key))
+    end
+    W.AddNote(GameTooltip, "The white line on the bar is where the totem has paid back its mana. The bar turns green after that.")
+    GameTooltip:Show()
+end
+
 local function updateBar(b)
-    local rec, age, left = TR().Active(b.element)
-    if not rec then
+    local info = T.LiveInfo(b.element)
+    if not info then
         b.bar:SetValue(0)
         b.mark:Hide()
         b.label:SetText(b.element .. ": |cff9d9d9dnone down|r")
         b.right:SetText("")
         return
     end
-    local dur = rec.duration
+    local rec, dur, col = info.rec, info.dur, info.color
     b.bar:SetMinMaxValues(0, dur or 1)
-    b.bar:SetValue(dur and left or 1)
-    local col = ELEMENT_COLOR[b.element]
-    -- Mana totems turn green once they've paid for themselves.
-    local paid = rec.payoffTicks and ((rec.ticks or 0) >= rec.payoffTicks or (rec.payoffSec and age >= rec.payoffSec))
-    if paid then col = W.GREEN end
-    -- Red: this totem is wasted (Windfury + Flametongue Totem both down).
-    local wasted = TR().wastedNow
-    if wasted and rec.name == wasted.drop then col = { 1, 0.2, 0.15 } end
+    b.bar:SetValue(dur and info.left or 1)
     b.bar:SetStatusBarColor(col[1], col[2], col[3])
     -- A white line on the bar where it pays off.
     if dur and rec.payoffSec and rec.payoffSec < dur then
@@ -81,11 +133,9 @@ local function updateBar(b)
     else
         b.mark:Hide()
     end
-    local short = rec.name:gsub(" Totem$", "")
-    if wasted and rec.name == wasted.drop then short = "|cffff4a3a" .. short .. " (wasted)|r" end
-    b.label:SetText(short)
-    local txt = left and (ns.fmt(left, 0) .. "s") or (ns.fmt(age, 0) .. "s")
-    if rec.payoffTicks then txt = ("%d/%d ticks · %s"):format(rec.ticks or 0, rec.payoffTicks, txt) end
+    b.label:SetText(info.wasted and ("|cffff4a3a" .. info.short .. " (wasted)|r") or info.short)
+    local txt = info.timeText
+    if info.tickText then txt = info.tickText .. " ticks · " .. txt end
     b.right:SetText(txt)
 end
 
@@ -101,6 +151,18 @@ function T.BuildLive(page, width)
     page.clear:SetHeight(18)
     page.clear:SetPoint("TOPRIGHT", -6, -3)
     page.clear:SetScript("OnClick", function() TR().Clear() end)
+    -- Opens the small totem box and closes this window (UI/TotemMode.lua).
+    page.mini = W.Button(box, "Totem mode", 90)
+    page.mini:SetHeight(18)
+    page.mini:SetPoint("RIGHT", page.clear, "LEFT", -6, 0)
+    page.mini:SetScript("OnClick", function() ns.TotemMode.Minimize() end)
+    page.mini:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine("Totem mode", 1, 1, 1)
+        GameTooltip:AddLine("Shrinks the addon to a small box with just these 4 bars, so it doesn't block your screen in a fight. Also: /es tm", 1, 0.82, 0, true)
+        GameTooltip:Show()
+    end)
+    page.mini:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
     page.bars = {}
     local bw = (width - 16 - 3 * 8) / 4
@@ -131,29 +193,7 @@ function T.BuildLive(page, width)
         mark:Hide()
         b.mark = mark
         b:EnableMouse(true)
-        b:SetScript("OnEnter", function(self)
-            local rec = TR().Active(el)
-            local key = rec and rec.key or (el == "Water" and "MST") or nil
-            GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-            GameTooltip:AddLine(rec and rec.name or (el .. " totems"), 1, 1, 1)
-            if rec then
-                local _, age, left = TR().Active(el)
-                W.AddMath(GameTooltip, {
-                    { "Down for", ns.fmt(age, 1) .. " sec" },
-                    { "Time left", left and (ns.fmt(left, 1) .. " sec") or "?" },
-                    { "Duration from", rec.durationFrom or "unknown" },
-                    rec.perTick and { "Ticks seen", ("%d (pays off at %d)"):format(rec.ticks or 0, rec.payoffTicks or 0) } or "",
-                    rec.perTick and { "Mana back so far", ns.fmt(rec.gained or 0) .. " of " .. ns.fmt(rec.cost or 0) .. " spent" } or "",
-                })
-                GameTooltip:AddLine(" ")
-            end
-            if key then
-                GameTooltip:AddLine("Your log", 1, 0.82, 0)
-                W.AddMath(GameTooltip, TR().TooltipLines(key))
-            end
-            W.AddNote(GameTooltip, "The white line on the bar is where the totem has paid back its mana. The bar turns green after that.")
-            GameTooltip:Show()
-        end)
+        b:SetScript("OnEnter", function(self) T.ShowLiveTooltip(self, el) end)
         b:SetScript("OnLeave", function() GameTooltip:Hide() end)
         page.bars[i] = b
     end
@@ -164,9 +204,9 @@ function T.BuildLive(page, width)
 
     -- Move the bars every 0.1 sec while the window is open on this tab
     -- (works in combat too: it only changes bars, nothing protected).
-    TR().onTick = function()
+    TR().OnTick(function()
         if box:IsVisible() then for _, b in ipairs(page.bars) do updateBar(b) end end
-    end
+    end)
 end
 
 function T.UpdateLive(page)

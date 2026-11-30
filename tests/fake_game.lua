@@ -952,6 +952,62 @@ SlashCmdList.THEEARTHENSHRINK("totemtest clear")
 assert(not TT.Summary("MST"))
 print("totem timer tests passed")
 
+-- Totem mode (the small totem box) --------------------------------------------
+do
+  function GetRealmName() return "Forever" end
+  local TM = ns.TotemMode
+  local st = TM.Settings()
+  assert(st.on == false and st.scale == 1, "off by default")
+  assert(ns.db().totemMode["Angel-Forever"] == st, "saved per character")
+  -- The button next to the X: big window closes, small box opens.
+  SlashCmdList.THEEARTHENSHRINK("totems")
+  TheEarthenShrinkFrame.totemMode._scripts.OnClick()
+  assert(st.on and not TheEarthenShrinkFrame:IsShown(), "minimize closes the big window")
+  local box = TheEarthenShrinkTotemFrame
+  assert(box:IsShown(), "small box shows")
+  -- Drop a Mana Spring: the Water row shows it with ticks and time.
+  drop(3, 5675, "Mana Spring Totem")
+  step(2); tick(); step(0.1)
+  print("totem mode water row:", TM._rows[2].name._text, TM._rows[2].right._text)
+  assert(TM._rows[2].name._text == "Mana Spring" and TM._rows[2].right._text:find("1/10"), "water row")
+  assert(TM._rows[1].name._text:find("Fire"), "empty fire row")
+  -- Tooltip on hover shows ticks and if it paid off.
+  tlines = {}
+  TM._rows[2]._scripts.OnEnter(TM._rows[2])
+  local all = table.concat(tlines, " / ")
+  assert(all:find("Ticks seen") and all:find("Not paid off yet: 9 more"), all)
+  -- Options: hide when no totem is down.
+  SlashCmdList.THEEARTHENSHRINK("tm options")
+  TM.ToggleOptions(false)
+  st.hideEmpty = true; TM.Refresh()
+  assert(box:IsShown(), "a totem is down")
+  TOTEMS[3] = nil; fire("PLAYER_TOTEM_UPDATE", 3)
+  TOTEMS[2] = nil; fire("PLAYER_TOTEM_UPDATE", 2)   -- the Stoneskin from the test above
+  assert(not box:IsShown(), "hidden with no totems")
+  st.hideEmpty = false
+  -- Only in combat.
+  st.combatOnly = true; TM.Refresh()
+  assert(not box:IsShown(), "out of combat: hidden")
+  fire("PLAYER_REGEN_DISABLED")
+  assert(box:IsShown(), "in combat: shown")
+  fire("PLAYER_REGEN_ENABLED")
+  st.combatOnly = false
+  -- Slash: size, background, lock, off.
+  SlashCmdList.THEEARTHENSHRINK("tm size 80")
+  SlashCmdList.THEEARTHENSHRINK("tm bg 30")
+  SlashCmdList.THEEARTHENSHRINK("tm lock")
+  assert(st.scale == 0.8 and st.alpha == 0.3 and st.locked)
+  SlashCmdList.THEEARTHENSHRINK("tm unlock")
+  SlashCmdList.THEEARTHENSHRINK("tm reset")
+  assert(st.scale == 1 and st.alpha == 0.6 and not st.point)
+  SlashCmdList.THEEARTHENSHRINK("tm")
+  assert(not st.on and not box:IsShown(), "/es tm turns it off")
+  SlashCmdList.THEEARTHENSHRINK("tm help")
+  -- The Totems tab still has its bars.
+  assert(TheEarthenShrinkFrame.pages.totems.mini, "Totem mode button on the Totems tab")
+  print("totem mode tests passed")
+end
+
 -- Shaman patch (2026-11-13) ------------------------------------------------------
 -- Windfury Totem tooltip: "an extra attack" / no number at all -> 1 for the totem
 local SD = ns.SpellData

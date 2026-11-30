@@ -124,6 +124,10 @@ local DEFAULTS = {
     -- Totem timer log: totemLog.MST = the last 50 Mana Spring drops (how long
     -- each stayed down, ticks seen, mana back). Clear with /es totemtest clear.
     totemLog = {},
+    -- Totem mode (the small totem box), one set of settings per character:
+    -- totemMode["Angel-Realm"] = { on, locked, scale, alpha, hideEmpty,
+    -- combatOnly, point }. See UI/TotemMode.lua.
+    totemMode = {},
 }
 
 function ns.db()
@@ -248,6 +252,8 @@ SlashCmdList.THEEARTHENSHRINK = function(msg)
         ns.TotemTracker.WastedSlash(msg:match("^wastedwarn%s+(%a+)"))
     elseif msg == "minimap" or msg:match("^minimap%s") then
         ns.Minimap.Slash(msg:match("^minimap%s+(%a+)"))
+    elseif msg == "tm" or msg:match("^tm%s") or msg == "totem" or msg:match("^totem%s") or msg == "totemmode" or msg:match("^totemmode%s") then
+        ns.TotemMode.Slash(msg:match("^%a+%s+(.*)$"))
     elseif msg == "totemtest" or msg:match("^totemtest%s") then
         ns.TotemTracker.Slash(msg:match("^totemtest%s+(%a+)"))
     elseif msg == "buffs" then
@@ -257,6 +263,6 @@ SlashCmdList.THEEARTHENSHRINK = function(msg)
     elseif msg == "check" then
         ns.SpellData.PrintCheck()
     else
-        ns.say("commands: /es (open), /es spells, /es weapon, /es totems, /es healing, /es sim, /es test, /es meter, /es changes, /es talents, /es buffs, /es inspect, /es check, /es minimap, /es minimap reset, /es sound, /es sound test, /es totemtest, /es totemtest clear, /es sptooltip on|off, /es swings 50, /es setup, /es searing, /es stormstrike, /es aoe 3, /es wastedwarn on|off, /es swing 1.7")
+        ns.say("commands: /es (open), /es spells, /es weapon, /es totems, /es tm (Totem mode), /es tm options, /es healing, /es sim, /es test, /es meter, /es changes, /es talents, /es buffs, /es inspect, /es check, /es minimap, /es minimap reset, /es sound, /es sound test, /es totemtest, /es totemtest clear, /es sptooltip on|off, /es swings 50, /es setup, /es searing, /es stormstrike, /es aoe 3, /es wastedwarn on|off, /es swing 1.7")
     end
 end
