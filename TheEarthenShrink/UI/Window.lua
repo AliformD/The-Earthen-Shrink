@@ -172,6 +172,55 @@ local function buildGrip()
     frame.grip = grip
 end
 
+---------------------------------------------------------------------------
+-- Totem mode button, just left of the X
+---------------------------------------------------------------------------
+-- Shrinks the addon to the small totem box (UI/TotemMode.lua). The X still
+-- closes everything like before.
+
+local function buildTotemModeButton()
+    local b = CreateFrame("Button", nil, frame)
+    b:SetSize(22, 22)
+    local close = frame.CloseButton or frame.closeButton
+    if close then
+        b:SetPoint("RIGHT", close, "LEFT", -2, 0)
+    else
+        b:SetPoint("TOPRIGHT", -30, -4)
+    end
+    b:SetFrameLevel((frame:GetFrameLevel() or 1) + 10)
+    -- The game's own red "make smaller" button if this client has it,
+    -- otherwise the Mana Spring Totem icon in a thin frame.
+    local tex = b:CreateTexture(nil, "ARTWORK")
+    tex:SetAllPoints()
+    if tex.SetAtlas and tex:SetAtlas("RedButton-Condense") then
+        b:SetNormalTexture(tex)
+        local pushed = b:CreateTexture(nil, "ARTWORK")
+        pushed:SetAllPoints()
+        if pushed:SetAtlas("RedButton-Condense-Pressed") then b:SetPushedTexture(pushed) end
+    else
+        tex:SetTexture("Interface\\Icons\\Spell_Nature_ManaRegenTotem")
+        tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        b:SetSize(18, 18)
+        local edge = b:CreateTexture(nil, "BACKGROUND")
+        edge:SetPoint("TOPLEFT", -1, 1)
+        edge:SetPoint("BOTTOMRIGHT", 1, -1)
+        edge:SetColorTexture(1, 0.82, 0, 0.6)
+    end
+    local hl = b:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    hl:SetColorTexture(1, 1, 1, 0.2)
+    b:SetScript("OnClick", function() ns.TotemMode.Minimize() end)
+    b:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:AddLine("Totem mode", 1, 1, 1)
+        GameTooltip:AddLine("Shrinks the addon to a small box with just your 4 totems, their timers and ticks. Hover a totem there for the details.", 1, 0.82, 0, true)
+        GameTooltip:AddLine("The X closes everything like before. Also: /es tm", 0.6, 0.6, 0.6, true)
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    frame.totemMode = b
+end
+
 local function build()
     frame = W.Create("Frame", "TheEarthenShrinkFrame", UIParent,
         { "PortraitFrameTemplate", "ButtonFrameTemplate", "BasicFrameTemplateWithInset" })
@@ -236,6 +285,7 @@ local function build()
     end
 
     buildGrip()
+    buildTotemModeButton()
     -- The size you picked last time.
     local saved = tonumber(ns.db().windowScale)
     if saved and saved ~= 1 then frame:SetScale(clampScale(saved)) end
@@ -276,6 +326,10 @@ end
 -- True when the window is open on this section.
 function UI.IsShowing(id)
     return frame and frame:IsShown() and current == id or false
+end
+
+function UI.Hide()
+    if frame then frame:Hide() end
 end
 
 function UI.Toggle()

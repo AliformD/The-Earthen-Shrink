@@ -195,6 +195,7 @@ local function start(spell, rank, how, gameStart, gameDuration)
     local t = rank and rank.totem or {}
     local rec = {
         key = spell.key, name = spell.name, rank = rank and rank.rank,
+        icon = rank and rank.icon,
         start = GetTime(), when = time and time() or nil,
         gameStart = gameStart,
         -- Duration: the game's totem timer first, then the tooltip ("Lasts ...").
@@ -362,8 +363,14 @@ local function onUpdate(_, elapsed)
         end
     end
     if T.onTick then pcall(T.onTick) end
+    for _, fn in ipairs(T.tickFns) do pcall(fn) end
     if not any then ticker:SetScript("OnUpdate", nil) end
 end
+
+-- Anything that wants to move with the stopwatch (the Totems tab, the
+-- small Totem mode window) adds itself here: T.OnTick(function() ... end).
+T.tickFns = {}
+function T.OnTick(fn) table.insert(T.tickFns, fn) end
 
 function T.EnsureTicker()
     ticker:SetScript("OnUpdate", onUpdate)

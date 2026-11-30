@@ -57,6 +57,19 @@ Everything (duration, mana per tick, how often it ticks, cost) is read from the 
 
 Not tested in game yet: if Forever hides your mana or the totem timer in combat, the addon skips that part instead of guessing. A tick that happens when you are already at full mana gives nothing, so it can't be seen. Type `/es totemtest` to see what works.
 
+## Totem mode: the small totem box (v0.25.0)
+
+The big window is too big to keep open in a fight. Totem mode shrinks the addon to a small box with only your 4 totems.
+
+- **Turn it on:** the small red button next to the big window's X, the **Totem mode** button on the Totems tab, or `/es tm`. The big window closes and the box shows up.
+- **Turn it off:** the X on the box, or `/es tm` again. It stays on or off after `/reload` and logging out.
+- **What it shows:** one row per element: the totem's icon, a bar for the time left, its name, the seconds left, and for Mana Spring the ticks so far (like `4/10`). The bar turns green when a mana totem has paid back its mana, red when the totem is wasted. The white line is where it pays off.
+- **Hover a row:** the same tooltip as the Totems tab: time down, time left, ticks seen, mana back, whether it has paid for itself yet, and your log.
+- **Buttons on the box:** the lightning icon opens the big window, the gear opens the options.
+- **Options (gear or `/es tm options`):** lock in place, hide when no totem is down, only show in combat, size (50% to 200%), background darkness (0% = see-through). Reset position puts it back under the middle of the screen.
+- **Move it:** drag it anywhere (when it isn't locked), so it doesn't sit on top of your other addons.
+- Settings are saved for each character on its own.
+
 ## Shaman patch (v0.14.0)
 
 The shaman changes are live (Angel saw them in game on 2026-11-13). What changed in the addon:
@@ -162,6 +175,10 @@ Hover a row to see the parts: a normal hit, a crit, the average for your crit ch
 | `/es check` | Print what the addon could read from the game (helps find problems) |
 | `/es sound` (or `on` / `off`) | Turn the Windfury proc sound on or off (on by default) |
 | `/es sound test` | Test mode: prints what the game tells the addon, so you can see if Windfury procs are detected |
+| `/es tm` | Totem mode on or off (the small totem box) |
+| `/es tm options` | Totem mode options: lock, size, background, when it shows |
+| `/es tm lock`, `/es tm unlock`, `/es tm reset` | Lock the box, unlock it, or put it back in the middle at normal size |
+| `/es tm size 80`, `/es tm bg 40` | Box size in % (50 to 200) and background darkness in % (0 to 100) |
 | `/es totemtest` | Test mode for the totem timer: prints every step (totem placed, tick seen, totem gone) so we can see what Forever tells addons |
 | `/es totemtest clear` | Wipe the totem log |
 | `/es sptooltip on` / `off` | Tell the addon whether your spell tooltips already include spell power |
