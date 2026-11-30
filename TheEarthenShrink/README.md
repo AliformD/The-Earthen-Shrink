@@ -57,7 +57,7 @@ Everything (duration, mana per tick, how often it ticks, cost) is read from the 
 
 Not tested in game yet: if Forever hides your mana or the totem timer in combat, the addon skips that part instead of guessing. A tick that happens when you are already at full mana gives nothing, so it can't be seen. Type `/es totemtest` to see what works.
 
-## Totem mode: the small totem box (v0.24.0)
+## Totem mode: the small totem box (v0.25.0)
 
 The big window is too big to keep open in a fight. Totem mode shrinks the addon to a small box with only your 4 totems.
 
