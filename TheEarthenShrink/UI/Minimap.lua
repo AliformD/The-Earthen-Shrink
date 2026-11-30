@@ -122,7 +122,8 @@ end
 -- short = true for the compartment list, where only clicking works.
 local function showTooltip(self, short)
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-    GameTooltip:AddLine("The Earthen Shrink |cff9d9d9dv" .. ns.VERSION .. "|r")
+    GameTooltip:AddLine("The Earthen Shrink")
+    GameTooltip:AddLine("Version " .. ns.VERSION, 0.62, 0.62, 0.62)
     GameTooltip:AddLine("|cffffd100" .. (short and "Click" or "Left-click") .. ":|r open or close", 1, 1, 1)
     if short then GameTooltip:Show() return end
     GameTooltip:AddLine("|cffffd100Right-click:|r options", 1, 1, 1)
@@ -133,37 +134,48 @@ local function showTooltip(self, short)
 end
 
 local function build()
-    button = CreateFrame("Button", "TheEarthenShrinkMinimapButton", Minimap)
+    -- The frame's name is "TheEarthenShrink" on purpose. Some addons (and the
+    -- game's frame inspector) show a button's frame name as its title, and
+    -- split it at the capitals. The old name "TheEarthenShrinkMinimapButton"
+    -- showed up as "The Earthen Shrink Minimap Button".
+    button = CreateFrame("Button", "TheEarthenShrink", Minimap)
     button:SetSize(31, 31)
     button:SetFrameStrata("MEDIUM")
     button:SetFrameLevel(8)
+    if button.SetFixedFrameStrata then button:SetFixedFrameStrata(true) end
+    if button.SetFixedFrameLevel then button:SetFixedFrameLevel(true) end
     button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     button:RegisterForDrag("LeftButton")
-    button:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
+    button:SetHighlightTexture(136477)  -- Interface\Minimap\UI-Minimap-ZoomButton-Highlight
 
-    -- Same pieces (and sizes) as the minimap buttons of most other addons:
-    -- a dark round background, the icon, and the bronze ring on top.
+    -- Built the same way as the minimap-button library that Details and most
+    -- other addons use on this client (copied from the copy in your Details
+    -- folder): a dark round background, the icon, and the bronze ring on top,
+    -- all centred. Numbers are the game's file ids, which never change.
+    --
+    -- The old version cut the icon into a circle with a "mask" texture. On
+    -- this client that hid the whole icon, so only the black background showed.
+    -- Now the icon is just trimmed a little at the edges, like the library does.
     local bg = button:CreateTexture(nil, "BACKGROUND")
-    bg:SetTexture("Interface\\Minimap\\UI-Minimap-Background")
+    bg:SetTexture(136467)                -- Interface\Minimap\UI-Minimap-Background
     bg:SetSize(24, 24)
-    bg:SetPoint("TOPLEFT", 7, -5)
+    bg:SetPoint("CENTER")
 
     local icon = button:CreateTexture(nil, "ARTWORK")
-    icon:SetTexture(ns.UI.APP_ICON)
     icon:SetSize(18, 18)
-    icon:SetPoint("TOPLEFT", 7, -6)
-    icon:SetTexCoord(0.05, 0.95, 0.05, 0.95)
-    if icon.SetMask then pcall(icon.SetMask, icon, "Interface\\CharacterFrame\\TempPortraitAlphaMask") end
+    icon:SetPoint("CENTER")
+    icon:SetTexture(ns.UI.APP_ICON)
+    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     button.icon = icon
 
     local ring = button:CreateTexture(nil, "OVERLAY")
-    ring:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+    ring:SetTexture(136430)              -- Interface\Minimap\MiniMap-TrackingBorder
     ring:SetSize(50, 50)
     ring:SetPoint("TOPLEFT")
 
     -- Pressing the button nudges the icon down a little, like a real button.
-    button:SetScript("OnMouseDown", function() icon:SetPoint("TOPLEFT", 8, -7) end)
-    button:SetScript("OnMouseUp", function() icon:SetPoint("TOPLEFT", 7, -6) end)
+    button:SetScript("OnMouseDown", function() icon:ClearAllPoints(); icon:SetPoint("CENTER", 1, -1) end)
+    button:SetScript("OnMouseUp", function() icon:ClearAllPoints(); icon:SetPoint("CENTER") end)
 
     button:SetScript("OnClick", function(self, which)
         if which == "RightButton" then
@@ -183,7 +195,8 @@ local function build()
     end)
     button:SetScript("OnDragStop", function(self)
         self:SetScript("OnUpdate", nil)
-        icon:SetPoint("TOPLEFT", 7, -6)
+        icon:ClearAllPoints()
+        icon:SetPoint("CENTER")
     end)
 
     place()

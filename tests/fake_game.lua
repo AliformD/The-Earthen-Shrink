@@ -724,7 +724,7 @@ SlashCmdList.THEEARTHENSHRINK("changes")
 print("hotfix check tests passed")
 
 -- Minimap button: click toggles the window, drag saves the angle, hide/show
-local mb = TheEarthenShrinkMinimapButton
+local mb = TheEarthenShrink
 assert(mb, "minimap button made")
 local win = TheEarthenShrinkFrame
 win:Hide()
