@@ -1761,6 +1761,33 @@ do
   print(("Weapon Buffs + Maelstrom: WF alone +%.1f DPS from %.2f extra hits/s (%.1f bolts/min, %.0f per bolt); RB +%.1f"):format(
     c.maelstrom, c.extraHits, c.boltsPerMin, mwI.per, rbM.cells.none.dps))
   print(("  WF total +%.1f (was +%.1f without the bolts)"):format(c.dps, c.dps - c.maelstrom))
+  -- v0.30: Flurry from Windfury's extra crits, Elemental Devastation from
+  -- Earth Shock (70% of cooldowns) + Maelstrom bolts.
+  local _, qFD = run({ ["Maelstrom Weapon"] = 5, ["Flurry"] = 5, ["Elemental Devastation"] = 3 })
+  local rowsF, _, _, infoF = SU.Compare(qFD)
+  assert(infoF.dev and infoF.dev.pct > 0 and infoF.base.flurry > 1, "Flurry and Devastation counted")
+  local wfF, rbF = rowOf(rowsF, "WF"), rowOf(rowsF, "RB")
+  assert(wfF.cells.none.flurry > infoF.base.flurry, "Windfury extra attacks start Flurry more")
+  assert(math.abs(rbF.cells.none.flurry - infoF.base.flurry) < 1e-9, "Rockbiter: same Flurry as no buff")
+  assert(wfF.cells.none.devCrit > infoF.base.devCrit and infoF.base.devCrit > 0, "more bolts = more Devastation")
+  assert(math.abs(rbF.cells.none.devCrit - infoF.base.devCrit) < 1e-9, "Rockbiter: same Devastation")
+  assert(rbF.cells.none.maelstrom == 0)
+  print(("Flurry/Devastation: no buff %.1f%% faster, +%.2f%% crit; WF %.1f%% faster, +%.2f%% crit; WF +%.1f DPS (was +%.1f), RB +%.1f (was +%.1f)"):format(
+    (infoF.base.flurry - 1) * 100, infoF.base.devCrit, (wfF.cells.none.flurry - 1) * 100, wfF.cells.none.devCrit,
+    wfF.cells.none.dps, wfM.cells.none.dps, rbF.cells.none.dps, rbM.cells.none.dps))
+  -- Hover text works with the new lines.
+  local tl = {}
+  local fakeTT = { AddLine = function(_, l) tl[#tl + 1] = l end, AddDoubleLine = function(_, a) tl[#tl + 1] = a end }
+  local outRows = ns.SetupRows(qFD, function() end)
+  for _, r in ipairs(outRows) do if r.tooltip then r.tooltip(fakeTT) end end
+  local sawF, sawD = false, false
+  for _, l in ipairs(tl) do
+    if type(l) == "string" and l:find("Flurry: you swing faster") then sawF = true end
+    if type(l) == "string" and l:find("Elemental Devastation: melee crit") then sawD = true end
+  end
+  assert(sawF and sawD, "tooltip shows Flurry and Devastation")
+  assert(ns.db().swings == 75, "75 swings")
+
   SlashCmdList.THEEARTHENSHRINK("maelstrom off")
   assert(not SU.CountMaelstrom() and not select(4, SU.Compare(qMW)).maelstrom, "switch off")
   SlashCmdList.THEEARTHENSHRINK("maelstrom on")

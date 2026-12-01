@@ -213,7 +213,7 @@ function M.Compare(p)
     local R, f, set = M.RULES, ns.fmt, db()
     local w = p.weapon
     local list = {}
-    local swings = set.swings or 50
+    local swings = set.swings or 75
     local haveWeapon = w and w.min and w.speed
 
     local ctx
@@ -276,7 +276,7 @@ end
 -- Builds the buff, runs the swing math and writes the explanation lines.
 function M.CalcOne(key, im, p, ctx)
     local R, f, set, w = M.RULES, ns.fmt, db(), p.weapon
-    local swings = set.swings or 50
+    local swings = set.swings or 75
     local buff = { procs = {} }
     local L = {}
     local short, plain, spPerDps
@@ -483,7 +483,7 @@ function M.Slash(msg)
     elseif cmd == "swings" then
         local v = tonumber(arg)
         if v and v >= 10 and v <= 1000 then set.swings = math.floor(v) end
-        ns.say("swings simulated: " .. (set.swings or 50))
+        ns.say("swings simulated: " .. (set.swings or 75))
     end
     ns.refresh("settings")
 end

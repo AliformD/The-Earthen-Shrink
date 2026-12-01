@@ -88,6 +88,17 @@ The big window is too big to keep open in a fight. Totem mode shrinks the addon 
 - **Totemic Recall log:** every time you use it, the addon saves which totems came back, how much time they had left, and about how much mana you got back (25% of their cost). Every totem tooltip shows how often you used it and the totals. The log for each totem also says how many of its drops you picked up with Totemic Recall.
 - A totem doesn't vanish when you just walk out of its range. It only goes away if you go very far away, or it gets killed. Both show as "disappeared early" in the log.
 
+## Flurry and Elemental Devastation in the weapon buff comparison (v0.30.0)
+
+Your ideas (in game, v0.29.0 wasn't loaded yet, so the bolts weren't showing):
+
+- **Flurry:** Windfury's extra attacks can crit too, and every crit starts Flurry. So with Windfury you swing a bit faster. The Weapon Buffs tab now counts that in "Your swings". 🔶 Not counted: extra attacks using up Flurry charges (a Classic rule, not tested in Forever).
+- **Elemental Devastation:** spell crits give you melee crit. Counted spells: Earth Shock on about **70%** of its cooldowns (you hold back a bit to save mana), plus the free Maelstrom bolts. Windfury = more bolts = a little more melee crit, which also means more Flurry.
+- Each row is worked out on its own, a few rounds, because more crit means more Flurry, means more swings, means more bolts, means more crit.
+- New info rows at the bottom of the tab show your Flurry and Devastation numbers. Hover a row to see "Flurry: you swing faster by" and "Elemental Devastation: melee crit" for that buff.
+- **75 swings** is the new default (`/es swings 75`). It only changes the "over N swings" lines in the hover box, not the DPS numbers, which are per second.
+- Already counted before: **Thundering Strikes** (your crit is read from the game) and **Call of Flame** (Spells tab, Flame Shock, Fire Nova, Searing and Magma Totem).
+
 ## Windfury gives more Maelstrom bolts (v0.29.0)
 
 Your idea: Windfury's extra attacks are melee hits too, so each one can give a **Maelstrom Weapon** stack. More stacks means more free, instant Lightning Bolts, so Windfury might beat Rockbiter once you count them.

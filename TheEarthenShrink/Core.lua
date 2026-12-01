@@ -6,7 +6,7 @@
 -- Think of it like a static class in C# that every file can add methods to.
 
 local ADDON, ns = ...
-ns.VERSION = "0.29.0"
+ns.VERSION = "0.30.0"
 
 ---------------------------------------------------------------------------
 -- Small helpers
@@ -98,8 +98,10 @@ local DEFAULTS = {
     -- Warn when Windfury Totem and Flametongue Totem are both down (one is
     -- wasted). Switch with /es wastedwarn.
     wastedWarn = true,
-    -- How many main-hand swings the comparison simulates.
-    swings = 50,
+    -- How many main-hand swings the comparison simulates (75 from v0.30.0,
+    -- Angel's ask; it only changes the "over N swings" lines and the luck
+    -- range, not the DPS numbers).
+    swings = 75,
     -- How often the mob you fight hits you, in seconds. Each hit pops one
     -- Lightning Shield ball, so this sets how fast the shield does its
     -- damage. 🔶 2.0 is our guess for a normal mob; fast ones hit about
@@ -139,6 +141,11 @@ function ns.db()
         if EarthenShrinkDB[k] == nil then
             EarthenShrinkDB[k] = type(v) == "table" and {} or v
         end
+    end
+    -- v0.30.0: the old default was 50 swings; move it to 75 once.
+    if not EarthenShrinkDB.swings75 then
+        if EarthenShrinkDB.swings == 50 then EarthenShrinkDB.swings = 75 end
+        EarthenShrinkDB.swings75 = true
     end
     return EarthenShrinkDB
 end

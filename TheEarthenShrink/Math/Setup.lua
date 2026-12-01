@@ -21,8 +21,13 @@
 --     soon as you have 5 stacks and never waste one. Only the EXTRA bolts
 --     that the buff/totem's extra attacks give are counted, not the bolts
 --     your normal swings give (those are the same with any buff).
+--   * Flurry (if you have it): Windfury's extra attacks can crit too, and
+--     every crit starts Flurry, so you swing faster.
+--   * Elemental Devastation (if you have it): Earth Shock (about 70% of
+--     its cooldowns) and the Maelstrom bolts crit, which gives melee crit.
+--     Windfury = more bolts = a bit more melee crit.
 -- Earth Shock, Flame Shock, Lightning Shield and your normal Lightning
--- Bolts are NOT counted: they do the same damage whichever buff you pick.
+-- Bolts' own damage is NOT counted: it's the same whichever buff you pick.
 --
 -- The totem rules (✅ Angel, in game; settled now the game has released):
 --   * Windfury Totem stacks with Windfury Weapon (totem = 1 extra attack,
@@ -81,18 +86,64 @@ function SU.Searing(q)
     return { dps = dps * ns.HitCrit.SpellHitChance(q), rank = rank }
 end
 
+-- Elemental Devastation (Angel, 2026-12-01): "Your Critical Strikes with
+-- direct damage spells increase your chance to get a Critical Strike with
+-- melee attacks by 3/6/9% for 10 sec." The direct damage spells here:
+--   * Earth Shock, pressed on about 70% of its cooldowns (SU.ES_SHARE:
+--     you hold back a bit to save mana in long fights). Shocks share one
+--     cooldown, so Flame/Frost Shock aren't counted on top.
+--   * The free Maelstrom bolts (if that switch is on).
+-- Windfury gives more bolts, so it gets a little more melee crit, which
+-- also means more Flurry.
+SU.ES_SHARE = 0.7
+
+-- { pct, dur, points, esPerSec, spellCrit } or nil + why.
+function SU.Devastation(q)
+    local TM = ns.TalentMods
+    if not TM then return nil, "no talent data" end
+    local pct, m, n = TM.Special("_devastation", q)
+    if not pct or pct <= 0 then return nil, "no Elemental Devastation talent" end
+    local es = ns.SpellData.Best("ES", q.level or 1, q)
+    local cd = es and (es.cooldown or 6) or nil
+    local land = ns.HitCrit.SpellHitChance(q)
+    return {
+        pct = pct, dur = (m and m.dur) or 10, points = n,
+        esPerSec = cd and SU.ES_SHARE / cd or 0, esCd = cd,
+        spellCrit = math.min(1, (q.spellCrit or 0) / 100) * land,
+    }
+end
+
+-- Extra melee crit (in %) from Devastation, for this many bolts a second.
+local function devCrit(dev, boltsPerSec)
+    if not dev then return 0, 0 end
+    local casts = (dev.esPerSec + boltsPerSec) * dev.dur
+    local uptime = casts > 0 and (1 - (1 - dev.spellCrit) ^ casts) or 0
+    return dev.pct * uptime, uptime
+end
+
 -- Runs every weapon buff × totem choice. q = a profile (your real one).
 -- Returns:
 --   rows = list: first "none" (no weapon buff), then RB, FT, FB, WF
 --          { buff = key or "none", buffName, rank, reason, cells = { none = cell, WFT = cell, FTT = cell } }
---          cell = { dps, swing, strike, searing, maelstrom, extraHits, burst = M.Burst result, calc }
---          maelstrom = DPS from the extra free bolts, extraHits = extra
---          attacks that land a second (they're what give the extra stacks)
+--          cell = { dps, swing, strike, searing, maelstrom, extraHits, boltsPerMin,
+--                   flurry (speed factor), flurryUp, devCrit, crit, burst = M.Burst result, calc }
+--          swing = what your auto attacks gain (bigger hits AND, with
+--          Flurry/Devastation, more of them). maelstrom = DPS from the
+--          extra free bolts. extraHits = extra attacks that land a second.
 --   best = { row, choice, cell } (highest steady DPS added, a weapon buff row)
 --   why  = { WFT = "...", FTT = "..." } for totems that couldn't be tested
---   info = { strike, strikeWhy, searing, searingWhy, maelstrom, maelstromWhy, flurry }
+--   info = { strike, strikeWhy, searing, searingWhy, maelstrom, maelstromWhy,
+--            dev, devWhy, base = the no buff/no totem cell's numbers }
+--
+-- Every cell is worked out on its own, because Windfury changes how often
+-- you crit (Devastation) and how fast you swing (Flurry):
+--   1. start from your melee crit
+--   2. swing speed with Flurry (crits from swings AND extra attacks)
+--   3. melee hits a second -> Maelstrom bolts a second
+--   4. bolts + Earth Shock -> Devastation -> more melee crit -> back to 2
+-- Three rounds is plenty (the numbers stop moving).
 function SU.Compare(q)
-    local IM = ns.ImbueMath
+    local IM, H = ns.ImbueMath, ns.HitCrit
     local rows, why = {}, {}
     local w = q.weapon
     if not (w and w.min and w.speed and w.speed > 0) then return rows, nil, { all = "no weapon found" }, {} end
@@ -101,15 +152,63 @@ function SU.Compare(q)
     info.strike, info.strikeWhy = SU.Strike(q)
     info.searing, info.searingWhy = SU.Searing(q)
     info.maelstrom, info.maelstromWhy = SU.Maelstrom(q)
-    -- Flurry (if you have it) makes you swing more often.
-    info.flurry = ns.HitCrit.FlurryFactor(q)
-    local swingsPerSec = info.flurry / w.speed
+    info.dev, info.devWhy = SU.Devastation(q)
     local strikeRate = info.strike and info.strike.rate or 0
+    local mw, dev = info.maelstrom, info.dev
+    local crit0 = q.meleeCrit or 0
 
-    IM.override = nil
-    local ok0 = pcall(IM.Compare, q)
-    local ctx0 = IM.lastCtx
-    if not (ok0 and ctx0) then return rows, nil, { all = "couldn't work it out" }, info end
+    -- One IM.Compare run at a given melee crit with a totem (flag) on.
+    -- Returns ok, list, ctx.
+    local function runAt(critPct, flag)
+        local qc = setmetatable({ meleeCrit = critPct }, { __index = q })
+        IM.override = flag and { [flag] = true } or nil
+        local ok, list = pcall(IM.Compare, qc)
+        local ctx = IM.lastCtx
+        IM.override = nil
+        return ok and ctx and true or false, list, ctx, qc
+    end
+
+    -- The whole cell, worked out round by round (see above).
+    -- key = weapon buff key or nil, choice = SU.CHOICES entry.
+    local function solve(key, choice)
+        local extra, last = 0, nil
+        for _ = 1, 3 do
+            local ok, list, ctx, qc = runAt(crit0 + extra, choice.flag)
+            if not ok then return nil end
+            local e
+            if key then for _, x in ipairs(list) do if x.key == key then e = x end end end
+            if key and not (e and e.calc) then return nil, e end
+            local procs = {}
+            if choice.key == "WFT" and ctx.totem then procs[#procs + 1] = ctx.totem end
+            local im = e and IM.Data(e.key, e.rank)
+            if key == "WF" and im then procs[#procs + 1] = { chance = im.chance, attacks = im.attacks or 2 } end
+            local fl, _, up = H.FlurryFactorWith(qc, crit0 + extra, procs, ctx.land)
+            local sps = fl / w.speed
+            local perHit = 0
+            for _, pr in ipairs(procs) do
+                if pr.chance then perHit = perHit + ctx.land * pr.chance / 100 * (pr.attacks or 1) * ctx.land end
+            end
+            local hits = (sps + strikeRate) * ctx.land
+            local extraHits = perHit * (sps + strikeRate)
+            local bolts = mw and (hits + extraHits) * mw.chance / 100 / mw.stacks or 0
+            last = {
+                ctx = ctx, e = e, im = im, qc = qc, procs = procs,
+                perSwing = ctx.base + (e and e.calc.perSwing or 0),
+                sps = sps, flurry = fl, flurryUp = up, extraHits = extraHits,
+                bolts = bolts, crit = crit0 + extra, devCrit = extra,
+            }
+            local nextExtra = devCrit(dev, bolts)
+            if math.abs(nextExtra - extra) < 1e-4 then break end
+            extra = nextExtra
+        end
+        return last
+    end
+
+    -- The starting point: no weapon buff, no totem.
+    local b0 = solve(nil, SU.CHOICES[1])
+    if not b0 then return rows, nil, { all = "couldn't work it out" }, info end
+    info.base = b0
+    info.flurry = b0.flurry
 
     local byKey = {}
     local none = { buff = "none", buffName = "No weapon buff", cells = {} }
@@ -120,54 +219,44 @@ function SU.Compare(q)
         byKey[key] = row
     end
 
-    -- procs = the extra-attack chances on this setup (Windfury Weapon,
-    -- Windfury Totem). Each swing (and Stormstrike, if counted) that lands
-    -- can set one off, and each extra attack that lands can give a stack.
-    local function cell(gain, choice, burst, calc, procs, land)
-        local c = { swing = gain * swingsPerSec, strike = gain * strikeRate, burst = burst, calc = calc }
+    local function cell(r, choice, burst)
+        local c = { burst = burst, calc = r.e and r.e.calc, flurry = r.flurry, flurryUp = r.flurryUp,
+            devCrit = r.devCrit, crit = r.crit, extraHits = r.extraHits }
+        c.swing = r.perSwing * r.sps - b0.perSwing * b0.sps
+        c.strike = (r.perSwing - b0.perSwing) * strikeRate
         c.searing = (choice.key ~= "FTT" and info.searing) and info.searing.dps or 0
-        local perHit = 0
-        for _, pr in ipairs(procs or {}) do
-            if pr.chance then perHit = perHit + land * pr.chance / 100 * (pr.attacks or 1) * land end
-        end
-        c.extraHits = perHit * (swingsPerSec + strikeRate)
-        local mw = info.maelstrom
-        c.maelstrom = mw and c.extraHits * mw.chance / 100 / mw.stacks * mw.per or 0
-        c.boltsPerMin = mw and c.extraHits * mw.chance / 100 / mw.stacks * 60 or 0
+        c.boltsPerMin = (r.bolts - b0.bolts) * 60
+        c.maelstrom = mw and (r.bolts - b0.bolts) * mw.per or 0
         c.dps = c.swing + c.strike + c.searing + c.maelstrom
         return c
     end
 
     for _, choice in ipairs(SU.CHOICES) do
-        IM.override = choice.flag and { [choice.flag] = true } or nil
-        local ok, list = pcall(IM.Compare, q)
-        local ctx = IM.lastCtx
-        IM.override = nil
-        local have = ok and ctx and (choice.key == "none" or (choice.key == "WFT" and ctx.totem) or (choice.key == "FTT" and ctx.ftTotem))
+        local ok, list, ctx = runAt(crit0, choice.flag)
+        local have = ok and (choice.key == "none" or (choice.key == "WFT" and ctx.totem) or (choice.key == "FTT" and ctx.ftTotem))
         if not have then
-            why[choice.key] = ok and ctx and (choice.key == "WFT" and ctx.totemWhy or ctx.ftTotemWhy) or "couldn't test it"
+            why[choice.key] = ok and (choice.key == "WFT" and ctx.totemWhy or ctx.ftTotemWhy) or "couldn't test it"
         else
             local use = choice.key ~= "none" and choice.key or nil
-            local totemProcs = (choice.key == "WFT" and ctx.totem) and { ctx.totem } or {}
             -- The totem on its own (no weapon buff).
-            none.cells[choice.key] = cell(ctx.base - ctx0.base, choice, IM.Burst(q, ctx, nil, nil, use), nil, totemProcs, ctx.land)
+            local r = solve(nil, choice)
+            if r then none.cells[choice.key] = cell(r, choice, IM.Burst(r.qc, r.ctx, nil, nil, use)) end
             for _, e in ipairs(list) do
                 local row = byKey[e.key]
                 if row then
                     row.reason = e.reason
                     if e.calc then
-                        local im = IM.Data(e.key, e.rank)
-                        local procs = { totemProcs[1] }
-                        if e.key == "WF" and im then procs[#procs + 1] = { chance = im.chance, attacks = im.attacks or 2 } end
-                        -- e.calc.perSwing is on top of the totem; add the totem's part back.
-                        row.cells[choice.key] = cell(e.calc.perSwing + ctx.base - ctx0.base, choice,
-                            im and IM.Burst(q, ctx, e.key, im, use), e.calc, procs, ctx.land)
+                        local rr = solve(e.key, choice)
+                        if rr then
+                            row.cells[choice.key] = cell(rr, choice, rr.im and IM.Burst(rr.qc, rr.ctx, e.key, rr.im, use))
+                        end
                     end
                 end
             end
         end
     end
     -- Put the plain numbers back (Compare remembers its last run).
+    IM.override = nil
     pcall(IM.Compare, q)
 
     local best
