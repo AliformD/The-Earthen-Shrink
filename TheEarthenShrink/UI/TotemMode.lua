@@ -137,7 +137,7 @@ local function buildRow(i, el)
 
     r:EnableMouse(true)
     r:SetScript("OnEnter", function(self) Tab().ShowLiveTooltip(self, el, "ANCHOR_RIGHT") end)
-    r:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    r:SetScript("OnLeave", function() Tab().HideLiveTooltip() end)
     -- Clicks and drags on a row move the whole box (rows catch the mouse
     -- for the tooltip, so pass the drag on).
     r:RegisterForDrag("LeftButton")

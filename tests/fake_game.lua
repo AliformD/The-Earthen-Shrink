@@ -952,6 +952,56 @@ SlashCmdList.THEEARTHENSHRINK("totemtest clear")
 assert(not TT.Summary("MST"))
 print("totem timer tests passed")
 
+-- Mana ticks merged with regen, Restorative Totems, live tooltip (v0.26.0) -----
+do
+  TT.Clear()
+  local oldRegen = GetManaRegen
+  GetManaRegen = function() return 7.5, 7.5 end   -- made up: 15 mana per 2 sec regen tick
+  drop(3, 5675, "Mana Spring Totem")
+  local r = TT.Active("Water")
+  assert(r.isMana and r.perTick == 4, "mana totem")
+  -- tick + regen in one jump (4 + 15)
+  step(2); tick(19)
+  assert(r.ticks == 1, "tick merged with regen counted")
+  -- regen alone (15): not a tick
+  step(1); tick(15)
+  assert(r.ticks == 1, "regen alone is not a tick")
+  -- Restorative Totems 5/5: 5 mana instead of 4, alone
+  step(1); tick(5)
+  assert(r.ticks == 2 and r.seenPerTick == 5, "+25% talent tick counted, amount learned")
+  -- two tick-sized gains 0.3 sec apart: only one counts
+  step(2); tick(4); step(0.3); tick(4)
+  assert(r.ticks == 3, "one tick per 2 sec")
+  -- the box row and the tooltip show the ticks
+  SlashCmdList.THEEARTHENSHRINK("tm")
+  local info = ns.Tabs.totems.LiveInfo("Water")
+  assert(info.tickText == "3/10", "row tick text " .. tostring(info.tickText))
+  -- live tooltip: redraws while hovered, stops when the owner changes
+  local Tab = ns.Tabs.totems
+  local owner = CreateFrame("Frame")
+  local tipOwner
+  GameTooltip.SetOwner = function(_, o) tipOwner = o end
+  GameTooltip.GetOwner = function() return tipOwner end
+  GameTooltip.ClearLines = function() tlines = {} end
+  tlines = {}
+  Tab.ShowLiveTooltip(owner, "Water")
+  local function tipHas(txt) for _, l in ipairs(tlines) do if tostring(l):find(txt, 1, true) then return true end end end
+  assert(tipHas("Ticks seen  ||  3 of"), "ticks line filled")
+  step(2); tick(4)
+  Tab.liveFrame._scripts.OnUpdate(Tab.liveFrame, 0.5)
+  assert(tipHas("Ticks seen  ||  4 of"), "tooltip redrawn with the new tick")
+  for _, l in ipairs(tlines) do print("   live tt:", l) end
+  tipOwner = CreateFrame("Frame")   -- something else took the tooltip
+  Tab.liveFrame._scripts.OnUpdate(Tab.liveFrame, 0.5)
+  assert(not Tab.liveFrame._scripts.OnUpdate, "live redraw stops by itself")
+  Tab.ShowLiveTooltip(owner, "Water"); Tab.HideLiveTooltip()
+  assert(not Tab.liveFrame._scripts.OnUpdate, "stops on mouse leave")
+  SlashCmdList.THEEARTHENSHRINK("tm")
+  GetManaRegen = oldRegen
+  TT.Clear()
+  print("mana tick + live tooltip tests passed")
+end
+
 -- Totem mode (the small totem box) --------------------------------------------
 do
   function GetRealmName() return "Forever" end

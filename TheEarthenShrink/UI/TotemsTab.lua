@@ -71,31 +71,56 @@ function T.LiveInfo(el)
     info.color = col
     info.short = rec.name:gsub(" Totem$", "")
     info.timeText = left and (ns.fmt(left, 0) .. "s") or (ns.fmt(age, 0) .. "s")
-    if rec.payoffTicks then info.tickText = ("%d/%d"):format(rec.ticks or 0, rec.payoffTicks) end
+    if rec.payoffTicks then info.tickText = ("%d/%d"):format(rec.ticks or 0, rec.payoffTicks)
+    elseif rec.isMana then info.tickText = "?" end   -- mana totem, but we couldn't read its amount
     return info
 end
 T.ELEMENT_COLOR = ELEMENT_COLOR
 T.ELEMENTS = ELEMENTS
 
--- The hover tooltip for one element's bar (used by both windows).
-function T.ShowLiveTooltip(owner, el, anchor)
-    local rec = TR().Active(el)
+-- The mana-tick lines for a Mana Spring (or other mana) totem.
+local function manaLines(rec, age)
+    local L = {}
+    if not rec.perTick then
+        L[#L + 1] = { "Ticks seen", "can't count" }
+        L[#L + 1] = "The addon couldn't read how much mana this totem gives (its tooltip didn't load). Open the Spells tab once, then drop the totem again."
+        return L
+    end
+    local expected = rec.interval and rec.interval > 0 and math.floor(age / rec.interval) or nil
+    L[#L + 1] = { "Ticks seen", expected and ("%d of %d so far"):format(rec.ticks or 0, expected) or tostring(rec.ticks or 0) }
+    L[#L + 1] = { "Mana per tick", rec.seenPerTick and rec.seenPerTick ~= math.floor(rec.perTick + 0.5)
+        and ("%s (tooltip says %s)"):format(ns.fmt(rec.seenPerTick), ns.fmt(rec.perTick)) or ns.fmt(rec.perTick) }
+    L[#L + 1] = { "Mana back so far", ns.fmt(rec.gained or 0) .. " of " .. ns.fmt(rec.cost or 0) .. " spent" }
+    if (rec.fullSec or 0) >= 1 then
+        L[#L + 1] = { "Time at full mana", ns.fmt(rec.fullSec, 0) .. " sec" }
+    end
+    if rec.manaHidden or (rec.hiddenSec or 0) >= 1 then
+        L[#L + 1] = "The game hid your mana for a while (combat), so ticks then couldn't be counted."
+    end
+    if expected and expected > (rec.ticks or 0) and (rec.fullSec or 0) >= 1 then
+        L[#L + 1] = "Missing ticks: a tick on full mana gives nothing, so the addon can't see it."
+    end
+    return L
+end
+
+-- Fills GameTooltip for one element. Called on hover, and again every half
+-- second while the mouse stays there, so the numbers keep moving.
+local function fillLiveTooltip(el)
+    local rec, age = TR().Active(el)
     local key = rec and rec.key or (el == "Water" and "MST") or nil
-    GameTooltip:SetOwner(owner, anchor or "ANCHOR_BOTTOM")
     GameTooltip:AddLine(rec and rec.name or (el .. " totems"), 1, 1, 1)
     if rec then
-        local _, age, left = TR().Active(el)
+        local _, _, left = TR().Active(el)
         W.AddMath(GameTooltip, {
             { "Down for", ns.fmt(age, 1) .. " sec" },
             { "Time left", left and (ns.fmt(left, 1) .. " sec") or "?" },
             { "Duration from", rec.durationFrom or "unknown" },
-            rec.perTick and { "Ticks seen", ("%d (pays off at %d)"):format(rec.ticks or 0, rec.payoffTicks or 0) } or "",
-            rec.perTick and { "Mana back so far", ns.fmt(rec.gained or 0) .. " of " .. ns.fmt(rec.cost or 0) .. " spent" } or "",
         })
+        if rec.isMana or rec.perTick then W.AddMath(GameTooltip, manaLines(rec, age)) end
         if rec.payoffTicks then
             local paid = (rec.ticks or 0) >= rec.payoffTicks
             GameTooltip:AddLine(paid and "Paid for itself: everything from now on is free mana."
-                or ("Not paid off yet: %d more ticks to go."):format(rec.payoffTicks - (rec.ticks or 0)),
+                or ("Not paid off yet: %d more ticks to go (pays off at %d)."):format(rec.payoffTicks - (rec.ticks or 0), rec.payoffTicks),
                 paid and 0.12 or 1, paid and 1 or 0.82, 0, true)
         end
         local wasted = TR().wastedNow
@@ -109,7 +134,45 @@ function T.ShowLiveTooltip(owner, el, anchor)
         W.AddMath(GameTooltip, TR().TooltipLines(key))
     end
     W.AddNote(GameTooltip, "The white line on the bar is where the totem has paid back its mana. The bar turns green after that.")
+end
+
+-- Live tooltip: while you hover a bar, redraw the tooltip every 0.5 sec.
+-- (C#: like a Timer that only runs while the mouse is over the bar.)
+-- It stops by itself as soon as the tooltip belongs to something else.
+local live = { owner = nil, el = nil, acc = 0 }
+local liveFrame = CreateFrame("Frame")
+T.liveFrame = liveFrame   -- so the test file can run it by hand
+T.LIVE_STEP = 0.5
+
+local function liveUpdate(_, elapsed)
+    live.acc = live.acc + (elapsed or T.LIVE_STEP)
+    if live.acc < T.LIVE_STEP then return end
+    live.acc = 0
+    local tip = GameTooltip
+    if not live.owner or not tip:IsShown() or tip:GetOwner() ~= live.owner then
+        live.owner = nil
+        liveFrame:SetScript("OnUpdate", nil)
+        return
+    end
+    tip:ClearLines()
+    fillLiveTooltip(live.el)
+    tip:Show()
+end
+
+-- The hover tooltip for one element's bar (used by both windows).
+function T.ShowLiveTooltip(owner, el, anchor)
+    GameTooltip:SetOwner(owner, anchor or "ANCHOR_BOTTOM")
+    fillLiveTooltip(el)
     GameTooltip:Show()
+    live.owner, live.el, live.acc = owner, el, 0
+    liveFrame:SetScript("OnUpdate", liveUpdate)
+end
+
+-- Mouse left the bar: hide the tooltip and stop redrawing it.
+function T.HideLiveTooltip()
+    live.owner = nil
+    liveFrame:SetScript("OnUpdate", nil)
+    GameTooltip:Hide()
 end
 
 local function updateBar(b)
@@ -194,7 +257,7 @@ function T.BuildLive(page, width)
         b.mark = mark
         b:EnableMouse(true)
         b:SetScript("OnEnter", function(self) T.ShowLiveTooltip(self, el) end)
-        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        b:SetScript("OnLeave", function() T.HideLiveTooltip() end)
         page.bars[i] = b
     end
 

@@ -70,6 +70,14 @@ The big window is too big to keep open in a fight. Totem mode shrinks the addon 
 - **Move it:** drag it anywhere (when it isn't locked), so it doesn't sit on top of your other addons.
 - Settings are saved for each character on its own.
 
+## Mana ticks and live tooltips (v0.26.0)
+
+- **Live tooltips:** hover a totem bar (Totems tab or the small box) and keep the mouse there: the tooltip redraws every half second, so time left and ticks keep counting.
+- **Better Mana Spring tick counting.** Forever gives addons no combat log, so the addon watches your mana number. A jump counts as a tick when the extra mana is the totem's amount, also when the tick lands together with your normal regen (it takes away your regen from `GetManaRegen`), and also with up to +30% from Restorative Totems. Only one tick per 2 seconds counts.
+- **Right rank:** when a totem comes from Call of the Elements, the addon now takes the highest rank you really know (before it took the highest rank for your level, which could be one you don't have, and then the ticks line stayed empty).
+- The tooltip now shows ticks seen out of ticks so far (like `6 of 7 so far`), mana per tick (what the game really gave if that differs from the tooltip), time at full mana, and a line if the game hid your mana in combat.
+- `/es totemtest` now also prints every mana gain that was NOT counted as a tick, and why.
+
 ## Shaman patch (v0.14.0)
 
 The shaman changes are live (Angel saw them in game on 2026-11-13). What changed in the addon:
