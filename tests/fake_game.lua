@@ -1030,6 +1030,46 @@ do
   fire("UNIT_POWER_FREQUENT", "player", "MANA")
   assert(r3.ticks == 7, "secret mana adds nothing")
   UnitPower, C_UnitAuras.GetAuraDataBySpellName, issecretvalue = oldUP, oldAura, nil
+  -- v0.28.0: buff time for every buff totem, and Totemic Recall log
+  do
+    local oldName, oldAura2 = C_Spell.GetSpellName, C_UnitAuras.GetAuraDataBySpellName
+    C_Spell.GetSpellName = function(id) return ({ [5675] = "Mana Spring Totem", [8512] = "Windfury Totem", [8075] = "Strength of Earth Totem", [8071] = "Stoneskin Totem", [36936] = "Totemic Recall" })[id] end
+    local buffs = {}
+    C_UnitAuras.GetAuraDataBySpellName = function(u, name) if buffs[name] then return { name = name } end end
+    local list = {}
+    C_UnitAuras.GetAuraDataByIndex = function(u, i) local n = list[i]; if n then return { name = n } end end
+    TOTEMS = {}
+    drop(4, 8512, "Windfury Totem")
+    drop(2, 8075, "Strength of Earth Totem")
+    buffs["Windfury Totem"] = true; buffs["Strength of Earth"] = true
+    step(10)
+    buffs["Windfury Totem"] = nil; buffs["Strength of Earth"] = nil
+    step(10)
+    local wf, soe = TT.Active("Air"), TT.Active("Earth")
+    assert(math.abs(wf.auraSec - 10) < 0.3 and math.abs(soe.auraSec - 10) < 0.3, "half the time with the buff")
+    assert(ns.db().totemBuffName.SOE == "Strength of Earth", "buff name without Totem learned")
+    local info = ns.Tabs.totems.LiveInfo("Air")
+    assert(info.tickText == "50%", "row shows buff % " .. tostring(info.tickText))
+    -- a buff with another name, found by looking through all buffs
+    TOTEMS[2] = nil; fire("PLAYER_TOTEM_UPDATE", 2)
+    drop(2, 8071, "Stoneskin Totem")
+    list = { "Power Word: Fortitude", "Stoneskin Effect" }
+    step(2.2)
+    assert(ns.db().totemBuffName.SKT == "Stoneskin Effect" and TT.Active("Earth").auraSec > 0, "found by scanning buffs")
+    -- Totemic Recall: logged with the totems and about 25% mana back
+    fire("UNIT_SPELLCAST_SUCCEEDED", "player", "c", 36936)
+    local rl = ns.db().recallLog
+    assert(#rl == 1 and #rl[1].totems >= 2 and rl[1].refund > 0, "recall logged")
+    assert(not TT.Active("Air"), "recall ends the totems")
+    local sum = TT.TooltipLines("WFT")
+    local txt = {}
+    for _, l in ipairs(sum) do txt[#txt + 1] = type(l) == "table" and (l[1] .. " = " .. l[2]) or l end
+    print("   WFT log:", table.concat(txt, " / "))
+    assert(table.concat(txt, " / "):find("You had its buff = 45%% of the time"), "log shows buff %")
+    for _, l in ipairs(TT.RecallLines()) do print("   recall:", type(l) == "table" and (l[1] .. " = " .. l[2]) or l) end
+    C_Spell.GetSpellName, C_UnitAuras.GetAuraDataBySpellName, C_UnitAuras.GetAuraDataByIndex = oldName, oldAura2, nil
+    TOTEMS = {}
+  end
   print("mana tick + live tooltip tests passed")
 end
 
