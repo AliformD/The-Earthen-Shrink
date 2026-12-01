@@ -198,6 +198,107 @@ local function finish(el, reason)
     ns.refresh("totemlog")
 end
 
+---------------------------------------------------------------------------
+-- Totem buffs (v0.28.0): is the buff of this totem on you right now?
+---------------------------------------------------------------------------
+-- Forever hides your mana from addons, but it shows totem buffs on you
+-- (Angel's log: a "Mana Spring" buff while in range). So for every totem
+-- that gives a buff, we time how long its buff was really on you.
+-- The buff's name is not always the totem's name ("Mana Spring Totem" gives
+-- "Mana Spring"), so we try the totem name, then the name without "Totem",
+-- then look through all your buffs for one that has that name in it. The
+-- name we find is remembered (db.totemBuffName) for next time.
+
+-- Totems that give you a buff (damage totems like Searing don't).
+local BUFF_KINDS = { buff = true, mana = true, heal = true }
+T.BUFF_KINDS = BUFF_KINDS
+
+local function auraByName(name)
+    if not (C_UnitAuras and C_UnitAuras.GetAuraDataBySpellName) then return nil end
+    return ns.clean(ns.try(C_UnitAuras.GetAuraDataBySpellName, "player", name, "HELPFUL"))
+end
+
+local lastScan = {}   -- lastScan[key] = GetTime() of the last full buff scan
+
+local function findBuff(rec)
+    local db = ns.db()
+    db.totemBuffName = db.totemBuffName or {}
+    local known = db.totemBuffName[rec.key]
+    if known and auraByName(known) then return true end
+    local base = rec.name:gsub(" Totem$", "")
+    for _, n in ipairs({ rec.name, base }) do
+        if n ~= known and auraByName(n) then db.totemBuffName[rec.key] = n return true end
+    end
+    -- Look through all buffs, at most once a second per totem (it's slower).
+    local now = GetTime()
+    if lastScan[rec.key] and now - lastScan[rec.key] < 1 then return false end
+    lastScan[rec.key] = now
+    if not (C_UnitAuras and C_UnitAuras.GetAuraDataByIndex) then return false end
+    for i = 1, 40 do
+        local a = ns.clean(ns.try(C_UnitAuras.GetAuraDataByIndex, "player", i, "HELPFUL"))
+        if not a then break end
+        local n = ns.clean(a.name)
+        if type(n) == "string" and n:find(base, 1, true) then
+            db.totemBuffName[rec.key] = n
+            note(("%s gives the buff \"%s\""):format(rec.name, n))
+            return true
+        end
+    end
+    return false
+end
+T.FindBuff = findBuff
+
+---------------------------------------------------------------------------
+-- Totemic Recall log (v0.28.0)
+---------------------------------------------------------------------------
+-- Every Totemic Recall: when, which totems came back, how much of their time
+-- was left, and about how much mana you got back (25% of their cost, see
+-- Math/Totems.lua RULES.recallRefund).
+
+function T.LogRecall()
+    local db = ns.db()
+    db.recallLog = db.recallLog or {}
+    local refundPct = ns.TotemMath and ns.TotemMath.RULES and ns.TotemMath.RULES.recallRefund or 0.25
+    local e = { when = time and time() or nil, totems = {}, refund = 0 }
+    for _, rec in pairs(active) do
+        local age = GetTime() - rec.start
+        local left = rec.duration and math.max(0, rec.duration - age) or nil
+        e.totems[#e.totems + 1] = { name = rec.name, left = left and math.floor(left + 0.5) or nil }
+        e.refund = e.refund + (rec.cost or 0) * refundPct
+    end
+    e.refund = math.floor(e.refund + 0.5)
+    table.sort(e.totems, function(a, b) return a.name < b.name end)
+    local L = db.recallLog
+    L[#L + 1] = e
+    while #L > T.KEEP do table.remove(L, 1) end
+    note(("Totemic Recall: %d totems back, about %d mana back"):format(#e.totems, e.refund))
+    return e
+end
+
+-- Lines for a tooltip about your Totemic Recall use.
+function T.RecallLines()
+    local L = ns.db().recallLog or {}
+    if #L == 0 then return { "No Totemic Recall logged yet. Use it when you're done with your totems to get some mana back." } end
+    local f = ns.fmt
+    local refund, withTotems = 0, 0
+    for _, e in ipairs(L) do
+        refund = refund + (e.refund or 0)
+        if #(e.totems or {}) > 0 then withTotems = withTotems + 1 end
+    end
+    local out = {
+        { "Totemic Recall used", tostring(#L) .. (#L >= T.KEEP and (" (last " .. T.KEEP .. ")") or "") },
+        { "Mana back (about)", f(refund) .. " total, " .. f(refund / #L, 0) .. " each time" },
+    }
+    if withTotems < #L then
+        out[#out + 1] = { "Used with no totems down", tostring(#L - withTotems) }
+    end
+    local last = L[#L]
+    local names = {}
+    for _, t in ipairs(last.totems or {}) do names[#names + 1] = t.name:gsub(" Totem$", "") .. (t.left and (" (" .. t.left .. "s left)") or "") end
+    out[#out + 1] = { "Last time", #names > 0 and table.concat(names, ", ") or "no totems down" }
+    return out
+end
+
 local function start(spell, rank, how, gameStart, gameDuration)
     local el = spell.element
     local old = active[el]
@@ -215,6 +316,7 @@ local function start(spell, rank, how, gameStart, gameDuration)
         ticks = 0, gained = 0, auraSec = 0, fullSec = 0, hiddenSec = 0,
         how = how,
         isMana = spell.totem == "mana" or nil,
+        buffKind = BUFF_KINDS[spell.totem] or nil,
     }
     if spell.totem == "mana" and t.mana then
         rec.perTick = t.manaIsPercent and (maxMana() or 0) * t.mana / 100 or t.mana
@@ -245,6 +347,7 @@ ns.on("UNIT_SPELLCAST_SUCCEEDED", function(unit, _, spellID)
     local name = ns.clean(ns.try(C_Spell and C_Spell.GetSpellName, id))
     if not name then return end
     if name == "Totemic Recall" then
+        T.LogRecall()
         for el in pairs(active) do finish(el, "recalled") end
         return
     end
@@ -450,13 +553,17 @@ local function onUpdate(_, elapsed)
     for el, rec in pairs(active) do
         any = true
         local age = now - rec.start
-        if rec.perTick then
-            -- 4. Is there a "Mana Spring" buff on you? (We only count it if the game shows one.)
-            local aura = C_UnitAuras and ns.clean(ns.try(C_UnitAuras.GetAuraDataBySpellName, "player", "Mana Spring", "HELPFUL"))
-            if aura then rec.auraSec = rec.auraSec + dt; rec.auraSeen = true end
+        -- 4. Is this totem's buff on you? (Only totems that give a buff.)
+        local aura, aurasHidden = false, false
+        if rec.buffKind then
+            aura = findBuff(rec)
+            if aura then rec.auraSec = (rec.auraSec or 0) + dt; rec.auraSeen = true end
             -- Can the addon see buffs right now? (Forever can hide them in combat.)
-            local aurasHidden = C_Secrets and C_Secrets.ShouldAurasBeSecret and ns.clean(ns.try(C_Secrets.ShouldAurasBeSecret)) or false
-            if aurasHidden then rec.auraHiddenSec = (rec.auraHiddenSec or 0) + dt end
+            aurasHidden = C_Secrets and C_Secrets.ShouldAurasBeSecret and ns.clean(ns.try(C_Secrets.ShouldAurasBeSecret)) or false
+            if aurasHidden and not aura then rec.auraHiddenSec = (rec.auraHiddenSec or 0) + dt end
+            rec.buffChecked = (rec.buffChecked or 0) + dt
+        end
+        if rec.perTick then
             -- v0.27.0: count ticks from the buff. Forever hides your mana
             -- number from addons (Angel's /es manatest: UnitPower is secret,
             -- even out of combat), but it does show a "Mana Spring" buff
@@ -519,8 +626,16 @@ function T.Summary(key)
     if #list == 0 then return nil end
     local s = { n = #list, lived = 0, full = 0, paidTime = 0, paidTicks = 0, withPayoff = 0,
                 ticks = 0, gained = 0, spent = 0, tickDrops = 0, reasons = {}, list = list }
+    s.buffSec, s.buffLived, s.buffDrops = 0, 0, 0
     for _, r in ipairs(list) do
         s.lived = s.lived + (r.lived or 0)
+        -- Buff time: only drops where we looked for the buff (v0.28.0, or
+        -- Mana Spring since v0.13 which always looked).
+        if r.buffChecked or r.auraSeen or (r.key == "MST" and r.auraSec) then
+            s.buffDrops = s.buffDrops + 1
+            s.buffSec = s.buffSec + (r.auraSec or 0)
+            s.buffLived = s.buffLived + (r.lived or 0)
+        end
         if r.reason == "ranout" then s.full = s.full + 1 end
         s.reasons[r.reason or "?"] = (s.reasons[r.reason or "?"] or 0) + 1
         if r.payoffTicks then
@@ -572,6 +687,17 @@ function T.TooltipLines(key)
     L[#L + 1] = { "Drops logged", tostring(s.n) .. (s.n >= T.KEEP and (" (last " .. T.KEEP .. ")") or "") }
     L[#L + 1] = { "Average time it stayed down", f(s.avgLived, 1) .. " sec" .. (s.duration and (" of " .. f(s.duration)) or "") }
     L[#L + 1] = { "Ran its full time", ("%d of %d (%d%%)"):format(s.full, s.n, pct(s.full, s.n)) }
+    if s.buffDrops > 0 then
+        if s.buffSec > 0 then
+            L[#L + 1] = { "You had its buff", ("%d%% of the time (%d drops)"):format(pct(s.buffSec, s.buffLived), s.buffDrops) }
+        else
+            L[#L + 1] = { "You had its buff", "never seen" }
+            L[#L + 1] = "If this stays at never, Forever doesn't show a buff for this totem."
+        end
+    end
+    if s.reasons.recalled then
+        L[#L + 1] = { "Picked up with Totemic Recall", ("%d of %d"):format(s.reasons.recalled, s.n) }
+    end
     if s.withPayoff > 0 then
         L[#L + 1] = " "
         L[#L + 1] = { "Mana cost", f(s.cost) }
@@ -591,6 +717,9 @@ function T.TooltipLines(key)
     for i = #s.list, math.max(1, #s.list - 7), -1 do
         local r = s.list[i]
         local right = f(r.lived or 0, 1) .. " sec"
+        if (r.buffChecked or r.auraSeen) and (r.lived or 0) > 0 then
+            right = right .. (" · buff %d%%"):format(pct(r.auraSec or 0, r.lived))
+        end
         if r.payoffTicks then
             right = right .. (" · %d ticks"):format(r.ticks or 0)
             local paid = (s.ticksWork and r.paidByTicks) or (not s.ticksWork and r.paidByTime)
