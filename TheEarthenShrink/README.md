@@ -80,6 +80,12 @@ The big window is too big to keep open in a fight. Totem mode shrinks the addon 
 
 **v0.26.1 (finding out why ticks show 0):** in game, the addon saw 0 ticks while standing on the totem. Now, while a Mana Spring is down, the addon writes every mana change it sees (and whether the game hid the number) to its saved file, and also checks your mana 10 times a second in case the game sends no event. `/es manatest` prints what the addon can see of your mana right now and the last 15 changes. `/es manatest clear` empties the list.
 
+## Mana Spring ticks from the buff (v0.27.0)
+
+`/es manatest` in game showed it: **Forever hides your mana number from addons**, even out of combat (`UnitPower` is a secret value, `C_Secrets.ShouldUnitPowerBeSecret` says true). The blue bar can show it, but no addon can do math with it. So ticks can't be read from mana.
+
+What Forever does show is a **"Mana Spring" buff on you while you're in the totem's range**. So now: every 2 seconds after the totem lands (when it gives mana), if the buff is on you, that counts as one tick you got. The tooltip says "Ticks you got: 6 of 7 so far". This also counts a tick when your mana is full (the addon can't tell). If the game hides your buffs in combat, those ticks are listed as not counted. The mana recorder is off now; `/es manatest record` turns it on until `/reload`.
+
 ## Shaman patch (v0.14.0)
 
 The shaman changes are live (Angel saw them in game on 2026-11-13). What changed in the addon:

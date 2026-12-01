@@ -86,20 +86,14 @@ local function manaLines(rec, age)
         L[#L + 1] = "The addon couldn't read how much mana this totem gives (its tooltip didn't load). Open the Spells tab once, then drop the totem again."
         return L
     end
-    local expected = rec.interval and rec.interval > 0 and math.floor(age / rec.interval) or nil
-    L[#L + 1] = { "Ticks seen", expected and ("%d of %d so far"):format(rec.ticks or 0, expected) or tostring(rec.ticks or 0) }
-    L[#L + 1] = { "Mana per tick", rec.seenPerTick and rec.seenPerTick ~= math.floor(rec.perTick + 0.5)
-        and ("%s (tooltip says %s)"):format(ns.fmt(rec.seenPerTick), ns.fmt(rec.perTick)) or ns.fmt(rec.perTick) }
+    local expected = math.floor(age / (rec.interval or 2))
+    L[#L + 1] = { "Ticks you got", ("%d of %d so far"):format(rec.ticks or 0, expected) }
+    L[#L + 1] = { "Mana per tick", ns.fmt(rec.perTick) }
     L[#L + 1] = { "Mana back so far", ns.fmt(rec.gained or 0) .. " of " .. ns.fmt(rec.cost or 0) .. " spent" }
-    if (rec.fullSec or 0) >= 1 then
-        L[#L + 1] = { "Time at full mana", ns.fmt(rec.fullSec, 0) .. " sec" }
+    if (rec.missedHidden or 0) > 0 then
+        L[#L + 1] = ("%d ticks not counted: the game hid your buffs then (combat)."):format(rec.missedHidden)
     end
-    if rec.manaHidden or (rec.hiddenSec or 0) >= 1 then
-        L[#L + 1] = "The game hid your mana for a while (combat), so ticks then couldn't be counted."
-    end
-    if expected and expected > (rec.ticks or 0) and (rec.fullSec or 0) >= 1 then
-        L[#L + 1] = "Missing ticks: a tick on full mana gives nothing, so the addon can't see it."
-    end
+    L[#L + 1] = "Counted from the Mana Spring buff on you: in range = you got the tick. Forever hides your mana number from addons, so a tick on full mana still counts here."
     return L
 end
 

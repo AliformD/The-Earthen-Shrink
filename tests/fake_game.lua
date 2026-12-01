@@ -986,10 +986,10 @@ do
   tlines = {}
   Tab.ShowLiveTooltip(owner, "Water")
   local function tipHas(txt) for _, l in ipairs(tlines) do if tostring(l):find(txt, 1, true) then return true end end end
-  assert(tipHas("Ticks seen  ||  3 of"), "ticks line filled")
+  assert(tipHas("Ticks you got  ||  3 of"), "ticks line filled")
   step(2); tick(4)
   Tab.liveFrame._scripts.OnUpdate(Tab.liveFrame, 0.5)
-  assert(tipHas("Ticks seen  ||  4 of"), "tooltip redrawn with the new tick")
+  assert(tipHas("Ticks you got  ||  4 of"), "tooltip redrawn with the new tick")
   for _, l in ipairs(tlines) do print("   live tt:", l) end
   tipOwner = CreateFrame("Frame")   -- something else took the tooltip
   Tab.liveFrame._scripts.OnUpdate(Tab.liveFrame, 0.5)
@@ -999,7 +999,9 @@ do
   SlashCmdList.THEEARTHENSHRINK("tm")
   GetManaRegen = oldRegen
   TT.Clear()
-  -- mana recorder and /es manatest
+  -- mana recorder and /es manatest (off by default since v0.27.0)
+  SlashCmdList.THEEARTHENSHRINK("manatest record")
+  step(2); tick(4)
   local log = ns.db().manaLog
   assert(log and #log > 0 and log[#log].src == "UNIT_POWER_UPDATE", "mana changes recorded")
   -- a change with no event is caught by the poll
@@ -1010,6 +1012,24 @@ do
   SlashCmdList.THEEARTHENSHRINK("manatest")
   SlashCmdList.THEEARTHENSHRINK("manatest clear")
   assert(#ns.db().manaLog == 0)
+  SlashCmdList.THEEARTHENSHRINK("manatest record")
+  -- v0.27.0: Forever hides mana (secret), ticks come from the Mana Spring buff
+  C_UnitAuras = C_UnitAuras or {}
+  local oldUP, oldAura = UnitPower, C_UnitAuras.GetAuraDataBySpellName
+  local SECRET = {}
+  issecretvalue = function(v) return v == SECRET end
+  UnitPower = function() return SECRET end
+  local inRange = true
+  C_UnitAuras.GetAuraDataBySpellName = function(u, name) if inRange and name == "Mana Spring" then return { name = name } end end
+  drop(3, 5675, "Mana Spring Totem")
+  local r3 = TT.Active("Water")
+  step(10.05)
+  assert(r3.ticks == 5 and r3.gained == 20, "5 ticks in 10 sec from the buff, got " .. r3.ticks)
+  inRange = false; step(4); inRange = true; step(4)
+  assert(r3.ticks == 7, "out of range for 2 ticks, got " .. r3.ticks)
+  fire("UNIT_POWER_FREQUENT", "player", "MANA")
+  assert(r3.ticks == 7, "secret mana adds nothing")
+  UnitPower, C_UnitAuras.GetAuraDataBySpellName, issecretvalue = oldUP, oldAura, nil
   print("mana tick + live tooltip tests passed")
 end
 
@@ -1036,7 +1056,7 @@ do
   tlines = {}
   TM._rows[2]._scripts.OnEnter(TM._rows[2])
   local all = table.concat(tlines, " / ")
-  assert(all:find("Ticks seen") and all:find("Not paid off yet: 9 more"), all)
+  assert(all:find("Ticks you got") and all:find("Not paid off yet: 9 more"), all)
   -- Options: hide when no totem is down.
   SlashCmdList.THEEARTHENSHRINK("tm options")
   TM.ToggleOptions(false)

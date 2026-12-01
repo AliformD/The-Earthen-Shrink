@@ -360,8 +360,9 @@ end
 T.rawMana = rawMana
 
 local function record(source, value, up)
+    -- Only while /es manatest record is on (v0.27.0: we know the answer now).
+    if not T.recording then return end
     local rec = anyManaTotem()
-    if not rec and not T.recordAlways then return end
     local db = ns.db()
     db.manaLog = db.manaLog or {}
     local L = db.manaLog
@@ -399,7 +400,7 @@ local function onPower(unit, powerType, source)
     local dt = beforeAt and (t - beforeAt) or 2
     local full = maxMana()
     for _, rec in pairs(active) do
-        if rec.perTick and rec.perTick > 0 then
+        if rec.perTick and rec.perTick > 0 and not rec.tickByBuff then
             local gap = rec.lastTickAt and (t - rec.lastTickAt) or math.huge
             local minGap = (rec.interval or 2) * 0.6
             local extra
@@ -451,8 +452,32 @@ local function onUpdate(_, elapsed)
         local age = now - rec.start
         if rec.perTick then
             -- 4. Is there a "Mana Spring" buff on you? (We only count it if the game shows one.)
-            local aura = C_UnitAuras and ns.try(C_UnitAuras.GetAuraDataBySpellName, "player", "Mana Spring", "HELPFUL")
+            local aura = C_UnitAuras and ns.clean(ns.try(C_UnitAuras.GetAuraDataBySpellName, "player", "Mana Spring", "HELPFUL"))
             if aura then rec.auraSec = rec.auraSec + dt; rec.auraSeen = true end
+            -- Can the addon see buffs right now? (Forever can hide them in combat.)
+            local aurasHidden = C_Secrets and C_Secrets.ShouldAurasBeSecret and ns.clean(ns.try(C_Secrets.ShouldAurasBeSecret)) or false
+            if aurasHidden then rec.auraHiddenSec = (rec.auraHiddenSec or 0) + dt end
+            -- v0.27.0: count ticks from the buff. Forever hides your mana
+            -- number from addons (Angel's /es manatest: UnitPower is secret,
+            -- even out of combat), but it does show a "Mana Spring" buff
+            -- while you're in the totem's range. The totem gives mana every
+            -- 2 sec after it lands: at each of those moments, if the buff is
+            -- on you, that's one tick you got.
+            local every = rec.interval or 2
+            local pulse = math.floor(age / every)
+            rec.pulse = rec.pulse or 0
+            if pulse > rec.pulse then
+                for _ = rec.pulse + 1, pulse do
+                    if aura then
+                        rec.ticks = rec.ticks + 1
+                        rec.gained = rec.gained + rec.perTick
+                        rec.tickByBuff = true
+                    elseif aurasHidden then
+                        rec.missedHidden = (rec.missedHidden or 0) + 1
+                    end
+                end
+                rec.pulse = pulse
+            end
             if full and cur and cur >= full then rec.fullSec = rec.fullSec + dt end
             if not cur then rec.hiddenSec = rec.hiddenSec + dt end
         end
@@ -556,9 +581,9 @@ function T.TooltipLines(key)
         if s.ticksWork then
             L[#L + 1] = { "You really got enough ticks", ("%d of %d (%d%%)"):format(s.paidTicks, s.withPayoff, pct(s.paidTicks, s.withPayoff)) }
             L[#L + 1] = { "Mana back / mana spent", f(s.gained) .. " / " .. f(s.spent) }
-            L[#L + 1] = "Fewer ticks than time means you walked out of range, or you were at full mana (a tick on full mana gives nothing and can't be seen)."
+            L[#L + 1] = "Fewer ticks than time means you were out of range, or the game hid your buffs in combat."
         else
-            L[#L + 1] = "|cffff8000No mana ticks seen yet.|r Either you were at full mana, the game hid your mana in combat, or tick counting doesn't work in Forever. Type /es totemtest to check."
+            L[#L + 1] = "|cffff8000No ticks counted yet.|r Ticks are counted from the Mana Spring buff on you (from v0.27.0). Older drops show 0 because Forever hides your mana number from addons."
         end
     end
     L[#L + 1] = " "
@@ -586,6 +611,11 @@ end
 function T.ManaTest(arg)
     local db = ns.db()
     if arg == "clear" then db.manaLog = {} ns.say("mana log cleared.") return end
+    if arg == "record" then
+        T.recording = not T.recording
+        ns.say("mana recorder " .. (T.recording and "on (until /reload)." or "off."))
+        return
+    end
     local function show(label, fn, ...)
         if type(fn) ~= "function" then return label .. ": missing" end
         local ok, v = pcall(fn, ...)
