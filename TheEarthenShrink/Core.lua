@@ -6,7 +6,7 @@
 -- Think of it like a static class in C# that every file can add methods to.
 
 local ADDON, ns = ...
-ns.VERSION = "0.26.0"
+ns.VERSION = "0.26.1"
 
 ---------------------------------------------------------------------------
 -- Small helpers
@@ -254,6 +254,8 @@ SlashCmdList.THEEARTHENSHRINK = function(msg)
         ns.Minimap.Slash(msg:match("^minimap%s+(%a+)"))
     elseif msg == "tm" or msg:match("^tm%s") or msg == "totem" or msg:match("^totem%s") or msg == "totemmode" or msg:match("^totemmode%s") then
         ns.TotemMode.Slash(msg:match("^%a+%s+(.*)$"))
+    elseif msg == "manatest" or msg:match("^manatest%s") then
+        ns.TotemTracker.ManaTest(msg:match("^manatest%s+(%a+)"))
     elseif msg == "totemtest" or msg:match("^totemtest%s") then
         ns.TotemTracker.Slash(msg:match("^totemtest%s+(%a+)"))
     elseif msg == "buffs" then
@@ -263,6 +265,6 @@ SlashCmdList.THEEARTHENSHRINK = function(msg)
     elseif msg == "check" then
         ns.SpellData.PrintCheck()
     else
-        ns.say("commands: /es (open), /es spells, /es weapon, /es totems, /es tm (Totem mode), /es tm options, /es healing, /es sim, /es test, /es meter, /es changes, /es talents, /es buffs, /es inspect, /es check, /es minimap, /es minimap reset, /es sound, /es sound test, /es totemtest, /es totemtest clear, /es sptooltip on|off, /es swings 50, /es setup, /es searing, /es stormstrike, /es aoe 3, /es wastedwarn on|off, /es swing 1.7")
+        ns.say("commands: /es (open), /es spells, /es weapon, /es totems, /es tm (Totem mode), /es tm options, /es healing, /es sim, /es test, /es meter, /es changes, /es talents, /es buffs, /es inspect, /es check, /es minimap, /es minimap reset, /es sound, /es sound test, /es totemtest, /es totemtest clear, /es manatest, /es sptooltip on|off, /es swings 50, /es setup, /es searing, /es stormstrike, /es aoe 3, /es wastedwarn on|off, /es swing 1.7")
     end
 end

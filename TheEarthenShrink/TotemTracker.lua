@@ -340,11 +340,50 @@ local function looksLikeTick(extra, perTick)
     return extra >= perTick * 0.95 - 1 and extra <= perTick * 1.3 + 1
 end
 
-local function onPower(unit, powerType)
+-- Mana recorder (v0.26.1). While a mana totem is down, every mana change
+-- the addon sees is written to db.manaLog (last 150), so after a /reload we
+-- can read exactly what the game told the addon. /es manatest prints it.
+local function anyManaTotem()
+    for _, rec in pairs(active) do if rec.isMana then return rec end end
+end
+
+local function rawMana()
+    -- What UnitPower really gives back, without hiding secrets: "secret",
+    -- "nil", "error" or the number.
+    if type(UnitPower) ~= "function" then return "missing" end
+    local ok, v = pcall(UnitPower, "player", 0)
+    if not ok then return "error" end
+    if issecretvalue and issecretvalue(v) then return "secret" end
+    if v == nil then return "nil" end
+    return v
+end
+T.rawMana = rawMana
+
+local function record(source, value, up)
+    local rec = anyManaTotem()
+    if not rec and not T.recordAlways then return end
+    local db = ns.db()
+    db.manaLog = db.manaLog or {}
+    local L = db.manaLog
+    L[#L + 1] = {
+        t = math.floor((GetTime() - (rec and rec.start or 0)) * 100 + 0.5) / 100,
+        src = source, mana = value, up = up,
+        combat = InCombatLockdown and InCombatLockdown() and true or nil,
+    }
+    while #L > 150 do table.remove(L, 1) end
+end
+T.record = record
+
+local function onPower(unit, powerType, source)
     if unit ~= "player" then return end
     if powerType and ns.clean(powerType) and ns.clean(powerType) ~= "MANA" then return end
     local now = mana()
     local t = GetTime()
+    if anyManaTotem() then
+        local raw = rawMana()
+        record(source or "event " .. tostring(ns.clean(powerType) or "?"), raw,
+            (type(raw) == "number" and lastMana) and (raw - lastMana) or nil)
+    end
     if not now then
         -- The game hides your mana right now (combat): we can't see ticks.
         for _, rec in pairs(active) do if rec.isMana then rec.manaHidden = true end end
@@ -382,8 +421,9 @@ local function onPower(unit, powerType)
         end
     end
 end
-ns.on("UNIT_POWER_UPDATE", onPower)
-ns.on("UNIT_POWER_FREQUENT", onPower)
+ns.on("UNIT_POWER_UPDATE", function(u, p) onPower(u, p, "UNIT_POWER_UPDATE") end)
+ns.on("UNIT_POWER_FREQUENT", function(u, p) onPower(u, p, "UNIT_POWER_FREQUENT") end)
+T.onPower = onPower
 
 ---------------------------------------------------------------------------
 -- Stopwatch: runs only while a totem is down. Ends totems that ran out,
@@ -402,6 +442,10 @@ local function onUpdate(_, elapsed)
     local any = false
     local full = maxMana()
     local cur = mana()
+    -- Backup for missing events: if your mana changed and no event told us,
+    -- count it here (same rules as above).
+    if cur and lastMana and cur ~= lastMana and anyManaTotem() then onPower("player", nil, "poll") end
+    if cur and not lastMana then lastMana, lastManaAt = cur, now end
     for el, rec in pairs(active) do
         any = true
         local age = now - rec.start
@@ -536,6 +580,37 @@ function T.Clear(key)
     local db = ns.db()
     if key then (db.totemLog or {})[key] = nil else db.totemLog = {} end
     ns.refresh("totemlog")
+end
+
+-- /es manatest: what can the addon see of your mana right now?
+function T.ManaTest(arg)
+    local db = ns.db()
+    if arg == "clear" then db.manaLog = {} ns.say("mana log cleared.") return end
+    local function show(label, fn, ...)
+        if type(fn) ~= "function" then return label .. ": missing" end
+        local ok, v = pcall(fn, ...)
+        if not ok then return label .. ": error" end
+        if issecretvalue and issecretvalue(v) then return label .. ": secret" end
+        return label .. ": " .. tostring(v)
+    end
+    local S = C_Secrets or {}
+    local lines = {
+        show("UnitPower", UnitPower, "player", 0),
+        show("UnitPowerMax", UnitPowerMax, "player", 0),
+        show("UnitPowerMissing", UnitPowerMissing, "player", 0),
+        show("ShouldUnitPowerBeSecret", S.ShouldUnitPowerBeSecret, "player", 0),
+        show("in combat", InCombatLockdown),
+        show("regen", GetManaRegen),
+    }
+    db.manaProbe = { when = time and time() or nil, lines = lines }
+    ns.say("mana test: " .. table.concat(lines, ", "))
+    local L = db.manaLog or {}
+    ns.say(("mana log: %d changes saved while a Mana Spring was down (newest last):"):format(#L))
+    for i = math.max(1, #L - 14), #L do
+        local e = L[i]
+        ns.say(("  %.1fs %s mana %s%s%s"):format(e.t or 0, tostring(e.src), tostring(e.mana),
+            e.up and (" (+" .. e.up .. ")") or "", e.combat and " combat" or ""))
+    end
 end
 
 function T.Slash(arg)

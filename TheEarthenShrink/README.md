@@ -78,6 +78,8 @@ The big window is too big to keep open in a fight. Totem mode shrinks the addon 
 - The tooltip now shows ticks seen out of ticks so far (like `6 of 7 so far`), mana per tick (what the game really gave if that differs from the tooltip), time at full mana, and a line if the game hid your mana in combat.
 - `/es totemtest` now also prints every mana gain that was NOT counted as a tick, and why.
 
+**v0.26.1 (finding out why ticks show 0):** in game, the addon saw 0 ticks while standing on the totem. Now, while a Mana Spring is down, the addon writes every mana change it sees (and whether the game hid the number) to its saved file, and also checks your mana 10 times a second in case the game sends no event. `/es manatest` prints what the addon can see of your mana right now and the last 15 changes. `/es manatest clear` empties the list.
+
 ## Shaman patch (v0.14.0)
 
 The shaman changes are live (Angel saw them in game on 2026-11-13). What changed in the addon:
