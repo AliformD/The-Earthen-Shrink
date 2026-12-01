@@ -72,7 +72,10 @@ function T.LiveInfo(el)
     info.short = rec.name:gsub(" Totem$", "")
     info.timeText = left and (ns.fmt(left, 0) .. "s") or (ns.fmt(age, 0) .. "s")
     if rec.payoffTicks then info.tickText = ("%d/%d"):format(rec.ticks or 0, rec.payoffTicks)
-    elseif rec.isMana then info.tickText = "?" end   -- mana totem, but we couldn't read its amount
+    elseif rec.isMana then info.tickText = "?"   -- mana totem, but we couldn't read its amount
+    elseif rec.buffKind and rec.auraSeen and age >= 1 then
+        info.tickText = math.floor((rec.auraSec or 0) / age * 100 + 0.5) .. "%"   -- time you had its buff
+    end
     return info
 end
 T.ELEMENT_COLOR = ELEMENT_COLOR
@@ -110,6 +113,18 @@ local function fillLiveTooltip(el)
             { "Time left", left and (ns.fmt(left, 1) .. " sec") or "?" },
             { "Duration from", rec.durationFrom or "unknown" },
         })
+        -- Time you really had this totem's buff (v0.28.0).
+        if rec.buffKind and age > 0 then
+            local had = rec.auraSec or 0
+            if rec.auraSeen then
+                W.AddMath(GameTooltip, { { "You had its buff", ("%s of %s sec (%d%%)"):format(ns.fmt(had, 0), ns.fmt(age, 0), math.floor(had / age * 100 + 0.5)) } })
+            else
+                W.AddMath(GameTooltip, { { "You had its buff", "not seen yet" } })
+            end
+            if (rec.auraHiddenSec or 0) >= 1 then
+                W.AddMath(GameTooltip, { ("For %s sec the game hid your buffs (combat), so that time isn't counted."):format(ns.fmt(rec.auraHiddenSec, 0)) })
+            end
+        end
         if rec.isMana or rec.perTick then W.AddMath(GameTooltip, manaLines(rec, age)) end
         if rec.payoffTicks then
             local paid = (rec.ticks or 0) >= rec.payoffTicks
@@ -127,6 +142,9 @@ local function fillLiveTooltip(el)
         GameTooltip:AddLine("Your log", 1, 0.82, 0)
         W.AddMath(GameTooltip, TR().TooltipLines(key))
     end
+    GameTooltip:AddLine(" ")
+    GameTooltip:AddLine("Totemic Recall", 1, 0.82, 0)
+    W.AddMath(GameTooltip, TR().RecallLines())
     W.AddNote(GameTooltip, "The white line on the bar is where the totem has paid back its mana. The bar turns green after that.")
 end
 
@@ -192,7 +210,7 @@ local function updateBar(b)
     end
     b.label:SetText(info.wasted and ("|cffff4a3a" .. info.short .. " (wasted)|r") or info.short)
     local txt = info.timeText
-    if info.tickText then txt = info.tickText .. " ticks · " .. txt end
+    if info.tickText then txt = info.tickText .. (info.tickText:find("%%") and " buff · " or " ticks · ") .. txt end
     b.right:SetText(txt)
 end
 

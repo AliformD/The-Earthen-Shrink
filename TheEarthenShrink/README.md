@@ -80,6 +80,14 @@ The big window is too big to keep open in a fight. Totem mode shrinks the addon 
 
 **v0.26.1 (finding out why ticks show 0):** in game, the addon saw 0 ticks while standing on the totem. Now, while a Mana Spring is down, the addon writes every mana change it sees (and whether the game hid the number) to its saved file, and also checks your mana 10 times a second in case the game sends no event. `/es manatest` prints what the addon can see of your mana right now and the last 15 changes. `/es manatest clear` empties the list.
 
+## Totem buffs and Totemic Recall (v0.28.0)
+
+- **How much of the time you had the buff:** for every totem that gives a buff (Windfury, Strength of Earth, Grace of Air, Stoneskin, Mana Spring, Healing Stream and so on), the addon checks every 0.1 sec if that buff is on you. Hover the totem's bar: "You had its buff: 85 of 100 sec (85%)". The small box shows it too, like `85% 237s`. The log keeps it per drop, and the average over your last 50 drops.
+- The buff's name isn't always the totem's name (Mana Spring Totem gives "Mana Spring"), so the addon tries the name, the name without "Totem", and then looks through your buffs for one with that name in it. If a totem says "never seen" after you stood in it, Forever shows no buff for that totem.
+- If the game hides your buffs in combat, that time isn't counted, and the tooltip says how long.
+- **Totemic Recall log:** every time you use it, the addon saves which totems came back, how much time they had left, and about how much mana you got back (25% of their cost). Every totem tooltip shows how often you used it and the totals. The log for each totem also says how many of its drops you picked up with Totemic Recall.
+- A totem doesn't vanish when you just walk out of its range. It only goes away if you go very far away, or it gets killed. Both show as "disappeared early" in the log.
+
 ## Mana Spring ticks from the buff (v0.27.0)
 
 `/es manatest` in game showed it: **Forever hides your mana number from addons**, even out of combat (`UnitPower` is a secret value, `C_Secrets.ShouldUnitPowerBeSecret` says true). The blue bar can show it, but no addon can do math with it. So ticks can't be read from mana.
