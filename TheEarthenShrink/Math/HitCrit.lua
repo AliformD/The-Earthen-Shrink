@@ -227,6 +227,28 @@ end
 
 -- How much faster you swing on average with Flurry, as a multiplier (1 =
 -- no change). uptime = chance at least one of your last 3 swings crit.
+-- Same, but for a given crit chance and with extra attacks counted
+-- (Angel, 2026-12-01): Windfury's extra attacks can crit too, and each crit
+-- starts Flurry. So a swing "starts Flurry" if the swing crits OR one of
+-- the extra attacks it gives crits.
+-- procs = list of { chance = %, attacks = n } (Windfury Weapon/Totem),
+-- land = chance a hit lands. Returns factor, flurry info, uptime.
+-- 🔶 Classic rule, not tested in Forever: we don't count extra attacks
+-- using up Flurry charges.
+function H.FlurryFactorWith(p, critPct, procs, land)
+    local fl = H.Flurry(p)
+    if not fl then return 1, nil, 0 end
+    local c = math.max(0, math.min(1, (critPct or 0) / 100))
+    local noCrit = 1 - c
+    for _, pr in ipairs(procs or {}) do
+        if pr.chance then
+            noCrit = noCrit * (1 - (land or 1) * pr.chance / 100 * (1 - (1 - c) ^ (pr.attacks or 1)))
+        end
+    end
+    local uptime = 1 - noCrit ^ H.RULES.flurrySwings
+    return 1 + uptime * fl.pct / 100, fl, uptime
+end
+
 function H.FlurryFactor(p)
     local fl = H.Flurry(p)
     if not fl then return 1, nil end

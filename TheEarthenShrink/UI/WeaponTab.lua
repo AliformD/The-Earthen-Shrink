@@ -16,7 +16,7 @@ local f = function(...) return ns.fmt(...) end
 
 -- Rows for the buff comparison. Shared with the Inspect tab.
 function ns.ImbueRows(p, list)
-    local swings = ns.db().swings or 50
+    local swings = ns.db().swings or 75
     local rows = { { header = ("Weapon buffs: %d simulated swings, highest rank for level %s"):format(swings, p.level or "?") } }
     local top = list[1] and list[1].calc and list[1].calc.dps or 0
     for i, e in ipairs(list) do
@@ -99,6 +99,13 @@ local function steadyTip(tt, row, why, info)
             if c.maelstrom > 0 then
                 tt:AddDoubleLine(("   More Maelstrom bolts (+%s a minute)"):format(f(c.boltsPerMin, 1)), "+" .. f(c.maelstrom, 1), 0.91, 0.89, 0.78, 1, 1, 1)
             end
+            local b0 = info.base
+            if b0 and c.flurry and c.flurry > 1 then
+                tt:AddDoubleLine("   Flurry: you swing faster by", ("%s%% (no buff: %s%%)"):format(f((c.flurry - 1) * 100, 1), f((b0.flurry - 1) * 100, 1)), 0.6, 0.6, 0.6, 0.6, 0.6, 0.6)
+            end
+            if b0 and info.dev then
+                tt:AddDoubleLine("   Elemental Devastation: melee crit", ("+%s%% (no buff: +%s%%)"):format(f(c.devCrit, 1), f(b0.devCrit, 1)), 0.6, 0.6, 0.6, 0.6, 0.6, 0.6)
+            end
         else
             tt:AddDoubleLine("With " .. choiceName(k), why[k] or "-", 1, 1, 1, 0.6, 0.6, 0.6)
         end
@@ -118,6 +125,10 @@ local function steadyTip(tt, row, why, info)
         (info.strike and " and Stormstrike's weapon hit" or "") .. (mw and ", and the extra Maelstrom bolts from Windfury's extra attacks" or "") ..
         ". Shocks, Lightning Shield and your normal Lightning Bolts do the same damage with any buff, so they're left out.")
     W.AddNote(tt, "Every number starts from the same place (no buff, no totem), so you can compare them. Windfury Totem's extra attacks get your Flametongue fire too.")
+    if info.base and (info.base.flurry > 1 or info.dev) then
+        W.AddNote(tt, "\"Your swings\" also counts swinging faster (Flurry: Windfury's extra attacks can crit and start it)" ..
+            (info.dev and (" and more crits (Elemental Devastation: Earth Shock on %s%% of its cooldowns, plus the Maelstrom bolts)"):format(f(ns.Setup.ES_SHARE * 100)) or "") .. ".")
+    end
 end
 
 -- Tooltip for one row of a burst table.
@@ -204,7 +215,38 @@ end
 local function switchRows(info, refresh)
     local SU = ns.Setup
     local strikeOn, searingOn, mwOn = SU.CountStrike(), SU.CountSearing(), SU.CountMaelstrom()
-    return {
+    local dev, b0 = info.dev, info.base
+    local extra = {}
+    if b0 and b0.flurry and b0.flurry > 1 then
+        extra[#extra + 1] = {
+            icon = "Interface\\Icons\\Ability_GhoulFrenzy", name = "Flurry: counted",
+            nameColor = W.GREEN,
+            sub = ("no buff: %s%% faster swings · Windfury's extra attacks can crit and start it too"):format(f((b0.flurry - 1) * 100, 1)),
+            cols = { "", "", "" },
+            tooltip = function(tt)
+                tt:AddLine("Flurry", 1, 1, 1)
+                tt:AddLine("Every melee crit makes your next 3 swings faster. Windfury's extra attacks can crit too, so with Windfury you start Flurry more often and swing faster. That's in \"Your swings\" on each row.", 1, 0.82, 0, true)
+                tt:AddLine(("Your melee crit: %s%% (read from the game, so Thundering Strikes is in it)."):format(f(b0.crit - b0.devCrit, 1)), 0.6, 0.6, 0.6, true)
+                W.AddNote(tt, "Classic rule, not tested in Forever: extra attacks using up Flurry charges isn't counted.")
+            end,
+        }
+    end
+    if dev then
+        extra[#extra + 1] = {
+            icon = "Interface\\Icons\\Spell_Fire_ElementalDevastation", name = ("Elemental Devastation: +%s%% melee crit"):format(f(b0 and b0.devCrit or 0, 1)),
+            nameColor = W.GREEN,
+            sub = ("no buff · Earth Shock on %s%% of cooldowns%s"):format(f(ns.Setup.ES_SHARE * 100), mwOn and info.maelstrom and " + Maelstrom bolts" or ""),
+            cols = { "", "", "" },
+            tooltip = function(tt)
+                tt:AddLine("Elemental Devastation", 1, 1, 1)
+                tt:AddLine(("When a direct damage spell crits, you get +%s%% melee crit for %s sec."):format(f(dev.pct), f(dev.dur)), 1, 0.82, 0, true)
+                tt:AddLine(("Counted: Earth Shock on about %s%% of its cooldowns (every %s sec; you hold back a bit to save mana), plus your free Maelstrom bolts. Spell crit %s%%."):format(
+                    f(ns.Setup.ES_SHARE * 100), f(dev.esCd or 6), f(dev.spellCrit * 100, 1)), 1, 0.82, 0, true)
+                tt:AddLine("Windfury gives more Maelstrom bolts, so more spell crits, so more melee crit (and more Flurry). Hover a row to see its number.", 1, 0.82, 0, true)
+            end,
+        }
+    end
+    local list = {
         { header = "What's counted (click to change)" },
         {
             icon = "Interface\\Icons\\Ability_Shaman_Stormstrike", name = "Stormstrike's weapon hit: " .. (strikeOn and "on" or "off"),
@@ -251,6 +293,8 @@ local function switchRows(info, refresh)
             end,
         },
     }
+    for _, r in ipairs(extra) do list[#list + 1] = r end
+    return list
 end
 
 -- All of the comparison's rows. Returns rows, best (for the chip).
