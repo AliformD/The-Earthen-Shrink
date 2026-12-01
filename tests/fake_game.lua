@@ -999,6 +999,17 @@ do
   SlashCmdList.THEEARTHENSHRINK("tm")
   GetManaRegen = oldRegen
   TT.Clear()
+  -- mana recorder and /es manatest
+  local log = ns.db().manaLog
+  assert(log and #log > 0 and log[#log].src == "UNIT_POWER_UPDATE", "mana changes recorded")
+  -- a change with no event is caught by the poll
+  drop(3, 5675, "Mana Spring Totem")
+  local r2 = TT.Active("Water")
+  step(2); FAKE_MANA = FAKE_MANA + 4; step(0.2)
+  assert(r2.ticks == 1 and log[#log].src == "poll", "poll counts a tick the events missed")
+  SlashCmdList.THEEARTHENSHRINK("manatest")
+  SlashCmdList.THEEARTHENSHRINK("manatest clear")
+  assert(#ns.db().manaLog == 0)
   print("mana tick + live tooltip tests passed")
 end
 
