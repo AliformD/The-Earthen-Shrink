@@ -6,7 +6,7 @@
 -- Think of it like a static class in C# that every file can add methods to.
 
 local ADDON, ns = ...
-ns.VERSION = "0.27.0"
+ns.VERSION = "0.28.0"
 
 ---------------------------------------------------------------------------
 -- Small helpers
@@ -92,6 +92,9 @@ local DEFAULTS = {
     -- Totem (off: solo you often skip it). /es stormstrike, /es searing
     setupStrike = true,
     setupSearing = false,
+    -- Count the extra Maelstrom bolts Windfury's extra attacks give you
+    -- (on). /es maelstrom
+    setupMaelstrom = true,
     -- Warn when Windfury Totem and Flametongue Totem are both down (one is
     -- wasted). Switch with /es wastedwarn.
     wastedWarn = true,
@@ -242,7 +245,7 @@ SlashCmdList.THEEARTHENSHRINK = function(msg)
         ns.Windfury.Slash(msg:match("^sound%s+(%a+)"))
     elseif msg:match("^wftotem") or msg:match("^wfstack") or msg:match("^fttotem") or msg:match("^ftstack") or msg:match("^ftcoef") or msg:match("^swings") then
         ns.ImbueMath.Slash(msg)
-    elseif msg == "setup" or msg:match("^aoe%s") or msg:match("^groupmelee%s") or msg:match("^searing") or msg:match("^stormstrike") then
+    elseif msg == "setup" or msg:match("^aoe%s") or msg:match("^groupmelee%s") or msg:match("^searing") or msg:match("^stormstrike") or msg:match("^maelstrom") then
         ns.Setup.Slash(msg)
     elseif msg == "swing" or msg:match("^swing%s") then
         local v = tonumber(msg:match("^swing%s+([%d%.]+)"))
@@ -265,6 +268,6 @@ SlashCmdList.THEEARTHENSHRINK = function(msg)
     elseif msg == "check" then
         ns.SpellData.PrintCheck()
     else
-        ns.say("commands: /es (open), /es spells, /es weapon, /es totems, /es tm (Totem mode), /es tm options, /es healing, /es sim, /es test, /es meter, /es changes, /es talents, /es buffs, /es inspect, /es check, /es minimap, /es minimap reset, /es sound, /es sound test, /es totemtest, /es totemtest clear, /es manatest, /es sptooltip on|off, /es swings 50, /es setup, /es searing, /es stormstrike, /es aoe 3, /es wastedwarn on|off, /es swing 1.7")
+        ns.say("commands: /es (open), /es spells, /es weapon, /es totems, /es tm (Totem mode), /es tm options, /es healing, /es sim, /es test, /es meter, /es changes, /es talents, /es buffs, /es inspect, /es check, /es minimap, /es minimap reset, /es sound, /es sound test, /es totemtest, /es totemtest clear, /es manatest, /es sptooltip on|off, /es swings 50, /es setup, /es searing, /es stormstrike, /es maelstrom, /es aoe 3, /es wastedwarn on|off, /es swing 1.7")
     end
 end

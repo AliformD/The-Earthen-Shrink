@@ -1137,7 +1137,7 @@ for _, row in ipairs(rowsS) do
     local cell = row.cells[ch.key]
     if cell then
       assert(cell.searing == 0, "Searing off by default")
-      assert(math.abs(cell.dps - cell.swing - cell.strike) < 1e-9)
+      assert(math.abs(cell.dps - cell.swing - cell.strike - cell.maelstrom) < 1e-9)
       assert(cell.burst and cell.burst.best >= cell.burst.good and cell.burst.good > 0, "burst numbers")
       print(("  setup: %-50s +%.2f DPS  burst good %.0f (1 in %.0f) best %.0f (1 in %.0f)"):format(SU.Label(row, ch, cell), cell.dps,
         cell.burst.good, 1 / cell.burst.goodChance, cell.burst.best, 1 / cell.burst.bestChance))
@@ -1695,6 +1695,36 @@ do
   local spGainMW = run({ ["Maelstrom Weapon"] = 5 }, addS).total - mw.total
   local spGainNo = run({ ["Maelstrom Weapon"] = 0 }, addS).total - noMW.total
   assert(spGainMW > spGainNo, "spell power worth more with Maelstrom")
+
+  -- v0.28: Weapon Buffs tab counts the extra Maelstrom bolts from
+  -- Windfury's extra attacks (Windfury Weapon and Windfury Totem).
+  local _, qMW = run({ ["Maelstrom Weapon"] = 5 })
+  local _, qNo = run({ ["Maelstrom Weapon"] = 0 })
+  local SU = ns.Setup
+  local rowsM, _, _, infoM = SU.Compare(qMW)
+  local rowsO, _, _, infoO = SU.Compare(qNo)
+  assert(infoM.maelstrom and infoM.maelstrom.stacks == 5 and not infoO.maelstrom, "Maelstrom info only with the talent")
+  local function rowOf(rows, key) for _, r in ipairs(rows) do if r.buff == key then return r end end end
+  local wfM, rbM = rowOf(rowsM, "WF"), rowOf(rowsM, "RB")
+  local wfO = rowOf(rowsO, "WF")
+  assert(wfM.cells.none.maelstrom > 0 and wfM.cells.none.extraHits > 0, "Windfury Weapon gives extra bolts")
+  assert(rbM.cells.none.maelstrom == 0, "Rockbiter has no extra attacks, no extra bolts")
+  if rbM.cells.WFT then
+    assert(rbM.cells.WFT.maelstrom > 0, "Windfury Totem's extra attack gives bolts too")
+    assert(wfM.cells.WFT.maelstrom > wfM.cells.none.maelstrom, "both together give more")
+  end
+  if rbM.cells.FTT then assert(rbM.cells.FTT.maelstrom == 0, "Flametongue Totem: no extra attacks") end
+  assert(wfO.cells.none.maelstrom == 0, "no talent, no extra bolts")
+  -- Check the number by hand: extra hits x chance / stacks x bolt damage.
+  local mwI, c = infoM.maelstrom, wfM.cells.none
+  assert(math.abs(c.maelstrom - c.extraHits * mwI.chance / 100 / mwI.stacks * mwI.per) < 1e-9, "bolt math")
+  print(("Weapon Buffs + Maelstrom: WF alone +%.1f DPS from %.2f extra hits/s (%.1f bolts/min, %.0f per bolt); RB +%.1f"):format(
+    c.maelstrom, c.extraHits, c.boltsPerMin, mwI.per, rbM.cells.none.dps))
+  print(("  WF total +%.1f (was +%.1f without the bolts)"):format(c.dps, c.dps - c.maelstrom))
+  SlashCmdList.THEEARTHENSHRINK("maelstrom off")
+  assert(not SU.CountMaelstrom() and not select(4, SU.Compare(qMW)).maelstrom, "switch off")
+  SlashCmdList.THEEARTHENSHRINK("maelstrom on")
+  assert(SU.CountMaelstrom())
 
   -- Stormstrike: dodge/parry resets make it more often, and +20% buff.
   local iss = run({ ["Improved Stormstrike"] = 2, ["Maelstrom Weapon"] = 5 })
