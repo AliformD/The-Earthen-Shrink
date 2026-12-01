@@ -14,8 +14,15 @@
 --     whatever buff you use, but Flametongue Totem takes the Fire spot, so
 --     it only fits next to Windfury Totem or no totem. Solo, it often isn't
 --     worth its mana, so it's off unless you switch it on.
--- Earth Shock, Flame Shock, Lightning Shield and Lightning Bolt are NOT
--- counted: they do the same damage whichever buff you pick.
+--   * More Maelstrom bolts (switch, on by default; needs the Maelstrom
+--     Weapon talent). Angel (2026-12-01): Windfury's extra attacks are
+--     melee hits too, so each one can give a Maelstrom stack. More stacks
+--     = more free, instant Lightning Bolts. We assume you cast the bolt as
+--     soon as you have 5 stacks and never waste one. Only the EXTRA bolts
+--     that the buff/totem's extra attacks give are counted, not the bolts
+--     your normal swings give (those are the same with any buff).
+-- Earth Shock, Flame Shock, Lightning Shield and your normal Lightning
+-- Bolts are NOT counted: they do the same damage whichever buff you pick.
 --
 -- The totem rules (✅ Angel, in game; settled now the game has released):
 --   * Windfury Totem stacks with Windfury Weapon (totem = 1 extra attack,
@@ -49,6 +56,13 @@ SU.CHOICES = {
 -- The switches. Stormstrike on unless switched off, Searing off unless on.
 function SU.CountStrike() return db().setupStrike ~= false end
 function SU.CountSearing() return db().setupSearing == true end
+function SU.CountMaelstrom() return db().setupMaelstrom ~= false end
+
+-- Maelstrom Weapon: { chance, stacks, per = one bolt's damage, ... } or nil + why.
+function SU.Maelstrom(q)
+    if not SU.CountMaelstrom() then return nil, "switched off" end
+    return ns.Rotation.MaelstromBolt(q)
+end
 
 -- Stormstrike: how many weapon hits it adds per second (nil + why if not).
 function SU.Strike(q)
@@ -71,10 +85,12 @@ end
 -- Returns:
 --   rows = list: first "none" (no weapon buff), then RB, FT, FB, WF
 --          { buff = key or "none", buffName, rank, reason, cells = { none = cell, WFT = cell, FTT = cell } }
---          cell = { dps, swing, strike, searing, burst = M.Burst result, calc }
+--          cell = { dps, swing, strike, searing, maelstrom, extraHits, burst = M.Burst result, calc }
+--          maelstrom = DPS from the extra free bolts, extraHits = extra
+--          attacks that land a second (they're what give the extra stacks)
 --   best = { row, choice, cell } (highest steady DPS added, a weapon buff row)
 --   why  = { WFT = "...", FTT = "..." } for totems that couldn't be tested
---   info = { strike, strikeWhy, searing, searingWhy, flurry }
+--   info = { strike, strikeWhy, searing, searingWhy, maelstrom, maelstromWhy, flurry }
 function SU.Compare(q)
     local IM = ns.ImbueMath
     local rows, why = {}, {}
@@ -84,6 +100,7 @@ function SU.Compare(q)
     local info = {}
     info.strike, info.strikeWhy = SU.Strike(q)
     info.searing, info.searingWhy = SU.Searing(q)
+    info.maelstrom, info.maelstromWhy = SU.Maelstrom(q)
     -- Flurry (if you have it) makes you swing more often.
     info.flurry = ns.HitCrit.FlurryFactor(q)
     local swingsPerSec = info.flurry / w.speed
@@ -103,10 +120,21 @@ function SU.Compare(q)
         byKey[key] = row
     end
 
-    local function cell(gain, choice, burst, calc)
+    -- procs = the extra-attack chances on this setup (Windfury Weapon,
+    -- Windfury Totem). Each swing (and Stormstrike, if counted) that lands
+    -- can set one off, and each extra attack that lands can give a stack.
+    local function cell(gain, choice, burst, calc, procs, land)
         local c = { swing = gain * swingsPerSec, strike = gain * strikeRate, burst = burst, calc = calc }
         c.searing = (choice.key ~= "FTT" and info.searing) and info.searing.dps or 0
-        c.dps = c.swing + c.strike + c.searing
+        local perHit = 0
+        for _, pr in ipairs(procs or {}) do
+            if pr.chance then perHit = perHit + land * pr.chance / 100 * (pr.attacks or 1) * land end
+        end
+        c.extraHits = perHit * (swingsPerSec + strikeRate)
+        local mw = info.maelstrom
+        c.maelstrom = mw and c.extraHits * mw.chance / 100 / mw.stacks * mw.per or 0
+        c.boltsPerMin = mw and c.extraHits * mw.chance / 100 / mw.stacks * 60 or 0
+        c.dps = c.swing + c.strike + c.searing + c.maelstrom
         return c
     end
 
@@ -120,17 +148,20 @@ function SU.Compare(q)
             why[choice.key] = ok and ctx and (choice.key == "WFT" and ctx.totemWhy or ctx.ftTotemWhy) or "couldn't test it"
         else
             local use = choice.key ~= "none" and choice.key or nil
+            local totemProcs = (choice.key == "WFT" and ctx.totem) and { ctx.totem } or {}
             -- The totem on its own (no weapon buff).
-            none.cells[choice.key] = cell(ctx.base - ctx0.base, choice, IM.Burst(q, ctx, nil, nil, use))
+            none.cells[choice.key] = cell(ctx.base - ctx0.base, choice, IM.Burst(q, ctx, nil, nil, use), nil, totemProcs, ctx.land)
             for _, e in ipairs(list) do
                 local row = byKey[e.key]
                 if row then
                     row.reason = e.reason
                     if e.calc then
                         local im = IM.Data(e.key, e.rank)
+                        local procs = { totemProcs[1] }
+                        if e.key == "WF" and im then procs[#procs + 1] = { chance = im.chance, attacks = im.attacks or 2 } end
                         -- e.calc.perSwing is on top of the totem; add the totem's part back.
                         row.cells[choice.key] = cell(e.calc.perSwing + ctx.base - ctx0.base, choice,
-                            im and IM.Burst(q, ctx, e.key, im, use), e.calc)
+                            im and IM.Burst(q, ctx, e.key, im, use), e.calc, procs, ctx.land)
                     end
                 end
             end
@@ -180,7 +211,7 @@ function SU.OneIn(chance)
 end
 
 ---------------------------------------------------------------------------
--- /es setup (chat), /es searing, /es stormstrike, /es aoe N
+-- /es setup (chat), /es searing, /es stormstrike, /es maelstrom, /es aoe N
 ---------------------------------------------------------------------------
 function SU.Slash(msg)
     local cmd, arg = msg:match("^(%a+)%s*(.-)$")
@@ -196,11 +227,16 @@ function SU.Slash(msg)
         set.setupStrike = (arg == "on") or (arg ~= "off" and not SU.CountStrike())
         ns.say("Stormstrike hits in the weapon buff comparison: " .. (SU.CountStrike() and "|cff1eff00on|r" or "off"))
     end
+    if cmd == "maelstrom" then
+        set.setupMaelstrom = (arg == "on") or (arg ~= "off" and not SU.CountMaelstrom())
+        ns.say("Extra Maelstrom bolts in the weapon buff comparison: " .. (SU.CountMaelstrom() and "|cff1eff00on|r" or "off"))
+    end
     local p = ns.Profile.Player()
-    local rows, best = SU.Compare(p)
+    local rows, best, _, info = SU.Compare(p)
     if not best then ns.say("best setup: can't compare yet.") ns.refresh("settings") return end
-    ns.say(("best setup (DPS your weapon buff + totem add%s%s):"):format(
-        SU.CountStrike() and ", Stormstrike hits counted" or "", SU.CountSearing() and ", Searing Totem counted" or ""))
+    ns.say(("best setup (DPS your weapon buff + totem add%s%s%s):"):format(
+        SU.CountStrike() and ", Stormstrike hits counted" or "", SU.CountSearing() and ", Searing Totem counted" or "",
+        info and info.maelstrom and ", extra Maelstrom bolts counted" or ""))
     local all = {}
     for i = 2, #rows do
         local row = rows[i]

@@ -96,12 +96,27 @@ local function steadyTip(tt, row, why, info)
             tt:AddDoubleLine("   Your swings", "+" .. f(c.swing, 1), 0.91, 0.89, 0.78, 1, 1, 1)
             if info.strike then tt:AddDoubleLine("   Stormstrike's weapon hit", "+" .. f(c.strike, 1), 0.91, 0.89, 0.78, 1, 1, 1) end
             if c.searing > 0 then tt:AddDoubleLine("   Searing Totem", "+" .. f(c.searing, 1), 0.91, 0.89, 0.78, 1, 1, 1) end
+            if c.maelstrom > 0 then
+                tt:AddDoubleLine(("   More Maelstrom bolts (+%s a minute)"):format(f(c.boltsPerMin, 1)), "+" .. f(c.maelstrom, 1), 0.91, 0.89, 0.78, 1, 1, 1)
+            end
         else
             tt:AddDoubleLine("With " .. choiceName(k), why[k] or "-", 1, 1, 1, 0.6, 0.6, 0.6)
         end
     end
+    local mw = info.maelstrom
+    if mw then
+        local wf = row.cells.none
+        tt:AddLine(" ")
+        tt:AddLine("Maelstrom Weapon", 1, 1, 1)
+        tt:AddLine(("Windfury's extra attacks are melee hits too, so each one that lands has a %s%% chance to give a stack. %d stacks = a free, instant Lightning Bolt (%s damage on average). We count it as cast right away at %d stacks, none wasted."):format(
+            f(mw.chance), mw.stacks, f(mw.per), mw.stacks), 1, 0.82, 0, true)
+        if wf and wf.extraHits and wf.extraHits > 0 then
+            tt:AddLine(("This row with no totem: %s extra attacks land a second."):format(f(wf.extraHits, 2)), 0.6, 0.6, 0.6, true)
+        end
+    end
     W.AddNote(tt, "Only what the weapon buff and totem change is counted: your swings" ..
-        (info.strike and " and Stormstrike's weapon hit" or "") .. ". Shocks, Lightning Shield and Lightning Bolt do the same damage with any buff, so they're left out.")
+        (info.strike and " and Stormstrike's weapon hit" or "") .. (mw and ", and the extra Maelstrom bolts from Windfury's extra attacks" or "") ..
+        ". Shocks, Lightning Shield and your normal Lightning Bolts do the same damage with any buff, so they're left out.")
     W.AddNote(tt, "Every number starts from the same place (no buff, no totem), so you can compare them. Windfury Totem's extra attacks get your Flametongue fire too.")
 end
 
@@ -188,7 +203,7 @@ end
 -- The switches: what the comparison counts (click a row to change it).
 local function switchRows(info, refresh)
     local SU = ns.Setup
-    local strikeOn, searingOn = SU.CountStrike(), SU.CountSearing()
+    local strikeOn, searingOn, mwOn = SU.CountStrike(), SU.CountSearing(), SU.CountMaelstrom()
     return {
         { header = "What's counted (click to change)" },
         {
@@ -220,6 +235,21 @@ local function switchRows(info, refresh)
                 W.AddNote(tt, "Totem mana isn't counted.")
             end,
         },
+        {
+            icon = "Interface\\Icons\\Spell_Nature_Lightning", name = "Extra Maelstrom bolts: " .. (mwOn and "on" or "off"),
+            nameColor = mwOn and W.GREEN or W.GREY,
+            sub = mwOn and (info.maelstrom and ("Windfury's extra attacks give stacks · %s%% a hit, %d stacks = free bolt"):format(f(info.maelstrom.chance), info.maelstrom.stacks)
+                or ("|cffff8000" .. (info.maelstromWhy or "") .. "|r")) or "not counted",
+            cols = { "", "", "" },
+            onClick = function() ns.db().setupMaelstrom = not mwOn; refresh() end,
+            tooltip = function(tt)
+                tt:AddLine("Extra Maelstrom bolts", 1, 1, 1)
+                tt:AddLine("Windfury Weapon and Windfury Totem give you extra attacks. Each extra attack is a melee hit, so it can give a Maelstrom Weapon stack. More stacks means more free, instant Lightning Bolts.", 1, 0.82, 0, true)
+                tt:AddLine("Only the EXTRA bolts are counted. The bolts your normal swings give you are the same with any buff, so they're left out.", 1, 0.82, 0, true)
+                tt:AddLine("On (the default): counted, as if you cast Lightning Bolt as soon as you have 5 stacks and never waste one. Off: not counted. Click to switch. Also: /es maelstrom", 0.6, 0.6, 0.6, true)
+                W.AddNote(tt, "The chance per hit comes from your talent text. \"Based on weapon speed\" isn't tested in Forever yet.")
+            end,
+        },
     }
 end
 
@@ -233,7 +263,7 @@ function ns.SetupRows(p, refresh)
         out[#out + 1] = { name = "Can't compare yet", sub = (why and (why.all or why.WFT)) or "nothing learned yet", dim = true, cols = { "-", "-", "-" } }
         return out, best
     end
-    local counted = "your swings" .. (info.strike and " + Stormstrike hit" or "") .. (info.searing and " + Searing Totem" or "")
+    local counted = "your swings" .. (info.strike and " + Stormstrike hit" or "") .. (info.searing and " + Searing Totem" or "") .. (info.maelstrom and " + Maelstrom bolts" or "")
     out[#out + 1] = { header = "Steady: DPS the weapon buff + totem add (" .. counted .. ")" }
     for _, r in ipairs((tableRows(rows, best, why, info, "dps"))) do out[#out + 1] = r end
     out[#out + 1] = { header = "Burst: a good swing (it crits, every proc goes off)" }

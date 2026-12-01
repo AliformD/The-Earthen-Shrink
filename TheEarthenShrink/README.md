@@ -88,6 +88,21 @@ The big window is too big to keep open in a fight. Totem mode shrinks the addon 
 - **Totemic Recall log:** every time you use it, the addon saves which totems came back, how much time they had left, and about how much mana you got back (25% of their cost). Every totem tooltip shows how often you used it and the totals. The log for each totem also says how many of its drops you picked up with Totemic Recall.
 - A totem doesn't vanish when you just walk out of its range. It only goes away if you go very far away, or it gets killed. Both show as "disappeared early" in the log.
 
+## Windfury gives more Maelstrom bolts (v0.29.0)
+
+Your idea: Windfury's extra attacks are melee hits too, so each one can give a **Maelstrom Weapon** stack. More stacks means more free, instant Lightning Bolts, so Windfury might beat Rockbiter once you count them.
+
+Before, the **Sim Lab** already counted this, but the **Weapon Buffs** comparison did not. Now it does:
+
+- For every weapon buff + totem, the addon works out how many **extra** attacks land each second (Windfury Weapon: 2 per proc, Windfury Totem: 1 per proc, also from Stormstrike if that switch is on).
+- Each one that lands has your Maelstrom chance (from your talent text) to give a stack. Every 5 stacks = one free Lightning Bolt, cast right away, none wasted.
+- That bolt damage is added to the buff's DPS. Hover a row to see it as "More Maelstrom bolts (+N a minute)".
+- Only the **extra** bolts count. The bolts your normal swings give you are the same with any buff, so they're left out (like before).
+- Rockbiter, Flametongue and Frostbrand give no extra attacks, so they get no extra bolts (unless Windfury Totem is down).
+- New switch row "Extra Maelstrom bolts" (on by default), also `/es maelstrom`. It only does something if you have the Maelstrom Weapon talent.
+
+Not tested in game: the talent says the chance is "based on weapon speed"; we use the % in the talent text as the chance per hit.
+
 ## Mana Spring ticks from the buff (v0.27.0)
 
 `/es manatest` in game showed it: **Forever hides your mana number from addons**, even out of combat (`UnitPower` is a secret value, `C_Secrets.ShouldUnitPowerBeSecret` says true). The blue bar can show it, but no addon can do math with it. So ticks can't be read from mana.

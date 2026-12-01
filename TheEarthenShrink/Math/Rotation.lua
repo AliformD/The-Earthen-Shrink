@@ -309,17 +309,28 @@ local function meleeHitsPerSec(q, opts, farseer, strike)
     return hits, swings, extra, ctx.land
 end
 
-local function maelstromPart(q, out, opts, farseer, strike)
+-- The free bolt itself: talent rank, chance per hit, stacks needed and
+-- how much one bolt does. Also used by the Weapon Buffs tab (Setup.lua):
+-- Windfury's extra attacks are extra melee hits, so more stacks.
+-- Returns nil + why if this character can't get free bolts.
+function R.MaelstromBolt(q)
     local n = pts(q, "Maelstrom Weapon")
-    if n <= 0 then return nil end
+    if n <= 0 then return nil, "no Maelstrom Weapon talent" end
     local chance = rankNum("Maelstrom Weapon", n, "(%d+)%% chance")
     local perStack = rankNum("Maelstrom Weapon", n, "spell by (%d+)%%")
-    if chance <= 0 then return nil end
+    if chance <= 0 then return nil, "couldn't read the talent" end
     if perStack <= 0 then perStack = 20 end
     local stacks = math.ceil(100 / perStack - 1e-9)
     local spell, rank = ns.RANKS_BY_KEY.LB, best("LB", q)
     local c = rank and ns.SpellMath.Calc(spell, rank, q)
-    if not c then return nil end
+    if not c then return nil, "Lightning Bolt not learned" end
+    return { points = n, chance = chance, perStack = perStack, stacks = stacks, per = c.expected, rank = rank, calc = c }
+end
+
+local function maelstromPart(q, out, opts, farseer, strike)
+    local mw = R.MaelstromBolt(q)
+    if not mw then return nil end
+    local n, chance, perStack, stacks, rank, c = mw.points, mw.chance, mw.perStack, mw.stacks, mw.rank, mw.calc
     local hits, swings, extra = meleeHitsPerSec(q, opts, farseer, strike)
     if hits <= 0 then return nil end
     local stackRate = hits * chance / 100
