@@ -81,7 +81,21 @@ function C.Reason(p, list)
     return why, hint
 end
 
-function C.Build(p, list)
+-- " With Strength of Earth: Windfury +20.1 > Rockbiter +19.0." (or nil)
+function C.EarthText(listWith, short)
+    if not listWith then return nil end
+    local parts = {}
+    for _, e in ipairs(listWith) do
+        if e.calc and #parts < (short and 1 or 2) then
+            parts[#parts + 1] = ("%s +%s"):format(SHORT[e.key], ns.fmt(e.calc.dps, 1))
+        end
+    end
+    if #parts == 0 then return nil end
+    return (short and " With SoE: " or " With Strength of Earth: ") .. table.concat(parts, " > ") .. "."
+end
+
+-- listWith (optional) = the same list with Strength of Earth Totem down.
+function C.Build(p, list, listWith)
     local parts = {}
     for _, e in ipairs(list) do
         if e.calc then
@@ -96,7 +110,14 @@ function C.Build(p, list)
     local note = p.source == "inspect" and " (gear estimate)" or ""
     local talents, talentsMid, talentsShort = " " .. C.TalentText(p), " " .. C.TalentText(p, "mid"), " " .. C.TalentText(p, "short")
     -- Longest first; drop the least important bits until it fits in chat.
+    local earth, earthShort = C.EarthText(listWith) or "", C.EarthText(listWith, true) or ""
     local tries = {
+        { head, earth, " ", why, hint or "", talents, note },
+        { head, earth, " ", why, talents, note },
+        { head, earthShort, " ", why, talents, note },
+        { head, earthShort, " ", why, talentsMid, note },
+        { head, earthShort, " ", why, talentsShort, note },
+        { head, earthShort, " ", why, note },
         { head, " ", why, hint or "", talents, note },
         { head, " ", why, talents, note },
         { head, " ", why, talentsMid, note },

@@ -88,6 +88,26 @@ The big window is too big to keep open in a fight. Totem mode shrinks the addon 
 - **Totemic Recall log:** every time you use it, the addon saves which totems came back, how much time they had left, and about how much mana you got back (25% of their cost). Every totem tooltip shows how often you used it and the totals. The log for each totem also says how many of its drops you picked up with Totemic Recall.
 - A totem doesn't vanish when you just walk out of its range. It only goes away if you go very far away, or it gets killed. Both show as "disappeared early" in the log.
 
+## Strength of Earth in the weapon buff comparison (v0.31.0)
+
+Strength of Earth Totem costs mana, so you don't always drop it. The
+Weapon Buffs tab now shows both:
+
+- **Steady, WITHOUT Strength of Earth**: the main table. If the totem is
+  down right now, its attack power is taken out first.
+- **Steady, WITH Strength of Earth Totem down**: the same table with the
+  totem's Strength added (from your tooltip, or from the buff if it's on
+  you). Each buff says how much the totem adds, and a summary row says if
+  the best setup changes.
+
+Why it matters: Strength is attack power, and Windfury's extra attacks
+grow with attack power, while Rockbiter's bonus stays the same.
+`/es setup` and "Post to chat" show both. The Inspect tab shows the other
+Shaman's buffs with Strength of Earth too (their rank for their level).
+
+🔶 1 Strength = 2 attack power is the Classic rule for Shamans, not tested
+in Forever yet.
+
 ## Flurry and Elemental Devastation in the weapon buff comparison (v0.30.0)
 
 Your ideas (in game, v0.29.0 wasn't loaded yet, so the bolts weren't showing):

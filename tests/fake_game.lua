@@ -87,6 +87,8 @@ SPELLS = {
   [8033]= { name="Frostbrand Weapon", rank=1, mana=50, cast=0, desc="Imbue the Shaman's weapon with frost. Each hit has a chance of causing 23 additional Frost damage and slowing the target.", lvl=20 },
   [8038]= { name="Frostbrand Weapon", rank=2, mana=70, cast=0, desc="Imbue the Shaman's weapon with frost. Each hit has a chance of causing 34 additional Frost damage and slowing the target.", lvl=28 },
   [8512]= { name="Windfury Totem", rank=1, mana=115, cast=0, desc="Summons a Windfury Totem. Party members' melee attacks have a 20% chance of granting 1 extra attack with 122 extra attack power. Lasts 2 min.", lvl=30 },
+  -- Real Forever text (Angel's tooltip snapshot, 2026-12-01)
+  [8160]= { name="Strength of Earth Totem", rank=2, mana=125, cast=0, desc="Summons a Strength of Earth Totem with 5 health at the feet of the caster.  The totem increases the strength of party or raid members within 30 yards by 14.  Lasts 5 min.", lvl=24 },
   [324] = { name="Lightning Shield", rank=1, mana=45, cast=0, desc="Surrounds the caster with balls of lightning that deal 13 Nature damage to attackers. 3 charges. Lasts 10 min.", lvl=8 },
   [905] = { name="Lightning Shield", rank=3, mana=100, cast=0, desc="Surrounds the caster with balls of lightning that deal 50 Nature damage to attackers. 3 charges. Lasts 10 min.", lvl=24 },
   [3599]= { name="Searing Totem", rank=1, mana=25, cast=0, desc="Summons a Searing Totem that attacks one enemy within 20 yards for 9 to 11 Fire damage. Lasts 30 sec.", lvl=10 },
@@ -1830,4 +1832,63 @@ do
   local w = Ro.Weights(me, SimM.Empty(), SimM.TalentOpts())
   assert(w.rows.sp and w.rows.int, "weights")
   print("enhancement talents tests passed")
+end
+
+-- Strength of Earth: weapon buffs with and without it (Angel, 2026-12-03) --
+do
+  local SU = ns.Setup
+  assert(SU.EarthStr("The totem increases the strength of party or raid members within 30 yards by 25.  Lasts 5 min.") == 25)
+  C_UnitAuras = C_UnitAuras or {}
+  local auras = {}
+  C_UnitAuras.GetAuraDataByIndex = function(u, i) local a = auras[i]; if a then return { name = a.name, icon = 1, auraInstanceID = i } end end
+  C_TooltipInfo.GetUnitAura = function(u, i) local a = auras[i]; if a then return { lines = { { leftText = a.name }, { leftText = a.text } } } end end
+  local me = ns.Profile.Player()
+  local e = SU.Earth(me)
+  assert(e and e.str == 14 and e.ap == 28 and not e.active, "Strength of Earth from the tooltip")
+  local both = SU.CompareEarth(me)
+  assert(both.with and both.without.best and both.with.best, "both tables")
+  assert(both.delta == 0, "totem not down: nothing taken out")
+  local function best(set, buff)
+    local m
+    for _, k in ipairs({ "none", "WFT", "FTT" }) do local c = SU.Cell(set, buff, k); if c and (not m or c.dps > m) then m = c.dps end end
+    return m
+  end
+  local wf0, wf1, rb0, rb1 = best(both.without, "WF"), best(both.with, "WF"), best(both.without, "RB"), best(both.with, "RB")
+  print(("Strength of Earth: WF %.1f -> %.1f, RB %.1f -> %.1f"):format(wf0, wf1, rb0, rb1))
+  assert(wf1 > wf0 and rb1 >= rb0, "more attack power helps")
+  assert(wf1 - wf0 > rb1 - rb0, "attack power helps Windfury more than Rockbiter")
+  -- Totem down right now: its Strength is in your stats, taken out for "without".
+  auras[1] = { name = "Strength of Earth", text = "Increases Strength by 20." }
+  local e2 = SU.Earth(me)
+  assert(e2.active and e2.fromBuff and e2.str == 20 and e2.ap == 40, "read from the buff")
+  local q0 = SU.WithEarth(me, false, e2)
+  assert(q0.ap == me.ap - 40, "taken out")
+  assert(SU.WithEarth(me, true, e2) == me, "already in your stats")
+  auras[1] = nil
+  -- The tab and the chat message show it.
+  local rows = ns.SetupRows(me, function() end)
+  local text = {}
+  for _, r in ipairs(rows) do text[#text + 1] = (r.header or "") .. " " .. (r.name or "") .. " " .. (r.sub or "") end
+  local all = table.concat(text, " | ")
+  assert(all:find("WITHOUT Strength of Earth") and all:find("WITH Strength of Earth Totem down") and all:find("with the totem"), all)
+  local tt = { AddLine = function() end, AddDoubleLine = function() end }
+  for _, r in ipairs(rows) do if r.tooltip then r.tooltip(tt) end end
+  local list = ns.ImbueMath.Compare((SU.WithEarth(me, false)))
+  local listWith = ns.ImbueMath.Compare((SU.WithEarth(me, true)))
+  local msg = ns.Chat.Build(me, list, listWith)
+  print("chat with Strength of Earth:", msg, #msg)
+  assert(msg:find("With S") and #msg <= 255, msg)
+  -- Inspect: their numbers with the totem too.
+  local IT = ns.Tabs.inspect
+  local them2 = ns.Profile.FromGear("target", { name = "Kaz", level = 28, classFile = "SHAMAN" })
+  local lw, ee = IT.EarthList(them2)
+  assert(lw and ee and not ee.active, "inspected: never down")
+  local er = IT.EarthRows(ns.ImbueMath.Compare(them2), lw, ee, them2)
+  assert(#er >= 2 and er[1].header:find("Strength of Earth"), "inspect rows")
+  for _, r in ipairs(er) do if r.tooltip then r.tooltip(tt) end end
+  ns.Inspect.profile = them2
+  SlashCmdList.THEEARTHENSHRINK("inspect")
+  ns.UI.Update()
+  SlashCmdList.THEEARTHENSHRINK("setup")
+  print("strength of earth tests passed")
 end

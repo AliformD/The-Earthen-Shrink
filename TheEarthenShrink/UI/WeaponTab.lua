@@ -297,10 +297,66 @@ local function switchRows(info, refresh)
     return list
 end
 
+-- Strength of Earth (Angel, 2026-12-03): the same steady table WITH the
+-- totem down, plus a summary of how much it changes. The main table is
+-- without it, because it costs mana and you don't always drop it.
+local function earthRows(both)
+    local SU = ns.Setup
+    local out = {}
+    local e, w0, w1 = both.earth, both.without, both.with
+    if not e then
+        out[#out + 1] = { header = "With Strength of Earth Totem" }
+        out[#out + 1] = { icon = "Interface\\Icons\\Spell_Nature_EarthBindTotem", name = "Can't add Strength of Earth",
+            sub = "|cffff8000" .. (both.earthWhy or "?") .. "|r", dim = true, cols = { "", "", "" } }
+        return out
+    end
+    if not (w1 and w1.best and w0.best) then return out end
+    out[#out + 1] = { header = ("Steady, WITH Strength of Earth Totem down (+%s Strength = +%s attack power)"):format(f(e.str), f(e.ap)) }
+    local b0, b1 = w0.best, w1.best
+    local same = b0.row.buff == b1.row.buff and b0.choice.key == b1.choice.key
+    out[#out + 1] = {
+        icon = "Interface\\Icons\\Spell_Nature_EarthBindTotem",
+        name = same and "Strength of Earth: same best setup" or "|cffff8000Strength of Earth changes the best setup|r",
+        nameColor = same and W.GREEN or nil,
+        sub = ("Without: %s +%s · With: %s +%s DPS"):format(SU.Short(b0), f(b0.cell.dps, 1), SU.Short(b1), f(b1.cell.dps, 1)),
+        cols = { "", "", "" },
+        tooltip = function(tt)
+            tt:AddLine("Strength of Earth Totem", 1, 1, 1)
+            tt:AddLine(("It gives +%s Strength, which is +%s attack power for a Shaman."):format(f(e.str), f(e.ap)), 1, 0.82, 0, true)
+            tt:AddLine("More attack power makes every hit bigger. Rockbiter's bonus stays the same, but Windfury's extra attacks grow with your attack power, so Strength of Earth helps Windfury a bit more.", 1, 0.82, 0, true)
+            tt:AddLine(" ")
+            tt:AddDoubleLine("Best without it", SU.Short(b0) .. "  +" .. f(b0.cell.dps, 1), 1, 1, 1, 1, 1, 1)
+            tt:AddDoubleLine("Best with it", SU.Short(b1) .. "  +" .. f(b1.cell.dps, 1), 1, 1, 1, 0.12, 1, 0)
+            tt:AddLine(" ")
+            tt:AddLine(e.active and ("It's down right now, so its %s attack power was taken out of your stats for the WITHOUT table."):format(f(e.ap))
+                or "It isn't down right now, so its attack power was added for the WITH table.", 0.6, 0.6, 0.6, true)
+            tt:AddLine(e.fromBuff and "Strength read from the buff on you." or ("Strength read from your Strength of Earth Totem tooltip (rank %s)."):format(e.rank and e.rank.rank or "?"), 0.6, 0.6, 0.6, true)
+            tt:AddLine("The DPS the totem adds to your OTHER damage (Stormstrike's own hit, shocks) isn't counted here: this tab is only about weapon buffs.", 0.6, 0.6, 0.6, true)
+            W.AddNote(tt, "1 Strength = 2 attack power is the Classic rule for Shamans, not tested in Forever yet.")
+        end,
+    }
+    local rowsWith = tableRows(w1.rows, w1.best, w1.why, w1.info, "dps")
+    for i, r in ipairs(rowsWith) do
+        local row = w1.rows[i]
+        if row and row.buff ~= "none" then
+            -- How much more this buff's best cell is with the totem.
+            local more
+            for _, k in ipairs(CHOICE_KEYS) do
+                local c1, c0 = row.cells[k], SU.Cell(w0, row.buff, k)
+                if c1 and c0 and (not more or c1.dps - c0.dps > more) then more = c1.dps - c0.dps end
+            end
+            if more and r.sub then r.sub = r.sub .. (" · |cff1eff00+%s|r with the totem"):format(f(more, 1)) end
+        end
+        out[#out + 1] = r
+    end
+    return out
+end
+
 -- All of the comparison's rows. Returns rows, best (for the chip).
 function ns.SetupRows(p, refresh)
     local SU = ns.Setup
-    local rows, best, why, info = SU.Compare(p)
+    local both = SU.CompareEarth(p)
+    local rows, best, why, info = both.without.rows, both.without.best, both.without.why, both.without.info
     local out = {}
     if #rows == 0 or not best then
         out[#out + 1] = { header = "Weapon buff + totem" }
@@ -308,8 +364,10 @@ function ns.SetupRows(p, refresh)
         return out, best
     end
     local counted = "your swings" .. (info.strike and " + Stormstrike hit" or "") .. (info.searing and " + Searing Totem" or "") .. (info.maelstrom and " + Maelstrom bolts" or "")
-    out[#out + 1] = { header = "Steady: DPS the weapon buff + totem add (" .. counted .. ")" }
+    local earth = both.earth
+    out[#out + 1] = { header = "Steady, WITHOUT Strength of Earth: DPS the weapon buff + totem add (" .. counted .. ")" }
     for _, r in ipairs((tableRows(rows, best, why, info, "dps"))) do out[#out + 1] = r end
+    for _, r in ipairs(earthRows(both)) do out[#out + 1] = r end
     out[#out + 1] = { header = "Burst: a good swing (it crits, every proc goes off)" }
     for _, r in ipairs((tableRows(rows, best, why, info, "good"))) do out[#out + 1] = r end
     out[#out + 1] = { header = "Burst: the best swing (every hit crits too)" }
@@ -443,7 +501,12 @@ function T.Update(page)
     -- Weapon buff + totem: steady DPS and burst.
     local setupRows, best = ns.SetupRows(p, function() T.Update(page) end)
     for _, r in ipairs(setupRows) do rows[#rows + 1] = r end
-    local list = ns.ImbueMath.Compare(p)
+    -- For "Post to chat": without and with Strength of Earth.
+    local SU = ns.Setup
+    local earth = SU.Earth(p)
+    local list = ns.ImbueMath.Compare((SU.WithEarth(p, false, earth)))
+    local listWith = earth and ns.ImbueMath.Compare((SU.WithEarth(p, true, earth))) or nil
+    ns.ImbueMath.Compare(p)
     local ctx = ns.ImbueMath.lastCtx
     if ctx and ctx.removedRB then
         rows[#rows + 1] = { header = ("Rockbiter is on now: took its %d AP out of your stats for the test"):format(ctx.removedRB) }
@@ -464,6 +527,6 @@ function T.Update(page)
     page.chips[3]:Set("Main hand", w and w.min and (f(w.min) .. "-" .. f(w.max) .. " @ " .. f(w.speed or 0, 2)) or "no weapon")
     page.list:SetRows(rows)
 
-    page.message = ns.Chat.Build(p, list)
+    page.message = ns.Chat.Build(p, list, listWith)
     if page.message then page.post:Enable() else page.post:Disable() end
 end

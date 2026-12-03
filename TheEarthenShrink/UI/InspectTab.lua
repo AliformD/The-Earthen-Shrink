@@ -59,6 +59,10 @@ function T.Update(page)
     page.chips[3]:Set("Main hand", w and w.min and (f(w.min) .. "-" .. f(w.max) .. " @ " .. f(w.speed or 0, 2)) or "no weapon")
 
     local rows = ns.ImbueRows(p, list)
+    rows[1].header = rows[1].header .. ", without Strength of Earth"
+    -- The same with Strength of Earth Totem down (Angel, 2026-12-03).
+    local listWith, earth = T.EarthList(p)
+    for _, r in ipairs(T.EarthRows(list, listWith, earth, p)) do rows[#rows + 1] = r end
     for _, r in ipairs(ns.ProfileRows(p)) do rows[#rows + 1] = r end
     if p.talentsUnknown then
         rows[#rows + 1] = { header = "Couldn't read their talents: counted as none (see the talents row)" }
@@ -66,6 +70,49 @@ function T.Update(page)
     rows[#rows + 1] = { header = "Group buffs (other totems, food) aren't counted for inspected players yet" }
     page.list:SetRows(rows)
 
-    page.message = ns.Chat.Build(p, list)
+    page.message = ns.Chat.Build(p, list, listWith)
     if page.message then page.post:Enable() else page.post:Disable() end
+end
+
+-- Their weapon buffs with Strength of Earth down. Their attack power is
+-- worked out from gear, so it never has the totem in it.
+-- Returns the list (like ImbueMath.Compare) and the Strength of Earth info,
+-- or nil + nil if Strength of Earth isn't available at their level.
+function T.EarthList(p)
+    local SU = ns.Setup
+    local earth = SU and SU.Earth(p)
+    if not earth then return nil, nil end
+    local q = SU.WithEarth(p, true, earth)
+    local ok, list = pcall(ns.ImbueMath.Compare, q)
+    pcall(ns.ImbueMath.Compare, p)   -- put the plain numbers back
+    return ok and list or nil, earth
+end
+
+-- Rows: "With Strength of Earth" and each buff's DPS with it.
+function T.EarthRows(list, listWith, earth, p)
+    local out = {}
+    if not (listWith and earth) then return out end
+    out[#out + 1] = { header = ("With Strength of Earth Totem (+%s Strength = +%s attack power)"):format(f(earth.str), f(earth.ap)) }
+    local before = {}
+    for _, e in ipairs(list) do if e.calc then before[e.key] = e.calc.dps end end
+    local first = listWith[1]
+    for i, e in ipairs(listWith) do
+        local c = e.calc
+        local more = c and before[e.key] and c.dps - before[e.key]
+        out[#out + 1] = {
+            icon = e.rank and e.rank.icon, name = e.name .. (i == 1 and c and "  |cff1eff00(best)|r" or ""),
+            sub = c and (more and ("|cff1eff00+%s DPS|r from the totem"):format(f(more, 1)) or "") or ("|cffff8000" .. (e.reason or "") .. "|r"),
+            cols = { "", c and ("+" .. f(c.dps, 1)) or "-" },
+            colColors = { nil, i == 1 and c and W.GREEN or W.WHITE },
+            meter = c and first and first.calc and first.calc.dps > 0 and math.max(0, c.dps) / first.calc.dps or nil,
+            dim = not c,
+            tooltip = function(tt)
+                tt:AddLine(e.name .. " with Strength of Earth", 1, 1, 1)
+                tt:AddLine(("Strength of Earth gives +%s Strength = +%s attack power. Windfury's extra attacks grow with attack power, Rockbiter's bonus doesn't, so the totem helps Windfury a bit more."):format(f(earth.str), f(earth.ap)), 1, 0.82, 0, true)
+                if c and more then tt:AddDoubleLine("DPS added with the totem", "+" .. f(c.dps, 1) .. " (" .. (more >= 0 and "+" or "") .. f(more, 1) .. ")", 1, 0.82, 0, 0.12, 1, 0) end
+                W.AddNote(tt, "1 Strength = 2 attack power is the Classic rule for Shamans, not tested in Forever yet. Uses the Strength of Earth rank for their level.")
+            end,
+        }
+    end
+    return out
 end
