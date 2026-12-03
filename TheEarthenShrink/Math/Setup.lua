@@ -121,6 +121,63 @@ local function devCrit(dev, boltsPerSec)
     return dev.pct * uptime, uptime
 end
 
+-- Strength of Earth Totem (Angel, 2026-12-03): "it's expensive to use,
+-- but ideally you'd have it down all the time, and it's important to see
+-- how different your damage is without it." So the main tables are worked
+-- out WITHOUT it, and a second table shows the same setups WITH it.
+-- It matters here because Strength = attack power, and attack power makes
+-- Windfury's extra attacks bigger while Rockbiter's bonus stays the same.
+--   * The Strength comes from your Strength of Earth tooltip (highest rank
+--     for your level), or from the buff itself if it's on you right now.
+--   * 🔶 1 Strength = 2 attack power for a Shaman (Classic rule, the same
+--     one the Sim Lab uses). Not tested in Forever.
+--   * If the totem is down right now, its attack power is already in your
+--     stats: we take it out for the "without" numbers.
+SU.AP_PER_STR = 2
+
+-- Reads "... by 25." out of Strength of Earth's tooltip.
+function SU.EarthStr(desc)
+    if type(desc) ~= "string" then return nil end
+    local low = desc:lower()
+    return tonumber(low:match("strength[^%.]- by (%d+)")) or tonumber(low:match("%+(%d+) strength"))
+end
+
+-- { str, ap, rank, active, fromBuff } or nil + why.
+-- q.earthActive (true/false) can be set by a caller; for you it's read
+-- from your buffs, for an inspected player it's "no" (their attack power
+-- is worked out from gear, so it has no totem in it).
+function SU.Earth(q)
+    local rank = ns.SpellData.Best("SOE", q.level or 1, q)
+    local str = rank and SU.EarthStr(rank.desc)
+    local active, fromBuff = q.earthActive, false
+    if active == nil and q.source ~= "inspect" and q.source ~= "sim" and ns.BuffMath then
+        local ok, list = pcall(ns.BuffMath.Read)
+        if ok and type(list) == "table" then
+            for _, b in ipairs(list) do
+                if type(b.name) == "string" and b.name:find("^Strength of Earth") then
+                    active = true
+                    if b.flat and b.flat.str then str, fromBuff = b.flat.str, true end
+                end
+            end
+        end
+    end
+    if not rank and not fromBuff then return nil, "Strength of Earth Totem isn't available at this level" end
+    if not str then return nil, "couldn't read the Strength of Earth tooltip" end
+    return { str = str, ap = str * SU.AP_PER_STR, rank = rank, active = active and true or false, fromBuff = fromBuff }
+end
+
+-- A copy of q with Strength of Earth on (on = true) or off (on = false).
+-- Returns the copy and the attack power it added (or took away).
+function SU.WithEarth(q, on, earth)
+    earth = earth or SU.Earth(q)
+    if not earth then return q, 0 end
+    local delta = 0
+    if on and not earth.active then delta = earth.ap end
+    if not on and earth.active then delta = -earth.ap end
+    if delta == 0 then return q, 0 end
+    return setmetatable({ ap = math.max(0, (q.ap or 0) + delta) }, { __index = q }), delta
+end
+
 -- Runs every weapon buff × totem choice. q = a profile (your real one).
 -- Returns:
 --   rows = list: first "none" (no weapon buff), then RB, FT, FB, WF
@@ -270,6 +327,37 @@ function SU.Compare(q)
     return rows, best, why, info
 end
 
+-- Both ways: without Strength of Earth (the main tables) and with it.
+-- Returns {
+--   without = { rows, best, why, info },
+--   with    = { rows, best, why, info } or nil (no Strength of Earth),
+--   earth   = SU.Earth result or nil, earthWhy, delta = AP taken out for
+--             "without" (negative if the totem is down right now) }
+function SU.CompareEarth(q)
+    local earth, earthWhy = SU.Earth(q)
+    local out = { earth = earth, earthWhy = earthWhy }
+    local q0, d0 = SU.WithEarth(q, false, earth)
+    local r, b, w, i = SU.Compare(q0)
+    out.without = { rows = r, best = b, why = w, info = i }
+    out.delta = d0
+    if earth then
+        local q1 = SU.WithEarth(q, true, earth)
+        local r1, b1, w1, i1 = SU.Compare(q1)
+        out.with = { rows = r1, best = b1, why = w1, info = i1 }
+    end
+    -- Leave the plain numbers (your stats as they are now) in IM.lastCtx.
+    pcall(ns.ImbueMath.Compare, q)
+    return out
+end
+
+-- The same cell in the other table: rows match by buff, cells by choice.
+function SU.Cell(set, buff, choiceKey)
+    if not set then return nil end
+    for _, row in ipairs(set.rows or {}) do
+        if row.buff == buff then return row.cells[choiceKey] end
+    end
+end
+
 -- "Windfury Weapon + Windfury Totem + Searing Totem"
 function SU.Label(row, choice, cell)
     local t = row.buff == "none" and "No weapon buff" or (row.buffName .. " Weapon")
@@ -321,9 +409,10 @@ function SU.Slash(msg)
         ns.say("Extra Maelstrom bolts in the weapon buff comparison: " .. (SU.CountMaelstrom() and "|cff1eff00on|r" or "off"))
     end
     local p = ns.Profile.Player()
-    local rows, best, _, info = SU.Compare(p)
+    local both = SU.CompareEarth(p)
+    local rows, best, info = both.without.rows, both.without.best, both.without.info
     if not best then ns.say("best setup: can't compare yet.") ns.refresh("settings") return end
-    ns.say(("best setup (DPS your weapon buff + totem add%s%s%s):"):format(
+    ns.say(("best setup, without Strength of Earth (DPS your weapon buff + totem add%s%s%s):"):format(
         SU.CountStrike() and ", Stormstrike hits counted" or "", SU.CountSearing() and ", Searing Totem counted" or "",
         info and info.maelstrom and ", extra Maelstrom bolts counted" or ""))
     local all = {}
@@ -339,6 +428,13 @@ function SU.Slash(msg)
         local c = all[i].cell
         ns.say(("  %d. %s: +%s DPS · burst %s good, %s best"):format(i, all[i].label, f(c.dps, 1),
             c.burst and f(c.burst.good) or "-", c.burst and f(c.burst.best) or "-"))
+    end
+    local e, wb = both.earth, both.with and both.with.best
+    if e and wb then
+        ns.say(("with Strength of Earth (+%s Strength = +%s AP): best is %s, +%s DPS."):format(
+            f(e.str), f(e.ap), SU.Label(wb.row, wb.choice, wb.cell), f(wb.cell.dps, 1)))
+    elseif both.earthWhy then
+        ns.say("Strength of Earth: " .. both.earthWhy)
     end
     ns.refresh("settings")
 end
