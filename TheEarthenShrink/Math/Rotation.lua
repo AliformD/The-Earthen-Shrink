@@ -117,8 +117,10 @@ end
 -- Cooldowns you press (Rage of the Farseer, Lightning Mastery)
 ---------------------------------------------------------------------------
 -- The Sim Lab "Cooldowns" switch. Off (the default): a normal fight, no
--- big cooldowns. On: you press them at the start of this fight. They come
--- back every 3 min, so in solo play that's about one fight in every few.
+-- big cooldowns. On: you press them at the start of this fight (and again
+-- whenever they come back, in a long fight). Rage of the Farseer comes back
+-- every 3 min, Lightning Mastery every 2 min (Dec 2026 hotfix; was 3 min).
+-- The cooldown is asked from the game first (Math/Tuning.lua).
 function R.CooldownsOn() return ns.db().simCooldowns == true end
 
 -- Rage of the Farseer: "Increases your attack speed by 30% for 25 sec."
@@ -133,7 +135,9 @@ function R.Farseer(q, fight)
     local dur = rankNum("Rage of the Farseer", n, "for (%d+) sec")
     if pct <= 0 then pct = 30 end
     if dur <= 0 then dur = 25 end
-    local up = math.min(1, dur / math.max(1, fight))
+    local T = ns.Tuning
+    local cd = T and T.Cooldown("Rage of the Farseer", T.FARSEER_CD) or 180
+    local up = math.min(1, (T and T.UpSeconds(dur, cd, fight) or dur) / math.max(1, fight))
     return { pct = pct, dur = dur, uptime = up, factor = 1 + pct / 100 * up,
         line = ("Rage of the Farseer: +%s%% attack speed for %s of the %s sec fight"):format(f(pct), f(math.min(dur, fight)), f(fight)) }
 end
@@ -148,7 +152,12 @@ function R.LightningMastery(q, fight)
     local dur = rankNum("Lightning Mastery", n, "lasts (%d+) sec")
     if sec <= 0 then sec = 0.5 end
     if dur <= 0 then dur = 15 end
-    return { sec = sec, dur = dur, uptime = math.min(1, dur / math.max(1, fight)) }
+    -- Cooldown: 2 min since the Dec 2026 hotfix (was 3). The game's own
+    -- number wins if it gives one.
+    local T = ns.Tuning
+    local cd = T and T.Cooldown("Lightning Mastery", T.LM_CD) or 120
+    local up = T and T.UpSeconds(dur, cd, fight) or dur
+    return { sec = sec, dur = dur, cd = cd, uptime = math.min(1, up / math.max(1, fight)) }
 end
 
 ---------------------------------------------------------------------------
@@ -279,6 +288,10 @@ end
 -- times." 5 stacks x 20% = an instant Lightning Bolt for no mana.
 -- Angel (2026-11-29): Lightning Bolt is only cast at 5 stacks, never for
 -- mana. So: one free bolt for every 5 stacks.
+-- Dec 2026 hotfix: each stack ALSO gives that bolt +3% damage, so the bolt
+-- at 5 stacks does +15%. (The +1..9% spell hit is in HitCrit.SpellHit.)
+-- No tooltip can show the +15% (it depends on your stacks), so it's
+-- always added here. See Math/Tuning.lua.
 --
 -- Melee attacks that land a second: your swings (faster with Flurry and
 -- Rage of the Farseer), Windfury extra attacks, and Stormstrike.
@@ -324,13 +337,19 @@ function R.MaelstromBolt(q)
     local spell, rank = ns.RANKS_BY_KEY.LB, best("LB", q)
     local c = rank and ns.SpellMath.Calc(spell, rank, q)
     if not c then return nil, "Lightning Bolt not learned" end
-    return { points = n, chance = chance, perStack = perStack, stacks = stacks, per = c.expected, rank = rank, calc = c }
+    local T = ns.Tuning
+    local dmgPerStack = T and T.MaelstromBoltPerStack(n) or 0
+    local bonus = dmgPerStack * stacks
+    local per = c.expected * (1 + bonus / 100)
+    return { points = n, chance = chance, perStack = perStack, stacks = stacks, per = per, plain = c.expected,
+        bonus = bonus, dmgPerStack = dmgPerStack, rank = rank, calc = c }
 end
 
 local function maelstromPart(q, out, opts, farseer, strike)
     local mw = R.MaelstromBolt(q)
     if not mw then return nil end
     local n, chance, perStack, stacks, rank, c = mw.points, mw.chance, mw.perStack, mw.stacks, mw.rank, mw.calc
+    local per = mw.per
     local hits, swings, extra = meleeHitsPerSec(q, opts, farseer, strike)
     if hits <= 0 then return nil end
     local stackRate = hits * chance / 100
@@ -338,21 +357,24 @@ local function maelstromPart(q, out, opts, farseer, strike)
     local fight = (opts and opts.fight) or R.FightSeconds()
     out[#out + 1] = {
         key = "MWLB", name = "Lightning Bolt (Maelstrom)", kind = "spell", icon = rank.icon,
-        dps = c.expected / every, mana = 0, usesMana = false, every = every, gcd = true, per = c.expected,
+        dps = per / every, mana = 0, usesMana = false, every = every, gcd = true, per = per,
         sub = ("free and instant at %d stacks, about every %s sec"):format(stacks, f(every, 1)),
         lines = {
             ("Maelstrom Weapon %d: %s%% chance a stack on each melee hit; %d stacks = %s%% faster and cheaper = instant and free"):format(
                 n, f(chance), stacks, f(stacks * perStack)),
             ("%s melee hits land a sec (swings, Windfury extra attacks, Stormstrike) x %s%% = %s stacks a sec"):format(
                 f(hits, 2), f(chance), f(stackRate, 2)),
-            ("So a free Lightning Bolt every %s sec: %s per bolt (crits and misses counted)"):format(f(every, 1), f(c.expected, 1)),
+            ("%d stacks x %s%% = +%s%% bolt damage (Dec 2026 hotfix): %s becomes %s"):format(
+                stacks, f(mw.dmgPerStack), f(mw.bonus), f(c.expected, 1), f(per, 1)),
+            ("Spell hit with Maelstrom Weapon: %s%% (misses counted)"):format(f(ns.HitCrit.SpellHit(q), 1)),
+            ("So a free Lightning Bolt every %s sec: %s per bolt (crits and misses counted)"):format(f(every, 1), f(per, 1)),
             ("In a %s sec fight that's about %s bolts. Stacks left at the end carry into your next fight."):format(f(fight), f(fight / every, 1)),
             "Costs no mana, so running low on mana never cuts it.",
             "|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t The chance per hit is from the talent text. \"Based on weapon speed\" isn't tested yet.",
-            { "DPS", f(c.expected / every, 1) },
+            { "DPS", f(per / every, 1) },
         },
     }
-    return { points = n, chance = chance, stacks = stacks, hitsPerSec = hits, every = every, per = c.expected }
+    return { points = n, chance = chance, stacks = stacks, hitsPerSec = hits, every = every, per = per }
 end
 
 -- Stormstrike: "increase the damage you deal to the target with your next

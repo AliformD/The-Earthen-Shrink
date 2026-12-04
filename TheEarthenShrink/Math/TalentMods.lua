@@ -709,6 +709,7 @@ function TM.Print()
 end
 
 ns.on("SPELLS_CHANGED", TM.Reset)
+ns.on("SPELLS_CHANGED", function() if ns.Tuning then ns.Tuning.Reset() end end)
 ns.on("PLAYER_TALENT_UPDATE", TM.Reset)
 ns.on("TRAIT_CONFIG_UPDATED", TM.Reset)
 ns.on("CHARACTER_POINTS_CHANGED", TM.Reset)
