@@ -7,7 +7,12 @@
 --     50% less mana.
 --   * Lightning Mastery: cooldown 2 min (was 3 min).
 --   * Maelstrom Weapon: ALSO +1/3/5/7/9% spell hit (by talent rank), and
---     Lightning Bolt does +3% damage per Maelstrom stack (+15% at 5).
+--     each Maelstrom stack makes the next Lightning Bolt do 3/6/9/12/15%
+--     more damage (by talent rank). Angel's 5/5 tooltip (live 2026-12-05):
+--     "reduce the cast time and Mana cost of your next Lightning Bolt spell
+--     by 20% and to increase its damage by 15%. Stacks up to 5 times."
+--     Both numbers are per stack (5 x 20% = free and instant), so at 5/5
+--     the bolt cast at 5 stacks does +75%.
 --
 -- The rule for every number here: what YOUR game says wins. These are only
 -- the fallbacks for when the game can't tell us:
@@ -26,7 +31,7 @@ ns.Tuning = T
 
 -- Fallback numbers from the patch notes.
 T.MW_HIT = { 1, 3, 5, 7, 9 }   -- spell hit % for 1..5 points
-T.MW_BOLT_PER_STACK = 3        -- +3% Lightning Bolt damage per stack
+T.MW_BOLT_PER_STACK = { 3, 6, 9, 12, 15 } -- bolt damage % per stack, by rank
 T.LM_CD = 120                  -- Lightning Mastery: 2 min (was 180)
 T.FARSEER_CD = 180             -- Rage of the Farseer: 3 min (unchanged)
 T.COT_COST = 50                -- Call of Thunder: 50% cheaper LB and CL
@@ -44,7 +49,7 @@ end
 function T.MaelstromHit(n)
     n = tonumber(n) or 0
     if n <= 0 then return 0 end
-    local v = rankNum("Maelstrom Weapon", n, "spell hit chance by (%d+%.?%d*)%%")
+    local v = rankNum("Maelstrom Weapon", n, "hit with spells by (%d+%.?%d*)%%")
     if v and v > 0 then return v end
     return T.MW_HIT[math.min(n, #T.MW_HIT)]
 end
@@ -53,9 +58,9 @@ end
 function T.MaelstromBoltPerStack(n)
     n = tonumber(n) or 0
     if n <= 0 then return 0 end
-    local v = rankNum("Maelstrom Weapon", n, "lightning bolt by (%d+%.?%d*)%% per stack")
+    local v = rankNum("Maelstrom Weapon", n, "increase its damage by (%d+%.?%d*)%%")
     if v and v > 0 then return v end
-    return T.MW_BOLT_PER_STACK
+    return T.MW_BOLT_PER_STACK[math.min(n, #T.MW_BOLT_PER_STACK)]
 end
 
 -- Is the Maelstrom hotfix in YOUR game yet? Returns live (true/false) and
@@ -150,11 +155,11 @@ function T.Print()
     local lm, fromGame = T.Cooldown("Lightning Mastery", T.LM_CD)
     ns.say((" Lightning Mastery cooldown: %s sec (%s)"):format(ns.fmt(lm), fromGame and "from the game" or "patch notes"))
     local live, how = T.MaelstromLive()
-    ns.say(" Maelstrom Weapon spell hit and +3% bolt damage per stack, in your game: " .. yesNo(live) .. " (" .. how .. ")")
+    ns.say(" Maelstrom Weapon spell hit and bolt damage per stack, in your game: " .. yesNo(live) .. " (" .. how .. ")")
     local real = ns.TalentMods and ns.TalentMods.RealPointsIn("Maelstrom Weapon") or 0
     if real > 0 then
         ns.say((" Your Maelstrom Weapon %d: +%s%% spell hit, Maelstrom bolt at 5 stacks +%s%% damage"):format(real,
             ns.fmt(T.MaelstromHit(real)), ns.fmt(T.MaelstromBoltPerStack(real) * 5)))
     end
-    ns.say(" Once it's live: /es export, /reload, and Claude can refresh the talent texts.")
+    ns.say(" Talent texts were checked against the live tooltips on Dec 5.")
 end

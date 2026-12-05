@@ -88,16 +88,16 @@ The big window is too big to keep open in a fight. Totem mode shrinks the addon 
 - **Totemic Recall log:** every time you use it, the addon saves which totems came back, how much time they had left, and about how much mana you got back (25% of their cost). Every totem tooltip shows how often you used it and the totals. The log for each totem also says how many of its drops you picked up with Totemic Recall.
 - A totem doesn't vanish when you just walk out of its range. It only goes away if you go very far away, or it gets killed. Both show as "disappeared early" in the log.
 
-## December 2026 Shaman class tuning (v0.32.0)
+## December 2026 Shaman class tuning (v0.32.0, fixed in v0.33.0)
 
 Blizzard's class tuning hotfix (goes live Dec 4 or Monday Dec 7):
 
 - **Call of Thunder** now also makes Lightning Bolt and Chain Lightning cost 50% less mana. Your spell tooltips show the real cost, so the Spells tab and the per-mana numbers change by themselves once it's live. The Sim Lab uses the 50% when you try Call of Thunder on or off.
 - **Lightning Mastery** cooldown is 2 min (was 3). With the Sim Lab "Cooldowns" switch on, a long fight now uses it again every 2 min. The addon asks the game for the cooldown first.
-- **Maelstrom Weapon** now also gives +1/3/5/7/9% spell hit (by rank), and +3% Lightning Bolt damage per stack. You cast the bolt at 5 stacks, so every Maelstrom bolt does +15% (Sim Lab and Weapon Buffs tab). The spell hit helps every spell, mostly against bosses.
+- **Maelstrom Weapon** now also gives +1/3/5/7/9% spell hit (by rank), and each stack makes your next Lightning Bolt do 3/6/9/12/15% more damage (by rank). The live 5/5 tooltip (Dec 5) says "...by 20% and to increase its damage by 15%. Stacks up to 5 times": both numbers are per stack, like the 20% (5 x 20% = free). You cast the bolt at 5 stacks, so at 5/5 every Maelstrom bolt does +75% (Sim Lab and Weapon Buffs tab). v0.33.0 fixed this: v0.32.0 counted only +15%. The spell hit helps every spell, mostly against bosses.
 - Once the hotfix is live, the game's own spell hit number already has Maelstrom's hit in it, so the addon doesn't add it twice. How it tells: the game's talent text mentions spell hit, or your spell hit is higher than your melee hit. If it can't tell, it guesses "not live" before Dec 7 and "live" after.
 - `/es tuning` prints which of these changes your game has right now.
-- The talent texts for Call of Thunder and Maelstrom Weapon in `Data/TalentData.lua` were written from the patch notes. After the hotfix, `/es export` and `/reload` so they can be swapped for the game's real text.
+- The talent texts for Call of Thunder and Maelstrom Weapon in `Data/TalentData.lua` now match the live tooltips (Angel's screenshots, Dec 5). The talent reader now also understands "...by 5% and reduces their Mana cost by 50%" (a number with no spell name).
 
 ## Strength of Earth in the weapon buff comparison (v0.31.0)
 

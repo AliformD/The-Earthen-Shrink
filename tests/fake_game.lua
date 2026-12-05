@@ -1897,7 +1897,12 @@ end
 do
   local T, TM, H, Ro, SimM = ns.Tuning, ns.TalentMods, ns.HitCrit, ns.Rotation, ns.SimMath
   assert(T.MaelstromHit(5) == 9 and T.MaelstromHit(1) == 1 and T.MaelstromHit(0) == 0, "MW hit by rank")
-  assert(T.MaelstromBoltPerStack(5) == 3, "MW +3% a stack")
+  assert(T.MaelstromBoltPerStack(5) == 15 and T.MaelstromBoltPerStack(2) == 6, "MW 3/6/9/12/15% a stack")
+  -- Live tooltip wording (Dec 5): one sentence, "their" Mana cost.
+  local ct = TM.ParseText("Increases the critical strike chance of your Lightning Bolt and Chain Lightning spells by 5% and reduces their Mana cost by 50%.")
+  local got = {}
+  for _, m in ipairs(ct) do got[m.key .. m.kind] = m.pct end
+  assert(got.LBcrit == 5 and got.CLcrit == 5 and got.LBcost == 50 and got.CLcost == 50, "Call of Thunder live text")
   -- Call of Thunder: 50% cheaper Lightning Bolt and Chain Lightning.
   assert(TM.Sum("LB", "cost", { ["Call of Thunder"] = 1 }) == 50, "CoT LB cost")
   assert(TM.Sum("CL", "cost", { ["Call of Thunder"] = 1 }) == 50, "CoT CL cost")
@@ -1939,7 +1944,9 @@ do
   T.Reset()
   -- The Maelstrom bolt: +15% at 5 stacks.
   local mw = Ro.MaelstromBolt(q5)
-  assert(mw and mw.bonus == 15 and math.abs(mw.per - mw.plain * 1.15) < 1e-6, "MW bolt +15%")
+  assert(mw and mw.bonus == 75 and math.abs(mw.per - mw.plain * 1.75) < 1e-6, "MW bolt +75% at 5/5")
+  local mw2 = Ro.MaelstromBolt(qWith(2))
+  assert(mw2 and mw2.bonus == 30, "MW 2/5: 6% x 5 stacks")
   SlashCmdList.THEEARTHENSHRINK("tuning")
   print(("tuning: MW bolt %.0f -> %.0f, spell hit %.1f%% -> %.1f%%"):format(mw.plain, mw.per, q0.spellHit, H.SpellHit(q5)))
   print("class tuning tests passed")

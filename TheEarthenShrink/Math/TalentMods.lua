@@ -268,6 +268,28 @@ function TM.ParseText(text)
                 end
             end
         end
+        -- "... of your Lightning Bolt and Chain Lightning spells by 5% and
+        -- reduces THEIR Mana cost by 50%" (Call of Thunder, Dec 2026): a
+        -- second number with no spell name, about the same spells.
+        if #hits > 0 then
+            local rest = sentence:sub(segStart)
+            local a, b, num = rest:find("their[^%%]-(%d+%.?%d*)%%")
+            if a then
+                local seg, v = rest:sub(a, b), tonumber(num)
+                local mod
+                if seg:find("cost", 1, true) then mod = { kind = "cost", pct = v }
+                elseif seg:find("critical", 1, true) and seg:find("chance", 1, true) then mod = { kind = "crit", pct = v } end
+                if mod then
+                    for _, h in ipairs(hits) do
+                        for _, k in ipairs(h.keys) do
+                            local m = { key = k }
+                            for f, x in pairs(mod) do m[f] = x end
+                            found[#found + 1] = m
+                        end
+                    end
+                end
+            end
+        end
     end
     return found, unread
 end

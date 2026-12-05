@@ -288,9 +288,10 @@ end
 -- times." 5 stacks x 20% = an instant Lightning Bolt for no mana.
 -- Angel (2026-11-29): Lightning Bolt is only cast at 5 stacks, never for
 -- mana. So: one free bolt for every 5 stacks.
--- Dec 2026 hotfix: each stack ALSO gives that bolt +3% damage, so the bolt
--- at 5 stacks does +15%. (The +1..9% spell hit is in HitCrit.SpellHit.)
--- No tooltip can show the +15% (it depends on your stacks), so it's
+-- Dec 2026 hotfix: each stack ALSO gives that bolt more damage: 3/6/9/12/15%
+-- a stack by talent rank, so at 5/5 the bolt at 5 stacks does +75%.
+-- (The +1..9% spell hit is in HitCrit.SpellHit.)
+-- No tooltip can show the +75% (it depends on your stacks), so it's
 -- always added here. See Math/Tuning.lua.
 --
 -- Melee attacks that land a second: your swings (faster with Flurry and
