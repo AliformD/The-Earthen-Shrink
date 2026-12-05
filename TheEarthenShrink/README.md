@@ -88,6 +88,17 @@ The big window is too big to keep open in a fight. Totem mode shrinks the addon 
 - **Totemic Recall log:** every time you use it, the addon saves which totems came back, how much time they had left, and about how much mana you got back (25% of their cost). Every totem tooltip shows how often you used it and the totals. The log for each totem also says how many of its drops you picked up with Totemic Recall.
 - A totem doesn't vanish when you just walk out of its range. It only goes away if you go very far away, or it gets killed. Both show as "disappeared early" in the log.
 
+## December 2026 Shaman class tuning (v0.32.0)
+
+Blizzard's class tuning hotfix (goes live Dec 4 or Monday Dec 7):
+
+- **Call of Thunder** now also makes Lightning Bolt and Chain Lightning cost 50% less mana. Your spell tooltips show the real cost, so the Spells tab and the per-mana numbers change by themselves once it's live. The Sim Lab uses the 50% when you try Call of Thunder on or off.
+- **Lightning Mastery** cooldown is 2 min (was 3). With the Sim Lab "Cooldowns" switch on, a long fight now uses it again every 2 min. The addon asks the game for the cooldown first.
+- **Maelstrom Weapon** now also gives +1/3/5/7/9% spell hit (by rank), and +3% Lightning Bolt damage per stack. You cast the bolt at 5 stacks, so every Maelstrom bolt does +15% (Sim Lab and Weapon Buffs tab). The spell hit helps every spell, mostly against bosses.
+- Once the hotfix is live, the game's own spell hit number already has Maelstrom's hit in it, so the addon doesn't add it twice. How it tells: the game's talent text mentions spell hit, or your spell hit is higher than your melee hit. If it can't tell, it guesses "not live" before Dec 7 and "live" after.
+- `/es tuning` prints which of these changes your game has right now.
+- The talent texts for Call of Thunder and Maelstrom Weapon in `Data/TalentData.lua` were written from the patch notes. After the hotfix, `/es export` and `/reload` so they can be swapped for the game's real text.
+
 ## Strength of Earth in the weapon buff comparison (v0.31.0)
 
 Strength of Earth Totem costs mana, so you don't always drop it. The
@@ -242,6 +253,7 @@ Hover a row to see the parts: a normal hit, a crit, the average for your crit ch
 | `/es minimap reset` | Put the minimap button back in its first spot and unlock it |
 | `/es buffs` | Print each buff on you and the stats the addon read from it (to check what "Gear only" takes out) |
 | `/es talents` | Print which of your talents change the spells, totems, weapon buffs and mana regen the addon uses, and by how much (read from each talent's text), plus your mana regen as the game reports it |
+| `/es tuning` | Print which parts of the December 2026 Shaman tuning (Call of Thunder, Lightning Mastery, Maelstrom Weapon) your game has right now |
 | `/es check` | Print what the addon could read from the game (helps find problems) |
 | `/es sound` (or `on` / `off`) | Turn the Windfury proc sound on or off (on by default) |
 | `/es sound test` | Test mode: prints what the game tells the addon, so you can see if Windfury procs are detected |

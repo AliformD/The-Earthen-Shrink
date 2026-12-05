@@ -1143,16 +1143,16 @@ local function totalRows(p, q, why, opts)
         rows[#rows + 1] = {
             icon = "Interface\\Icons\\Spell_Nature_BloodLust", name = "Cooldowns: " .. (cdOn and "on" or "off"),
             nameColor = cdOn and W.GREEN or W.GREY,
-            sub = cdOn and "Rage of the Farseer / Lightning Mastery pressed this fight" or "a normal fight, no 3 min cooldowns",
+            sub = cdOn and "Rage of the Farseer / Lightning Mastery pressed this fight" or "a normal fight, no big cooldowns",
             cols = { "", "", "" },
             onClick = function()
                 ns.db().simCooldowns = not cdOn
                 T.Update(T.page)
             end,
             tooltip = function(tt)
-                tt:AddLine("Big cooldowns (3 min)", 1, 1, 1)
-                tt:AddLine("On: you press your 3 min cooldowns at the start of this fight. Rage of the Farseer: +30% attack speed for 25 sec. Lightning Mastery: faster Lightning Bolts for 15 sec. Only talents you have (or try in the Sim Lab) count.", 1, 0.82, 0, true)
-                tt:AddLine("They come back every 3 min, so in solo play that's one fight in every few. Off shows a normal fight.", 0.91, 0.89, 0.78, true)
+                tt:AddLine("Big cooldowns (2 and 3 min)", 1, 1, 1)
+                tt:AddLine("On: you press your big cooldowns at the start of this fight (and again each time they come back, in a long fight). Rage of the Farseer: +30% attack speed for 25 sec. Lightning Mastery: faster Lightning Bolts for 15 sec. Only talents you have (or try in the Sim Lab) count.", 1, 0.82, 0, true)
+                tt:AddLine("Rage of the Farseer comes back every 3 min, Lightning Mastery every 2 min (Dec 2026 hotfix), so in solo play that's one fight in every few. Off shows a normal fight.", 0.91, 0.89, 0.78, true)
                 W.AddNote(tt, "|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t We assume Rage of the Farseer adds on top of Flurry. Not tested in game yet.")
             end,
         }
@@ -1228,6 +1228,10 @@ function T.PercentNote(tt, key, q)
     else
         local melee, spell = H.Caps(q)
         tt:AddDoubleLine("Your hit now", f(q.hit or 0, 1) .. "%", 1, 0.82, 0, 1, 1, 1)
+        local mwHit = ns.Tuning and ns.Tuning.MaelstromHit(ns.TalentMods.PointsIn("Maelstrom Weapon", q)) or 0
+        if mwHit > 0 then
+            tt:AddDoubleLine("Your spell hit now (with Maelstrom Weapon +" .. f(mwHit) .. "%)", f(H.SpellHit(q), 1) .. "%", 1, 0.82, 0, 1, 1, 1)
+        end
         tt:AddDoubleLine("Melee hit cap (" .. H.Target(q).short .. ")", f(melee) .. "% |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t", 1, 0.82, 0, 1, 1, 1)
         tt:AddDoubleLine("Spell hit cap (" .. H.Target(q).short .. ")", f(spell) .. "% |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t", 1, 0.82, 0, 1, 1, 1)
         tt:AddLine("Past a cap, more hit does nothing there, so this weight drops. |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t Caps are Classic numbers: Blizzard hasn't announced Forever's.", 0.91, 0.89, 0.78, true)
@@ -1515,7 +1519,7 @@ local STAT_ROWS = {
     { "Healing", "healing", 0, "Interface\\Icons\\Spell_Nature_HealingTouch" },
     { "Spell Crit", "spellCrit", 2, "Interface\\Icons\\Spell_Fire_FlameBolt", "%" },
     { "Melee Crit", "meleeCrit", 2, "Interface\\Icons\\Ability_CriticalStrike", "%" },
-    { "Hit chance", "spellHit", 0, "Interface\\Icons\\Ability_Marksmanship", "%" },
+    { "Spell hit", function(x) return ns.HitCrit.SpellHit(x) end, 0, "Interface\\Icons\\Ability_Marksmanship", "%" },
     { "Max Mana", "mana", 0, "Interface\\Icons\\Spell_Shadow_ManaBurn" },
 }
 

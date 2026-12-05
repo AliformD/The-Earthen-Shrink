@@ -117,6 +117,10 @@ local function steadyTip(tt, row, why, info)
         tt:AddLine("Maelstrom Weapon", 1, 1, 1)
         tt:AddLine(("Windfury's extra attacks are melee hits too, so each one that lands has a %s%% chance to give a stack. %d stacks = a free, instant Lightning Bolt (%s damage on average). We count it as cast right away at %d stacks, none wasted."):format(
             f(mw.chance), mw.stacks, f(mw.per), mw.stacks), 1, 0.82, 0, true)
+        if mw.bonus and mw.bonus > 0 then
+            tt:AddLine(("That damage includes +%s%% from the %d stacks (Dec 2026 hotfix: +%s%% Lightning Bolt damage a stack)."):format(
+                f(mw.bonus), mw.stacks, f(mw.dmgPerStack)), 0.6, 0.6, 0.6, true)
+        end
         if wf and wf.extraHits and wf.extraHits > 0 then
             tt:AddLine(("This row with no totem: %s extra attacks land a second."):format(f(wf.extraHits, 2)), 0.6, 0.6, 0.6, true)
         end

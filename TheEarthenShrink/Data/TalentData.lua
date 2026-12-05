@@ -89,9 +89,11 @@ ns.TALENT_DATA = {
         "Increases the range of your Lightning Bolt, Chain Lightning, and Fire Nova spells by 3 yards.",
         "Increases the range of your Lightning Bolt, Chain Lightning, and Fire Nova spells by 6 yards.",
       } },
+    -- Dec 2026 hotfix: the mana cost sentence is from Blizzard's patch
+    -- notes (not an export yet). Your spell tooltips show the real cost.
     { name = "Call of Thunder", tree = "Elemental", max = 1,
       ranks = {
-        "Increases the critical strike chance of your Lightning Bolt and Chain Lightning spells by 5%.",
+        "Increases the critical strike chance of your Lightning Bolt and Chain Lightning spells by 5%. Reduces the mana cost of your Lightning Bolt and Chain Lightning spells by 50%.",
       } },
     { name = "Lightning Overload", tree = "Elemental", max = 3,
       ranks = {
@@ -204,13 +206,15 @@ ns.TALENT_DATA = {
         "When you Stormstrike, you have a 50% chance to gain 50% mana regeneration while casting spells for 15 sec, and Stormstrike's cooldown has a 50% chance to reset each time you Dodge or Parry.",
         "When you Stormstrike, you have a 100% chance to gain 50% mana regeneration while casting spells for 15 sec, and Stormstrike's cooldown has a 100% chance to reset each time you Dodge or Parry.",
       } },
+    -- Dec 2026 hotfix: the last sentence of each rank is from Blizzard's
+    -- patch notes (not an export yet). Math/Tuning.lua reads its numbers.
     { name = "Maelstrom Weapon", tree = "Enhancement", max = 5,
       ranks = {
-        "When you deal damage with a melee attack, you have a 37% chance (based on weapon speed) to reduce the cast time and Mana cost of your next Lightning Bolt spell by 20%. Stacks up to 5 times. Lasts 30 sec.",
-        "When you deal damage with a melee attack, you have a 43% chance (based on weapon speed) to reduce the cast time and Mana cost of your next Lightning Bolt spell by 20%. Stacks up to 5 times. Lasts 30 sec.",
-        "When you deal damage with a melee attack, you have a 49% chance (based on weapon speed) to reduce the cast time and Mana cost of your next Lightning Bolt spell by 20%. Stacks up to 5 times. Lasts 30 sec.",
-        "When you deal damage with a melee attack, you have a 56% chance (based on weapon speed) to reduce the cast time and Mana cost of your next Lightning Bolt spell by 20%. Stacks up to 5 times. Lasts 30 sec.",
-        "When you deal damage with a melee attack, you have a 62% chance (based on weapon speed) to reduce the cast time and Mana cost of your next Lightning Bolt spell by 20%. Stacks up to 5 times. Lasts 30 sec.",
+        "When you deal damage with a melee attack, you have a 37% chance (based on weapon speed) to reduce the cast time and Mana cost of your next Lightning Bolt spell by 20%. Stacks up to 5 times. Lasts 30 sec. Also increases your Spell Hit chance by 1%, and increases damage done by Lightning Bolt by 3% per stack of Maelstrom.",
+        "When you deal damage with a melee attack, you have a 43% chance (based on weapon speed) to reduce the cast time and Mana cost of your next Lightning Bolt spell by 20%. Stacks up to 5 times. Lasts 30 sec. Also increases your Spell Hit chance by 3%, and increases damage done by Lightning Bolt by 3% per stack of Maelstrom.",
+        "When you deal damage with a melee attack, you have a 49% chance (based on weapon speed) to reduce the cast time and Mana cost of your next Lightning Bolt spell by 20%. Stacks up to 5 times. Lasts 30 sec. Also increases your Spell Hit chance by 5%, and increases damage done by Lightning Bolt by 3% per stack of Maelstrom.",
+        "When you deal damage with a melee attack, you have a 56% chance (based on weapon speed) to reduce the cast time and Mana cost of your next Lightning Bolt spell by 20%. Stacks up to 5 times. Lasts 30 sec. Also increases your Spell Hit chance by 7%, and increases damage done by Lightning Bolt by 3% per stack of Maelstrom.",
+        "When you deal damage with a melee attack, you have a 62% chance (based on weapon speed) to reduce the cast time and Mana cost of your next Lightning Bolt spell by 20%. Stacks up to 5 times. Lasts 30 sec. Also increases your Spell Hit chance by 9%, and increases damage done by Lightning Bolt by 3% per stack of Maelstrom.",
       } },
     { name = "Rage of the Farseer", tree = "Enhancement", max = 1, active = true,
       ranks = {

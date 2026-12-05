@@ -74,10 +74,18 @@ function H.LandChance(p)
     return math.max(0, 1 - (miss + H.RULES.dodge) / 100)
 end
 
+-- Spell hit in %: the game's number, plus Maelstrom Weapon's spell hit
+-- (Dec 2026 hotfix) when the game's number doesn't have it yet, or when
+-- the Sim Lab tries other points. See Math/Tuning.lua.
+function H.SpellHit(p)
+    local extra = ns.Tuning and ns.Tuning.ExtraSpellHit(p) or 0
+    return math.max(0, (p.spellHit or p.hit or 0) + extra)
+end
+
 -- Chance a spell hits, 0 to 1.
 function H.SpellHitChance(p)
     local _, spell = H.Caps(p)
-    local miss = math.max(0, spell - (p.spellHit or p.hit or 0)) + H.RULES.spellAlwaysMiss
+    local miss = math.max(0, spell - H.SpellHit(p)) + H.RULES.spellAlwaysMiss
     return math.max(0, 1 - miss / 100)
 end
 

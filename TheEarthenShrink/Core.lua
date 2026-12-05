@@ -6,7 +6,7 @@
 -- Think of it like a static class in C# that every file can add methods to.
 
 local ADDON, ns = ...
-ns.VERSION = "0.31.0"
+ns.VERSION = "0.32.0"
 
 ---------------------------------------------------------------------------
 -- Small helpers
@@ -274,7 +274,9 @@ SlashCmdList.THEEARTHENSHRINK = function(msg)
         ns.TalentMods.Print()
     elseif msg == "check" then
         ns.SpellData.PrintCheck()
+    elseif msg == "tuning" then
+        ns.Tuning.Print()
     else
-        ns.say("commands: /es (open), /es spells, /es weapon, /es totems, /es tm (Totem mode), /es tm options, /es healing, /es sim, /es test, /es meter, /es changes, /es talents, /es buffs, /es inspect, /es check, /es minimap, /es minimap reset, /es sound, /es sound test, /es totemtest, /es totemtest clear, /es manatest, /es sptooltip on|off, /es swings 50, /es setup, /es searing, /es stormstrike, /es maelstrom, /es aoe 3, /es wastedwarn on|off, /es swing 1.7")
+        ns.say("commands: /es (open), /es spells, /es weapon, /es totems, /es tm (Totem mode), /es tm options, /es healing, /es sim, /es test, /es meter, /es changes, /es talents, /es tuning, /es buffs, /es inspect, /es check, /es minimap, /es minimap reset, /es sound, /es sound test, /es totemtest, /es totemtest clear, /es manatest, /es sptooltip on|off, /es swings 50, /es setup, /es searing, /es stormstrike, /es maelstrom, /es aoe 3, /es wastedwarn on|off, /es swing 1.7")
     end
 end

@@ -176,12 +176,18 @@ function TL.Description(name, rank)
     return TL.GameDescription(name)
 end
 
--- The text the game itself gives for a talent (usually its rank 1 text).
-function TL.GameDescription(name)
+-- The game's spell id for a talent, or nil.
+function TL.SpellID(name)
     local _, _, id = viaTraits(name)
     if not id and C_Spell and C_Spell.GetSpellIDForSpellIdentifier then
         id = ns.try(C_Spell.GetSpellIDForSpellIdentifier, name)
     end
+    return id
+end
+
+-- The text the game itself gives for a talent (usually its rank 1 text).
+function TL.GameDescription(name)
+    local id = TL.SpellID(name)
     if not id then return nil end
     local text = C_Spell and ns.try(C_Spell.GetSpellDescription, id)
     return ns.clean(text)

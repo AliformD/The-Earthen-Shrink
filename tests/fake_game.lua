@@ -1892,3 +1892,55 @@ do
   SlashCmdList.THEEARTHENSHRINK("setup")
   print("strength of earth tests passed")
 end
+
+-- v0.32: December 2026 Shaman class tuning ------------------------------------
+do
+  local T, TM, H, Ro, SimM = ns.Tuning, ns.TalentMods, ns.HitCrit, ns.Rotation, ns.SimMath
+  assert(T.MaelstromHit(5) == 9 and T.MaelstromHit(1) == 1 and T.MaelstromHit(0) == 0, "MW hit by rank")
+  assert(T.MaelstromBoltPerStack(5) == 3, "MW +3% a stack")
+  -- Call of Thunder: 50% cheaper Lightning Bolt and Chain Lightning.
+  assert(TM.Sum("LB", "cost", { ["Call of Thunder"] = 1 }) == 50, "CoT LB cost")
+  assert(TM.Sum("CL", "cost", { ["Call of Thunder"] = 1 }) == 50, "CoT CL cost")
+  assert(TM.Sum("LB", "crit", { ["Call of Thunder"] = 1 }) == 5, "CoT crit still read")
+  -- Lightning Mastery: 2 min fallback, used again in long fights.
+  assert(T.Cooldown("Lightning Mastery", T.LM_CD) == 120, "LM 2 min")
+  assert(T.UpSeconds(15, 120, 20) == 15 and T.UpSeconds(15, 120, 300) == 45 and T.UpSeconds(15, 120, 125) == 20, "up seconds")
+  ns.db().simCooldowns = true
+  local o = SimM.TalentOpts(); o.talentPoints["Lightning Mastery"] = 1
+  local q = SimM.Apply(ns.Profile.Player(), SimM.Empty(), o)
+  local lm = Ro.LightningMastery(q, 300)
+  assert(lm and lm.cd == 120 and math.abs(lm.uptime - 45 / 300) < 1e-9, "LM uptime with 2 min cd")
+  ns.db().simCooldowns = false
+  -- Maelstrom spell hit: added when the game doesn't have it yet.
+  local function qWith(n)
+    local o2 = SimM.TalentOpts(); o2.talentPoints["Maelstrom Weapon"] = n
+    return SimM.Apply(ns.Profile.Player(), SimM.Empty(), o2)
+  end
+  local q0, q5 = qWith(0), qWith(5)
+  local real = TM.RealPointsIn("Maelstrom Weapon", q5)
+  if real == 0 then
+    assert(math.abs(H.SpellHit(q5) - (q5.spellHit + 9)) < 1e-9, "MW hit added in Sim Lab")
+    assert(H.SpellHit(q0) == q0.spellHit, "no MW, no hit")
+  end
+  assert(H.SpellHitChance(q5) > H.SpellHitChance(q0), "fewer spell misses with MW")
+  -- Live: the game's number already has your points, so don't add twice.
+  local oldRP = TM.RealPoints
+  TM.RealPoints = function() local t = {}; for k, v in pairs(oldRP() or {}) do t[k] = v end; t["Maelstrom Weapon"] = 5; return t end
+  T.cache = { live = true, how = "test" }
+  local you = { source = "you", spellHit = 10, hit = 1, talentPoints = { ["Maelstrom Weapon"] = 5 } }
+  assert(T.ExtraSpellHit(you) == 0, "live: already in the game's number")
+  local sim0 = { source = "sim", spellHit = 10, hit = 1, talentPoints = { ["Maelstrom Weapon"] = 0 } }
+  assert(T.ExtraSpellHit(sim0) == -9, "live: Sim Lab without MW takes it out")
+  local insp = { source = "inspect", spellHit = 1, hit = 1, talentPoints = { ["Maelstrom Weapon"] = 5 } }
+  assert(T.ExtraSpellHit(insp) == 9, "inspect: gear only, add it")
+  T.cache = { live = false, how = "test" }
+  assert(T.ExtraSpellHit(you) == 9, "not live: add it")
+  TM.RealPoints = oldRP
+  T.Reset()
+  -- The Maelstrom bolt: +15% at 5 stacks.
+  local mw = Ro.MaelstromBolt(q5)
+  assert(mw and mw.bonus == 15 and math.abs(mw.per - mw.plain * 1.15) < 1e-6, "MW bolt +15%")
+  SlashCmdList.THEEARTHENSHRINK("tuning")
+  print(("tuning: MW bolt %.0f -> %.0f, spell hit %.1f%% -> %.1f%%"):format(mw.plain, mw.per, q0.spellHit, H.SpellHit(q5)))
+  print("class tuning tests passed")
+end
