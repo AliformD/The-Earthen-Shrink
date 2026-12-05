@@ -222,6 +222,152 @@ function S.SetSlotOn(entry, on)
     end
 end
 
+---------------------------------------------------------------------------
+-- Every talent a spec can reach (docs/talent-map.md)
+---------------------------------------------------------------------------
+-- Angel (2026-12-05): "the addon should show more than just four talent
+-- points" - also the ones you COULD take. From the talent map (your own
+-- /es export): 7 rows per tree, each row needs 5 more points in that
+-- tree, the capstone costs 31 points, and the 20 points left over reach
+-- row 4 of another tree at most.
+-- Row of each talent in its tree (1 = top, 7 = capstone).
+S.TALENT_ROW = {
+    -- Elemental
+    ["Convection"] = 1, ["Concussion"] = 1,
+    ["Elemental Devastation"] = 2, ["Reverberation"] = 2, ["Elemental Alacrity"] = 2, ["Call of Flame"] = 2,
+    ["Elemental Focus"] = 3, ["Elemental Warding"] = 3,
+    ["Trial by Fire"] = 4, ["Eye of the Storm"] = 4, ["Earthbound"] = 4,
+    ["Elemental Reach"] = 5, ["Call of Thunder"] = 5, ["Lightning Overload"] = 5,
+    ["Elemental Fury"] = 6, ["Lightning Mastery"] = 7,
+    -- Enhancement
+    ["Earth's Grasp"] = 1, ["Thundering Strikes"] = 1, ["Ancestral Knowledge"] = 1,
+    ["Guardian Totems"] = 2, ["Mental Dexterity"] = 2, ["Improved Lightning Shield"] = 2,
+    ["Elemental Weapons"] = 3, ["Shamanistic Focus"] = 3, ["Anticipation"] = 3,
+    ["Toughness"] = 4, ["Flurry"] = 4, ["Stormstrike"] = 4, ["Improved Ghost Wolf"] = 4,
+    ["Spirit Weapons"] = 5, ["Mental Quickness"] = 5, ["Improved Stormstrike"] = 5,
+    ["Maelstrom Weapon"] = 6, ["Rage of the Farseer"] = 7,
+    -- Restoration
+    ["Improved Healing Wave"] = 1, ["Tidal Focus"] = 1,
+    ["Mindfulness"] = 2, ["Natural Grace"] = 2, ["Totemic Focus"] = 2, ["Improved Reincarnation"] = 2,
+    ["Ancestral Healing"] = 3, ["Healing Focus"] = 3, ["Water Shield"] = 3,
+    ["Tidal Mastery"] = 4, ["Restorative Totems"] = 4, ["Mana Tide Totem"] = 4,
+    ["Healing Way"] = 5, ["Nature's Swiftness"] = 5,
+    ["Purification"] = 6, ["Riptide"] = 7,
+}
+S.CAPSTONE = { Elemental = "Lightning Mastery", Enhancement = "Rage of the Farseer", Restoration = "Riptide" }
+S.STYLE_TREE = { ele = "Elemental", enh = "Enhancement", resto = "Restoration" }
+S.TREE_STYLE = { Elemental = "ele", Enhancement = "enh", Restoration = "resto" }
+S.POINTS_PER_ROW = 5
+
+-- Talents that change the numbers for each play style, main tree first,
+-- then what the spare points can reach in the other trees (rows 1-4).
+-- Only talents the Sim Lab math really uses are listed.
+S.SPEC_TALENTS = {
+    enh = {
+        "Thundering Strikes", "Ancestral Knowledge", "Mental Dexterity", "Improved Lightning Shield",
+        "Elemental Weapons", "Shamanistic Focus", "Flurry", "Spirit Weapons", "Mental Quickness",
+        "Improved Stormstrike", "Maelstrom Weapon", "Rage of the Farseer",
+        "Convection", "Concussion", "Elemental Devastation", "Reverberation", "Call of Flame", "Elemental Focus",
+        "Tidal Focus", "Mindfulness", "Totemic Focus", "Water Shield",
+    },
+    ele = {
+        "Convection", "Concussion", "Reverberation", "Elemental Alacrity", "Call of Flame", "Elemental Focus",
+        "Call of Thunder", "Lightning Overload", "Elemental Fury", "Lightning Mastery",
+        "Thundering Strikes", "Ancestral Knowledge", "Improved Lightning Shield", "Shamanistic Focus",
+        "Tidal Focus", "Mindfulness", "Totemic Focus", "Water Shield",
+    },
+    resto = {
+        "Improved Healing Wave", "Tidal Focus", "Mindfulness", "Totemic Focus", "Water Shield",
+        "Tidal Mastery", "Mana Tide Totem", "Healing Way", "Purification",
+        "Thundering Strikes", "Ancestral Knowledge",
+    },
+}
+
+function S.SpecTalents(styleId)
+    styleId = styleId or (ns.Rotation and ns.Rotation.Style().id) or "enh"
+    local out = {}
+    for _, name in ipairs(S.SPEC_TALENTS[styleId] or S.SPEC_TALENTS.enh) do
+        -- Only talents this game has (a patch could rename one).
+        if not ns.TALENT_DATA_BY_NAME or ns.TALENT_DATA_BY_NAME[name] then out[#out + 1] = name end
+    end
+    return out
+end
+
+function S.TreeOf(name)
+    local d = ns.TALENT_DATA_BY_NAME and ns.TALENT_DATA_BY_NAME[name]
+    return d and d.tree
+end
+
+-- Points per tree for a points map: { Elemental = 0, Enhancement = 34, ... }.
+function S.TreePoints(points)
+    local t = { Elemental = 0, Enhancement = 0, Restoration = 0 }
+    for name, n in pairs(points or {}) do
+        local tree = S.TreeOf(name)
+        if tree and t[tree] and (n or 0) > 0 then t[tree] = t[tree] + n end
+    end
+    return t
+end
+
+-- Talent points a character has at this level (1 a level from 10: your
+-- export showed 42 at level 51, so 51 at 60).
+function S.PointsAtLevel(level)
+    return math.max(0, math.min(51, (level or 60) - 9))
+end
+
+-- Could this build really exist? Returns spent, allowed, and a list of
+-- problems in plain words (empty = fine).
+function S.BuildCheck(points, level)
+    local problems = {}
+    local spent = 0
+    for _, n in pairs(points or {}) do spent = spent + math.max(0, n or 0) end
+    local allowed = S.PointsAtLevel(level)
+    if spent > allowed then
+        problems[#problems + 1] = ("%d points used, but level %d only has %d"):format(spent, level or 60, allowed)
+    end
+    -- Rows: a talent in row r needs 5 x (r - 1) points in that tree's rows above it.
+    local above = {}
+    for name, n in pairs(points or {}) do
+        local tree, row = S.TreeOf(name), S.TALENT_ROW[name]
+        if tree and row and (n or 0) > 0 then
+            above[tree] = above[tree] or {}
+            above[tree][row] = (above[tree][row] or 0) + n
+        end
+    end
+    for name, n in pairs(points or {}) do
+        local tree, row = S.TreeOf(name), S.TALENT_ROW[name]
+        if tree and row and row > 1 and (n or 0) > 0 then
+            local need, have = S.POINTS_PER_ROW * (row - 1), 0
+            for r = 1, row - 1 do have = have + ((above[tree] or {})[r] or 0) end
+            if have < need then
+                problems[#problems + 1] = ("%s (row %d) needs %d points above it in %s, this build has %d"):format(name, row, need, tree, have)
+            end
+        end
+    end
+    table.sort(problems)
+    return spent, allowed, problems
+end
+
+-- Which spec a points map is: the tree whose capstone they have, else the
+-- tree with the most points (Angel: "a shaman with only 5 points in
+-- Restoration, we'll just assume they're a Restoration shaman").
+-- Returns style id ("enh"/"ele"/"resto") or nil with no points, the tree
+-- name, and points per tree.
+function S.SpecOf(points)
+    local per = S.TreePoints(points)
+    for tree, cap in pairs(S.CAPSTONE) do
+        if ((points or {})[cap] or 0) > 0 then return S.TREE_STYLE[tree], tree, per, true end
+    end
+    local bestTree, bestN = nil, 0
+    for _, tree in ipairs({ "Enhancement", "Elemental", "Restoration" }) do
+        if per[tree] > bestN then bestTree, bestN = tree, per[tree] end
+    end
+    if not bestTree then return nil, nil, per, false end
+    return S.TREE_STYLE[bestTree], bestTree, per, false
+end
+
+-- The points the Sim Lab uses now (your real ones plus anything you tried).
+function S.TryPoints() return S.TalentOpts().talentPoints end
+
 -- True if you changed any talent in the Sim Lab.
 function S.AnyTalentChanged()
     for name in pairs(ns.db().simTalentPts or {}) do
@@ -556,6 +702,33 @@ function S.Apply(p, add, opts)
 
     q.hit = (p.hit or 0) + (add.hit or 0)
     q.spellHit = (p.spellHit or 0) + (add.hit or 0)
+
+    -- Talents that raise crit or hit for everything. The game's crit and
+    -- hit numbers already have YOUR points in them, so only a change in
+    -- the Sim Lab moves them (Thundering Strikes 5 -> 3 = -2% crit).
+    --   Thundering Strikes: "critical strike with all spells and attacks by 5%"
+    --   Tidal Focus: "... and improves your chance to hit by 5%"
+    local try, real = q.talentPoints, q.realTalentPoints
+    if try and real and ns.TalentMods then
+        local function delta(name, pattern)
+            local a = ns.TalentMods.RankNumber(name, try[name] or 0, pattern)
+            local b = ns.TalentMods.RankNumber(name, real[name] or 0, pattern)
+            return a - b, try[name] or 0, real[name] or 0
+        end
+        local dc, tn, rn = delta("Thundering Strikes", "attacks by (%d+%.?%d*)%%")
+        if dc ~= 0 then
+            q.meleeCrit = math.max(0, q.meleeCrit + dc)
+            q.spellCrit = math.max(0, q.spellCrit + dc)
+            note(("Thundering Strikes %d -> %d points: %s%% crit (melee and spells)"):format(rn, tn, f(dc, 1)))
+        end
+        local dh
+        dh, tn, rn = delta("Tidal Focus", "chance to hit by (%d+%.?%d*)%%")
+        if dh ~= 0 then
+            q.hit = q.hit + dh
+            q.spellHit = q.spellHit + dh
+            note(("Tidal Focus %d -> %d points: %s%% hit"):format(rn, tn, f(dh, 1)))
+        end
+    end
     q.healing = math.max(0, (p.healing or 0) + (add.heal or 0) + spFromInt)
     if opts.weapon and opts.weapon.min then q.weapon = opts.weapon end
     -- Weapon DPS (used by the stat weights): +1 DPS = + speed damage per hit.

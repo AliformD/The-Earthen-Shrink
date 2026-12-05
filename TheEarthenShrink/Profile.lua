@@ -267,6 +267,11 @@ function P.FromGear(unit, info)
     else
         p.talentPoints = {}   -- not a Shaman: no Shaman talents
     end
+    -- Their spec (Angel, 2026-12-05): the tree whose bottom talent
+    -- (capstone) they have, else the tree with the most points.
+    if p.isShaman and not p.talentsUnknown and ns.SimMath and ns.SimMath.SpecOf then
+        p.spec, p.specTree, p.treePoints, p.specByCapstone = ns.SimMath.SpecOf(p.talentPoints)
+    end
     -- Mental Dexterity: their Intellect also gives attack power.
     local md = p.talentPoints["Mental Dexterity"] or 0
     if md > 0 and ns.SimMath then

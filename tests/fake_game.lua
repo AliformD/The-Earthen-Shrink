@@ -2043,3 +2043,86 @@ do
   ns.UI.Update()
   print("all specs talents tests passed")
 end
+
+-- v0.35: every reachable talent, shield you have on, inspect spec --------------
+do
+  local S, Ro, SimM = ns.SimMath, ns.Rotation, ns.SimMath
+  -- Spec from points.
+  assert(S.SpecOf({ ["Rage of the Farseer"] = 1, ["Tidal Focus"] = 5 }) == "enh", "capstone")
+  assert(S.SpecOf({ ["Tidal Focus"] = 5 }) == "resto", "most points")
+  assert(S.SpecOf({ ["Convection"] = 5, ["Flurry"] = 3 }) == "ele", "most points ele")
+  assert(S.SpecOf({}) == nil, "no points")
+  -- Build check: rows and level.
+  local _, _, ok = S.BuildCheck({ ["Thundering Strikes"] = 5, ["Mental Dexterity"] = 3 }, 60)
+  assert(#ok == 0, "fine build")
+  local _, _, bad = S.BuildCheck({ ["Elemental Devastation"] = 3 }, 60)
+  assert(#bad == 1 and bad[1]:find("row 2"), bad[1])
+  local spent, allowed, over = S.BuildCheck({ ["Thundering Strikes"] = 5 }, 12)
+  assert(spent == 5 and allowed == 3 and #over == 1, "level 12 has 3 points")
+  -- Lists: Melee can try Elemental Devastation and Concussion; Caster can't reach Mental Quickness.
+  local function has(list, n) for _, x in ipairs(list) do if x == n then return true end end end
+  local enh = S.SpecTalents("enh")
+  assert(has(enh, "Elemental Devastation") and has(enh, "Concussion") and has(enh, "Water Shield"), "melee list")
+  assert(not has(S.SpecTalents("ele"), "Mental Quickness"), "caster can't reach MQ")
+  for _, list in pairs(S.SPEC_TALENTS) do
+    for _, n in ipairs(list) do assert(S.TALENT_ROW[n] and S.TreeOf(n), "known talent " .. n) end
+  end
+
+  -- Thundering Strikes and Tidal Focus tried in the Sim Lab move crit and hit.
+  local me = ns.Profile.Player()
+  local base = SimM.Apply(me, SimM.Empty(), { talentPoints = { ["Thundering Strikes"] = 0 }, })
+  local ts = SimM.Apply(me, SimM.Empty(), { talentPoints = { ["Thundering Strikes"] = 5 } })
+  base.realTalentPoints = base.realTalentPoints or {}
+  assert(math.abs((ts.spellCrit - base.spellCrit) - 5) < 1e-9 and math.abs((ts.meleeCrit - base.meleeCrit) - 5) < 1e-9, "TS +5% crit")
+  local tf = SimM.Apply(me, SimM.Empty(), { talentPoints = { ["Tidal Focus"] = 5 } })
+  assert(math.abs(tf.hit - base.hit - 5) < 1e-9 and math.abs(tf.spellHit - base.spellHit - 5) < 1e-9, "TF +5% hit")
+
+  -- The shield you have on decides, until you click.
+  local oldAuras = C_UnitAuras
+  C_UnitAuras = { GetAuraDataBySpellName = function(u, name) if name == "Water Shield" then return { name = name } end end }
+  ns.db().simShield, ns.db().simShieldSeen = nil, nil
+  local melee = Ro.Total(SimM.Apply(me, SimM.Empty(), { talentPoints = { ["Water Shield"] = 1 } }), { style = Ro.STYLE_BY_ID.enh })
+  assert(melee.water and ns.db().simShieldSeen == "water", "melee with Water Shield on")
+  C_UnitAuras = oldAuras
+  ns.db().simShieldSeen = nil
+
+  -- Talents mode in the Sim Lab: the full list with Prev / Next.
+  local T = ns.Tabs.simlab
+  ns.db().simStyle = "enh"
+  ns.db().simLeftMode = "talents"
+  T.Update(T.page)
+  assert(sim.talentsBox._shown and not sim.statsBox._shown, "talents mode")
+  local n = #sim.talentList
+  assert(n >= 8, "rows " .. n)
+  assert(sim.talentList[1].label._text == "Thundering Strikes", sim.talentList[1].label._text)
+  sim.talentNext._scripts.OnClick()
+  assert(sim.talentOffset == n, "next page")
+  -- Try Elemental Devastation (not taken) from the list.
+  local idx
+  for i, row in ipairs(sim.talentList) do if row.label._text == "Elemental Devastation" then idx = i end end
+  assert(idx, "Elemental Devastation on page 2")
+  sim.talentList[idx]:Set(3, true)
+  assert(S.AnyTalent("Elemental Devastation").points == 3, "tried")
+  assert(sim.talentInfo.text._text:find("can't exist"), sim.talentInfo.text._text)
+  local tt2 = setmetatable({}, { __index = function() return function() end end })
+  T.BuildTooltip(tt2)
+  sim.talentListReal._scripts.OnClick()
+  assert(S.AnyTalent("Elemental Devastation").points == 0, "Real")
+  sim.talentPrev._scripts.OnClick()
+  assert(sim.talentOffset == 0)
+  ns.db().simLeftMode = "stats"
+  T.Update(T.page)
+  assert(sim.statsBox._shown and not sim.talentsBox._shown, "stats mode")
+
+  -- Inspect: spec rows.
+  local IT = ns.Tabs.inspect
+  local them = ns.Profile.FromGear("target", { name = "Zul", level = 40, classFile = "SHAMAN" })
+  them.talentsUnknown = nil
+  them.talentPoints = { ["Convection"] = 5, ["Concussion"] = 5, ["Call of Flame"] = 3 }
+  them.spec, them.specTree, them.treePoints, them.specByCapstone = S.SpecOf(them.talentPoints)
+  assert(them.spec == "ele")
+  local rows = IT.SpecRows(them)
+  assert(rows[1].header:find("Elemental") and rows[2] and rows[2].name:find("Caster"), rows[1].header)
+  rows[2].tooltip(tt2)
+  print("v0.35 talents list / inspect spec tests passed")
+end

@@ -181,41 +181,44 @@ end
 -- One talent row: a tick box ("I have it"), a points slider, and "2/3".
 -- Row i shows the i-th talent of your play style (SimMath.StyleTalents),
 -- so the same 4 rows show Enhancement, Elemental or Restoration talents.
-local function slotEntry(i) return ns.SimMath.StyleTalents()[i] end
+local function slotGetter(i) return function() return ns.SimMath.StyleTalents()[i] end end
 
-local function buildTalentRow(panel, i, y)
+-- getEntry() = the talent this row shows right now (a short key like "MD",
+-- or a talent name), or nil for an empty row.
+local function buildTalentRow(panel, getEntry, y)
     local S = ns.SimMath
+    local slotEntry = function() return getEntry() end
     local row
     row = W.StatSlider(panel, 280, {
         label = "", min = 0, max = 5, step = 1, compact = true,
         labelInset = 22, labelWidth = 118, valueWidth = 34,
         format = function(v)
-            local entry = slotEntry(i)
+            local entry = slotEntry()
             local info = entry and S.SlotTalent(entry)
             if not info then return "" end
             local col = info.on and "|cff1eff00" or "|cff999999"
             return col .. ns.fmt(v) .. "/" .. info.max .. "|r"
         end,
         onChange = function(v)
-            local entry = slotEntry(i)
+            local entry = slotEntry()
             if not entry then return end
             S.SetSlotPoints(entry, v)
             T.Update(T.page)
         end,
-        tooltip = function(tt) T.TalentTooltip(tt, slotEntry(i)) end,
+        tooltip = function(tt) T.TalentTooltip(tt, slotEntry()) end,
     })
     row:SetPoint("TOPLEFT", 10, y)
     local cb = W.Create("CheckButton", nil, row, { "UICheckButtonTemplate", "ChatConfigCheckButtonTemplate" })
     cb:SetSize(20, 20)
     cb:SetPoint("LEFT", -2, 0)
     cb:SetScript("OnClick", function(self)
-        local entry = slotEntry(i)
+        local entry = slotEntry()
         if entry then S.SetSlotOn(entry, self:GetChecked() and true or false) end
         T.Update(T.page)
     end)
     cb:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        T.TalentTooltip(GameTooltip, slotEntry(i))
+        T.TalentTooltip(GameTooltip, slotEntry())
         GameTooltip:Show()
     end)
     cb:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -241,9 +244,11 @@ function T.AnyTalentTooltip(tt, name)
     if data then
         local r = math.max(1, math.min(#data.ranks, info.points > 0 and info.points or 1))
         tt:AddLine(("Rank %d: %s"):format(r, data.ranks[r]), 0.91, 0.89, 0.78, true)
-        tt:AddLine(("%s tree."):format(data.tree), 0.6, 0.6, 0.6, true)
+        local row = S.TALENT_ROW[name]
+        tt:AddLine(row and ("%s tree, row %d (needs %d points above it in %s)."):format(data.tree, row, (row - 1) * S.POINTS_PER_ROW, data.tree)
+            or ("%s tree."):format(data.tree), 0.6, 0.6, 0.6, true)
     end
-    W.AddNote(tt, "Tick = you have it. Slider = how many points. These 4 rows change with \"How you play\". Every other talent is in the Talents view on the right.")
+    W.AddNote(tt, "Tick = you have it. Slider = how many points. Try points you don't have to see what they'd add; \"Real\" goes back to your own talents.")
 end
 
 function T.TalentTooltip(tt, key)
@@ -306,12 +311,140 @@ local function sectionTitle(panel, text, y)
     return t
 end
 
+-- Colours for each tree (label of a talent you have points in).
+local TREE_COLOR = {
+    Elemental = { 0.45, 0.72, 1 }, Enhancement = { 1, 0.82, 0 }, Restoration = { 0.35, 1, 0.45 },
+}
+local TREE_SHORT = { Elemental = "Ele", Enhancement = "Enh", Restoration = "Resto" }
+
+-- "Talents" mode: points used, a Real button, and as many talent rows as
+-- fit, with Prev / Next when your style has more talents than rows.
+function T.BuildTalentList(page, box, top, bottom)
+    local S = ns.SimMath
+    local info = CreateFrame("Frame", nil, box)
+    info:SetSize(212, 16)
+    info:SetPoint("TOPLEFT", 10, top)
+    info.text = W.OneLine(W.Text(info, "GameFontHighlightSmall", nil, "LEFT"))
+    info.text:SetPoint("LEFT", 0, 0)
+    info.text:SetWidth(212)
+    info:EnableMouse(true)
+    info:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        T.BuildTooltip(GameTooltip)
+        GameTooltip:Show()
+    end)
+    info:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    page.talentInfo = info
+
+    local real = W.Button(box, "Real", 64)
+    real:SetHeight(18)
+    real:SetPoint("TOPRIGHT", -6, -4)
+    real:SetScript("OnClick", function()
+        S.ResetTalents()
+        T.Update(page)
+    end)
+    real:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine("Back to your real talents", 1, 1, 1)
+        GameTooltip:AddLine("Undo every talent you tried here and use the points your character really has.", 1, 0.82, 0, true)
+        GameTooltip:Show()
+    end)
+    real:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    page.talentListReal = real
+
+    local first = top - 20
+    local count = math.max(1, math.floor((first - bottom) / 22) - 1)
+    page.talentList = {}
+    page.talentOffset = 0
+    for i = 1, count do
+        page.talentList[i] = buildTalentRow(box, function()
+            return S.SpecTalents()[(page.talentOffset or 0) + i]
+        end, first - (i - 1) * 22)
+    end
+
+    -- Prev / Next and "1-11 of 22".
+    local navY = first - count * 22 - 2
+    local prev = W.Button(box, "Prev", 50)
+    prev:SetHeight(18)
+    prev:SetPoint("TOPLEFT", 10, navY)
+    local nextB = W.Button(box, "Next", 50)
+    nextB:SetHeight(18)
+    nextB:SetPoint("TOPRIGHT", -6, navY)
+    local pos = W.Text(box, "GameFontDisableSmall", nil, "CENTER")
+    pos:SetPoint("LEFT", prev, "RIGHT", 4, 0)
+    pos:SetPoint("RIGHT", nextB, "LEFT", -4, 0)
+    local function move(d)
+        local total = #S.SpecTalents()
+        page.talentOffset = math.max(0, math.min(math.max(0, total - count), (page.talentOffset or 0) + d * count))
+        T.Update(page)
+    end
+    prev:SetScript("OnClick", function() move(-1) end)
+    nextB:SetScript("OnClick", function() move(1) end)
+    page.talentPrev, page.talentNext, page.talentPos = prev, nextB, pos
+end
+
+-- Hover text for "Points used": per tree, and anything that makes the
+-- build impossible in game.
+function T.BuildTooltip(tt)
+    local S = ns.SimMath
+    local pts = S.TryPoints()
+    local level = UnitLevel and UnitLevel("player") or 60
+    local spent, allowed, problems = S.BuildCheck(pts, level)
+    local per = S.TreePoints(pts)
+    local style = select(1, S.SpecOf(pts))
+    tt:AddLine("Talent points in this build", 1, 1, 1)
+    tt:AddDoubleLine("Used", ("%d of %d (level %d)"):format(spent, allowed, level), 1, 0.82, 0, 1, 1, 1)
+    for _, tree in ipairs({ "Elemental", "Enhancement", "Restoration" }) do
+        local c = TREE_COLOR[tree]
+        tt:AddDoubleLine(tree, tostring(per[tree]), c[1], c[2], c[3], 1, 1, 1)
+    end
+    if style then
+        local name = ns.Rotation.STYLE_BY_ID[style] and ns.Rotation.STYLE_BY_ID[style].name or style
+        tt:AddLine(("This build plays as: %s"):format(name), 0.91, 0.89, 0.78, true)
+    end
+    if #problems > 0 then
+        tt:AddLine(" ")
+        tt:AddLine("This build couldn't exist in game:", 1, 0.5, 0)
+        for _, pr in ipairs(problems) do tt:AddLine("- " .. pr, 1, 0.5, 0, true) end
+    end
+    W.AddNote(tt, "Each row of a tree needs 5 more points in that tree. The bottom talent (row 7) needs 30 points above it. The list shows the talents your play style's math uses: your main tree, plus rows 1 to 4 of the other trees (what 20 spare points can reach).")
+end
+
 local function buildSliders(page, top, height)
     local panel = W.Panel(page)
     panel:SetSize(300, height)
     panel:SetPoint("TOPLEFT", 0, top)
 
-    sectionTitle(panel, "1. CHANGE YOUR STATS", -7)
+    -- Two modes for the top of this box (Angel, 2026-12-05): "Stats" =
+    -- the stat sliders and your 4 main talents; "Talents" = EVERY talent
+    -- your play style can reach, also the ones you haven't taken.
+    local outer = panel
+    local statsBox = CreateFrame("Frame", nil, outer)
+    statsBox:SetAllPoints(outer)
+    local talentsBox = CreateFrame("Frame", nil, outer)
+    talentsBox:SetAllPoints(outer)
+    page.statsBox, page.talentsBox = statsBox, talentsBox
+    page.modeButtons = {}
+    for i, m in ipairs({ { id = "stats", label = "Stats" }, { id = "talents", label = "Talents" } }) do
+        local b = W.Button(outer, m.label, 70)
+        b:SetHeight(18)
+        b:SetPoint("TOPLEFT", 8 + (i - 1) * 74, -4)
+        b:SetScript("OnClick", function()
+            ns.db().simLeftMode = m.id
+            T.Update(page)
+        end)
+        b:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine(m.label, 1, 1, 1)
+            GameTooltip:AddLine(m.id == "stats" and "Change your stats with the sliders. Your 4 main talents are below them."
+                or "Every talent your play style can reach, also ones you haven't taken. Try points and see the total change.", 1, 0.82, 0, true)
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        page.modeButtons[m.id] = b
+    end
+    panel = statsBox
+
     local reset = W.Button(panel, "Reset", 64)
     reset:SetHeight(18)
     reset:SetPoint("TOPRIGHT", -6, -4)
@@ -354,8 +487,12 @@ local function buildSliders(page, top, height)
     page.talentReset = real
     page.talents = {}
     for i = 1, T.TALENT_ROWS do
-        page.talents[i] = buildTalentRow(panel, i, y - 15 - (i - 1) * 22)
+        page.talents[i] = buildTalentRow(panel, slotGetter(i), y - 15 - (i - 1) * 22)
     end
+
+    -- The "Talents" mode: a list of every talent your style can reach.
+    T.BuildTalentList(page, talentsBox, -26, y - 15 - T.TALENT_ROWS * 22)
+    panel = outer
 
     -- How you play and how long a fight lasts.
     y = y - 15 - T.TALENT_ROWS * 22 - 2
@@ -1173,7 +1310,7 @@ local function totalRows(p, q, why, opts)
             tooltip = function(tt)
                 tt:AddLine("Which shield you keep up", 1, 1, 1)
                 tt:AddLine("Only one Elemental Shield can be on you. Water Shield gives mana back (see the Mana row), Lightning Shield does damage. Click to switch and compare the total and the mana line.", 1, 0.82, 0, true)
-                tt:AddLine("Until you click, Casters and Healers use Water Shield and Melee uses Lightning Shield.", 0.91, 0.89, 0.78, true)
+                tt:AddLine("Until you click, it uses the shield you have on (or had on last). If it hasn't seen one yet: Water Shield for Casters and Healers, Lightning Shield for Melee.", 0.91, 0.89, 0.78, true)
             end,
         }
     end
@@ -1681,6 +1818,45 @@ function T.Update(page)
         end
     end
     for _, t in ipairs(S.TALENTS) do anyChanged = anyChanged or S.Talent(t.key).changed end
+
+    -- Stats or Talents mode, and the full talent list.
+    local mode = ns.db().simLeftMode == "talents" and "talents" or "stats"
+    page.statsBox:SetShown(mode == "stats")
+    page.talentsBox:SetShown(mode == "talents")
+    for id, b in pairs(page.modeButtons) do
+        if id == mode then b:LockHighlight() else b:UnlockHighlight() end
+    end
+    local list = S.SpecTalents()
+    local n = #page.talentList
+    page.talentOffset = math.max(0, math.min(page.talentOffset or 0, math.max(0, #list - n)))
+    for i, row in ipairs(page.talentList) do
+        local entry = list[page.talentOffset + i]
+        row:SetShown(entry ~= nil)
+        if entry then
+            local info = S.SlotTalent(entry)
+            local tree = S.TreeOf(info.name)
+            local c = TREE_COLOR[tree] or { 1, 0.82, 0 }
+            row.label:SetText(info.name)
+            row:SetRange(0, info.max)
+            row:Set(info.set, false)
+            if row.check.SetChecked then row.check:SetChecked(info.on) end
+            if info.on then row.label:SetTextColor(c[1], c[2], c[3]) else row.label:SetTextColor(0.6, 0.6, 0.6) end
+        end
+    end
+    local first, last = page.talentOffset + 1, math.min(#list, page.talentOffset + n)
+    page.talentPos:SetText(("%d-%d of %d"):format(first, last, #list))
+    if page.talentOffset > 0 then page.talentPrev:Enable() else page.talentPrev:Disable() end
+    if last < #list then page.talentNext:Enable() else page.talentNext:Disable() end
+    do
+        local pts = S.TryPoints()
+        local level = UnitLevel and UnitLevel("player") or 60
+        local spent, allowed, problems = S.BuildCheck(pts, level)
+        local per = S.TreePoints(pts)
+        local txt = ("Points %d/%d · %d/%d/%d"):format(spent, allowed, per.Elemental, per.Enhancement, per.Restoration)
+        if #problems > 0 then txt = txt .. " · |cffff8000can't exist|r" end
+        page.talentInfo.text:SetText(txt)
+    end
+    if S.AnyTalentChanged() then page.talentListReal:Enable() else page.talentListReal:Disable() end
     anyChanged = anyChanged or S.AnyTalentChanged()
     if anyChanged then page.talentReset:Enable() else page.talentReset:Disable() end
     local style = ns.Rotation.Style()
