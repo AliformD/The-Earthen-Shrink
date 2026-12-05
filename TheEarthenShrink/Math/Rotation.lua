@@ -508,11 +508,33 @@ end
 -- "water" or "lightning" = what you clicked in the mix.
 function R.HasWaterShield(q) return pts(q, "Water Shield") > 0 end
 
+-- The shield on you right now ("water", "lightning" or nil). The last one
+-- seen is remembered (db.simShieldSeen), so it still counts after it runs
+-- out. Angel (2026-12-05): an Enhancement shaman can choose Water Shield
+-- too ("I'm choosing to use that in combat over Lightning Shield").
+function R.ShieldOnYou()
+    if C_UnitAuras and C_UnitAuras.GetAuraDataBySpellName then
+        local function has(name)
+            local a = ns.try(C_UnitAuras.GetAuraDataBySpellName, "player", name, "HELPFUL")
+            return a ~= nil
+        end
+        local seen = (has("Water Shield") and "water") or (has("Lightning Shield") and "lightning") or nil
+        if seen then ns.db().simShieldSeen = seen end
+    end
+    return ns.db().simShieldSeen
+end
+
+-- Which shield the math uses: what you clicked in the mix, else the one
+-- you have on (or had on last), else Water Shield for Casters and Healers
+-- and Lightning Shield for Melee. Inspected players: by their spec.
 function R.ShieldChoice(q, style)
     if not R.HasWaterShield(q) then return "lightning" end
+    style = style or R.Style()
+    if q and q.source == "inspect" then return style.id == "enh" and "lightning" or "water" end
     local pick = ns.db().simShield
     if pick == "water" or pick == "lightning" then return pick end
-    style = style or R.Style()
+    local on = R.ShieldOnYou()
+    if on then return on end
     return style.id == "enh" and "lightning" or "water"
 end
 

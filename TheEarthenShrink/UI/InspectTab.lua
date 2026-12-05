@@ -52,14 +52,19 @@ function T.Update(page)
     end
     local list = ns.ImbueMath.Compare(p)
     local best = list[1]
-    page.chips[1]:Set("Player", ("%s (%d)"):format(p.name or "?", p.level or 0))
+    local specName = p.specTree and (" · " .. p.specTree) or ""
+    page.chips[1]:Set("Player", ("%s (%d)%s"):format(p.name or "?", p.level or 0, specName))
     page.chips[2]:Set("Best weapon buff", best and best.calc and (best.name:gsub(" Weapon", "") .. " +" .. f(best.calc.dps, 1) .. " DPS") or "-",
         best and best.calc and W.GREEN or nil)
     local w = p.weapon
     page.chips[3]:Set("Main hand", w and w.min and (f(w.min) .. "-" .. f(w.max) .. " @ " .. f(w.speed or 0, 2)) or "no weapon")
 
-    local rows = ns.ImbueRows(p, list)
-    rows[1].header = rows[1].header .. ", without Strength of Earth"
+    local rows = {}
+    -- Their spec and their whole mix as that spec (not only weapon buffs).
+    for _, r in ipairs(T.SpecRows(p)) do rows[#rows + 1] = r end
+    local buffRows = ns.ImbueRows(p, list)
+    buffRows[1].header = buffRows[1].header .. ", without Strength of Earth"
+    for _, r in ipairs(buffRows) do rows[#rows + 1] = r end
     -- The same with Strength of Earth Totem down (Angel, 2026-12-03).
     local listWith, earth = T.EarthList(p)
     for _, r in ipairs(T.EarthRows(list, listWith, earth, p)) do rows[#rows + 1] = r end
@@ -72,6 +77,44 @@ function T.Update(page)
 
     page.message = ns.Chat.Build(p, list, listWith)
     if page.message then page.post:Enable() else page.post:Disable() end
+end
+
+-- Which spec they are, and their whole mix worked out as that spec
+-- (Melee, Caster or Healer), like the Sim Lab total. Angel (2026-12-05):
+-- "it kind of assumes everyone's an enhancement shaman".
+function T.SpecRows(p)
+    local out = {}
+    if not p.isShaman then return out end
+    if p.talentsUnknown or not p.spec then
+        out[#out + 1] = { header = "Spec: unknown (couldn't read their talents), worked out as Melee" }
+        return out
+    end
+    local Ro = ns.Rotation
+    local style = Ro.STYLE_BY_ID[p.spec] or Ro.STYLES[1]
+    local per = p.treePoints or {}
+    local why = p.specByCapstone and ("they have " .. (ns.SimMath.CAPSTONE[p.specTree] or "the capstone"))
+        or "most of their points are there"
+    out[#out + 1] = { header = ("Spec: %s (%d / %d / %d), %s"):format(p.specTree, per.Elemental or 0, per.Enhancement or 0,
+        per.Restoration or 0, why) }
+    local ok, res = pcall(Ro.Total, p, { style = style })
+    if not ok or not res then return out end
+    out[#out + 1] = {
+        icon = "Interface\\Icons\\Spell_Nature_Lightning", name = ("Their total as %s"):format(style.name),
+        sub = ("%d sec fight, from their gear and talents"):format(res.fight or 20),
+        cols = { "", f(res.total, 1) .. " " .. (res.unit or "") }, colColors = { nil, W.GREEN },
+        tooltip = function(tt)
+            tt:AddLine(("Their whole mix as %s"):format(style.name), 1, 1, 1)
+            tt:AddLine("Worked out like the Sim Lab total, with their talents. Their stats are estimated from their gear.", 1, 0.82, 0, true)
+            tt:AddLine(" ")
+            for _, part in ipairs(res.parts or {}) do
+                tt:AddDoubleLine(part.name, f(part.dps, 1), 1, 0.82, 0, 1, 1, 1)
+            end
+            if res.manaFactor and res.manaFactor < 1 then
+                tt:AddLine(("Their mana pays for %s%% of it."):format(f(res.manaFactor * 100)), 1, 0.5, 0, true)
+            end
+        end,
+    }
+    return out
 end
 
 -- Their weapon buffs with Strength of Earth down. Their attack power is

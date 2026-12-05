@@ -88,6 +88,14 @@ The big window is too big to keep open in a fight. Totem mode shrinks the addon 
 - **Totemic Recall log:** every time you use it, the addon saves which totems came back, how much time they had left, and about how much mana you got back (25% of their cost). Every totem tooltip shows how often you used it and the totals. The log for each totem also says how many of its drops you picked up with Totemic Recall.
 - A totem doesn't vanish when you just walk out of its range. It only goes away if you go very far away, or it gets killed. Both show as "disappeared early" in the log.
 
+## Every talent you could take, your shield, inspect spec (v0.35.0)
+
+- The Sim Lab's left box has two buttons at the top: **Stats** (the sliders and your 4 main talents) and **Talents**. Talents lists every talent your play style can reach that changes your numbers, also ones you haven't taken. Melee, for example, can try Elemental Devastation, Concussion, Convection, Elemental Focus (Elemental rows 1-4) and Tidal Focus, Mindfulness, Totemic Focus, Water Shield (Restoration rows 1-4). Prev / Next pages through them.
+- The top line shows "Points 45/42 · 0/34/11" (used / you have at your level · Elemental / Enhancement / Restoration). It says "can't exist" if a tried build breaks the rules: each row of a tree needs 5 more points in that tree, and you can't use more points than your level gives. Hover it for details.
+- Trying **Thundering Strikes** now changes your crit, and **Tidal Focus** your hit (before, only the game's own number had them).
+- The **Shield** switch now starts on the shield you have on (or had on last), so a Melee shaman with Water Shield up gets Water Shield in the math. Click to compare.
+- **Inspect** shows the other shaman's spec: the tree whose bottom talent they have, else the tree with the most points. It also shows their whole total as Melee, Caster or Healer, not only weapon buffs.
+
 ## Talents for Caster and Healer too (v0.34.0)
 
 - The **YOUR TALENTS** rows in the Sim Lab now follow **How you play**: Melee shows Mental Dexterity, Mental Quickness, Elemental Weapons, Spirit Weapons; Caster shows Concussion, Call of Thunder, Lightning Overload, Elemental Fury; Healer shows Purification, Healing Way, Tidal Mastery, Water Shield. Every other talent is still in the Talents view on the right.

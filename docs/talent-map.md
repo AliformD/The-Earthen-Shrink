@@ -181,7 +181,7 @@ Missing spells (not talents, but they decide if talents matter):
 
 ## Ideas for the Sim Lab
 
-Angel picked 1 to 4 on 2026-12-05; built in v0.34.0. 5 and 6 are still open.
+Angel picked 1 to 4 on 2026-12-05; built in v0.34.0. v0.35.0 added a Talents list in the Sim Lab with every talent each spec can reach, Thundering Strikes / Tidal Focus in tried builds, and spec detection on Inspect (idea 6). Healer spells (idea 5) are still open.
 
 
 1. Fix the two misreads (Eye of the Storm, Healing Focus). Small, and stops a
