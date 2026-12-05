@@ -88,6 +88,12 @@ The big window is too big to keep open in a fight. Totem mode shrinks the addon 
 - **Totemic Recall log:** every time you use it, the addon saves which totems came back, how much time they had left, and about how much mana you got back (25% of their cost). Every totem tooltip shows how often you used it and the totals. The log for each totem also says how many of its drops you picked up with Totemic Recall.
 - A totem doesn't vanish when you just walk out of its range. It only goes away if you go very far away, or it gets killed. Both show as "disappeared early" in the log.
 
+## Tidier Sim Lab, wider and taller window (v0.36.0)
+
+- **How you play** (Melee / Caster / Healer) and **Fight** length moved up into the Sim Lab's top bar, under vs Same level / With buffs / Clear. The left box is now only your stats and talents, so it's shorter.
+- **Resize, three ways:** drag the **right edge** to make the window wider, the **bottom edge** to make it taller (a thin gold line shows when your mouse is on it). The lists on every page get the extra room; text stays the same size. The **corner** still makes everything bigger or smaller, like before. Right-click the corner to go back to normal.
+- The SP Test page only gets taller (its boxes on the right keep their size).
+
 ## Every talent you could take, your shield, inspect spec (v0.35.0)
 
 - The Sim Lab's left box has two buttons at the top: **Stats** (the sliders and your 4 main talents) and **Talents**. Talents lists every talent your play style can reach that changes your numbers, also ones you haven't taken. Melee, for example, can try Elemental Devastation, Concussion, Convection, Elemental Focus (Elemental rows 1-4) and Tidal Focus, Mindfulness, Totemic Focus, Water Shield (Restoration rows 1-4). Prev / Next pages through them.

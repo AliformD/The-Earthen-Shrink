@@ -107,7 +107,7 @@ end
 -- meterAfter = index of the column to show a gold bar next to (optional).
 
 function W.List(parent, width, height, columns, meterAfter)
-    local L = { rows = {}, columns = columns or {}, width = width }
+    local L = { rows = {}, columns = columns or {}, width = width, baseW = width, baseH = height }
     local box = W.Panel(parent)
     box:SetSize(width, height)
     L.frame = box
@@ -163,6 +163,16 @@ function W.List(parent, width, height, columns, meterAfter)
     nameTitle:SetPoint("LEFT", 44, 0)
     L.nameTitle = nameTitle
 
+    -- A new size (the window can be made wider or taller). Columns sit at
+    -- the right edge, so they move along; names get the extra room.
+    function L:Resize(w, h)
+        self.width = w
+        self.innerWidth = w - 26
+        self.frame:SetSize(w, h)
+        self.child:SetWidth(w - 26)
+        for _, r in ipairs(self.rows) do r:SetWidth(w - 26) end
+    end
+
     function L:SetNameTitle(s) self.nameTitle:SetText(s or "") end
     -- Changes the column titles (for a list that shows different things).
     function L:SetColumnTitles(titles)
@@ -171,7 +181,7 @@ function W.List(parent, width, height, columns, meterAfter)
 
     local function makeRow(i)
         local r = CreateFrame("Button", nil, child)
-        r:SetSize(L.innerWidth, ROW_H)
+        r:SetSize(L.innerWidth, ROW_H)  -- innerWidth follows L:Resize
         local line = r:CreateTexture(nil, "BACKGROUND")
         line:SetPoint("BOTTOMLEFT"); line:SetPoint("BOTTOMRIGHT"); line:SetHeight(1)
         line:SetColorTexture(1, 1, 1, 0.05)

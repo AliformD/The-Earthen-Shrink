@@ -261,6 +261,12 @@ function T.Build(page)
     buildResult(page, x, right)
 end
 
+-- More room: only the list gets taller. The boxes on its right are fixed
+-- (the space to the right just stays empty).
+function T.Resize(page, w, h)
+    page.list:Resize(page.list.baseW, page.list.baseH + h)
+end
+
 ---------------------------------------------------------------------------
 -- Typing numbers
 ---------------------------------------------------------------------------

@@ -2126,3 +2126,51 @@ do
   rows[2].tooltip(tt2)
   print("v0.35 talents list / inspect spec tests passed")
 end
+
+-- v0.36: style + fight in the top bar, edge resizing.
+do
+  local UI = ns.UI
+  local T = ns.Tabs.simlab
+  assert(sim.styleButtons.ele and sim.fight, "style buttons and fight slider exist")
+  sim.styleButtons.ele._scripts.OnClick()
+  assert(ns.Rotation.Style().id == "ele", "style button works")
+  sim.styleButtons.enh._scripts.OnClick()
+  sim.fight:Set(25, true)
+  assert(ns.db().simFight == 25, "fight slider works")
+  -- Right edge: wider. Bottom edge: taller. Each changes only its own side.
+  local baseW = sim.list.baseW
+  UI.SetExtra(120, 0)
+  assert(ns.db().windowExtraW == 120 and ns.db().windowExtraH == 0)
+  assert(sim.list.width == baseW + 120, "sim list got wider")
+  local spells = TheEarthenShrinkFrame.pages.spells
+  assert(spells.list.width == spells.list.baseW + 120, "spells list got wider")
+  local coef = TheEarthenShrinkFrame.pages.coef
+  assert(coef.list.width == coef.list.baseW, "SP Test list stays narrow")
+  UI.SetExtra(120, 80)
+  local w, h = UI.Size()
+  assert(w == UI.WIDTH + 120 and h == UI.HEIGHT + 80, "size")
+  UI.SetExtra(99999, -5)
+  assert(ns.db().windowExtraW == UI.MAX_EXTRA_W and ns.db().windowExtraH == 0, "clamped")
+  -- Drag the edges with the mouse.
+  UI.SetExtra(0, 0)
+  local edge = TheEarthenShrinkFrame.rightEdge
+  MOUSE = { 500, 500 }
+  edge._scripts.OnMouseDown(edge, "LeftButton")
+  MOUSE = { 560, 500 }
+  edge._scripts.OnUpdate()
+  edge._scripts.OnMouseUp(edge)
+  assert(ns.db().windowExtraW == 60 and ns.db().windowExtraH == 0, "right edge drag " .. tostring(ns.db().windowExtraW))
+  local bottom = TheEarthenShrinkFrame.bottomEdge
+  bottom._scripts.OnMouseDown(bottom, "LeftButton")
+  MOUSE = { 900, 460 }
+  bottom._scripts.OnUpdate()
+  bottom._scripts.OnMouseUp(bottom)
+  assert(ns.db().windowExtraW == 60 and ns.db().windowExtraH == 40, "bottom edge drag")
+  bottom._scripts.OnEnter(bottom); bottom._scripts.OnLeave(bottom)
+  -- Right-click the corner: back to normal.
+  TheEarthenShrinkFrame.grip._scripts.OnClick(nil, "RightButton")
+  assert(ns.db().windowExtraW == 0 and ns.db().windowExtraH == 0, "reset")
+  assert(sim.list.width == baseW)
+  T.Update(T.page)
+  print("v0.36 top bar / edge resize tests passed")
+end
