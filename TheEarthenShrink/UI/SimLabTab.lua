@@ -24,6 +24,9 @@
 local _, ns = ...
 local W = ns.Widgets
 local T = {}
+-- How many talent rows the left box has (the talents in them follow your
+-- play style, see SimMath.STYLE_TALENTS).
+T.TALENT_ROWS = 4
 ns.Tabs = ns.Tabs or {}
 ns.Tabs.simlab = T
 local f = function(...) return ns.fmt(...) end
@@ -175,36 +178,44 @@ local function buildStyleButtons(panel, y)
     return btns
 end
 
--- One talent: a tick box ("I have it"), a points slider, and "2/3".
-local function buildTalentRow(panel, key, y)
+-- One talent row: a tick box ("I have it"), a points slider, and "2/3".
+-- Row i shows the i-th talent of your play style (SimMath.StyleTalents),
+-- so the same 4 rows show Enhancement, Elemental or Restoration talents.
+local function slotEntry(i) return ns.SimMath.StyleTalents()[i] end
+
+local function buildTalentRow(panel, i, y)
     local S = ns.SimMath
-    local def = S.TALENT_BY_KEY[key]
     local row
     row = W.StatSlider(panel, 280, {
-        label = def.name, min = 0, max = def.maxFallback, step = 1, compact = true,
+        label = "", min = 0, max = 5, step = 1, compact = true,
         labelInset = 22, labelWidth = 118, valueWidth = 34,
         format = function(v)
-            local info = S.Talent(key)
+            local entry = slotEntry(i)
+            local info = entry and S.SlotTalent(entry)
+            if not info then return "" end
             local col = info.on and "|cff1eff00" or "|cff999999"
             return col .. ns.fmt(v) .. "/" .. info.max .. "|r"
         end,
         onChange = function(v)
-            S.SetTalentPoints(key, v)
+            local entry = slotEntry(i)
+            if not entry then return end
+            S.SetSlotPoints(entry, v)
             T.Update(T.page)
         end,
-        tooltip = function(tt) T.TalentTooltip(tt, key) end,
+        tooltip = function(tt) T.TalentTooltip(tt, slotEntry(i)) end,
     })
     row:SetPoint("TOPLEFT", 10, y)
     local cb = W.Create("CheckButton", nil, row, { "UICheckButtonTemplate", "ChatConfigCheckButtonTemplate" })
     cb:SetSize(20, 20)
     cb:SetPoint("LEFT", -2, 0)
     cb:SetScript("OnClick", function(self)
-        S.SetTalentOn(key, self:GetChecked() and true or false)
+        local entry = slotEntry(i)
+        if entry then S.SetSlotOn(entry, self:GetChecked() and true or false) end
         T.Update(T.page)
     end)
     cb:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        T.TalentTooltip(GameTooltip, key)
+        T.TalentTooltip(GameTooltip, slotEntry(i))
         GameTooltip:Show()
     end)
     cb:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -212,8 +223,33 @@ local function buildTalentRow(panel, key, y)
     return row
 end
 
+-- Tooltip for a talent that isn't one of the 4 Enhancement rows: what it
+-- does, your points, and the game's own text for the points used.
+function T.AnyTalentTooltip(tt, name)
+    local S = ns.SimMath
+    local info = S.SlotTalent(name)
+    tt:AddLine(info.name, 1, 1, 1)
+    if info.what ~= "" then tt:AddLine(info.what, 1, 0.82, 0, true) end
+    tt:AddLine(" ")
+    if info.real ~= nil then
+        tt:AddDoubleLine("Your character has", info.real .. "/" .. info.max .. " points", 1, 0.82, 0, 1, 1, 1)
+    else
+        tt:AddLine("The addon couldn't read your talents, so set your points here.", 1, 0.5, 0, true)
+    end
+    tt:AddDoubleLine("The Sim Lab uses", info.points .. " points", 1, 0.82, 0, info.changed and 0.12 or 1, 1, info.changed and 0 or 1)
+    local data = ns.TALENT_DATA_BY_NAME and ns.TALENT_DATA_BY_NAME[name]
+    if data then
+        local r = math.max(1, math.min(#data.ranks, info.points > 0 and info.points or 1))
+        tt:AddLine(("Rank %d: %s"):format(r, data.ranks[r]), 0.91, 0.89, 0.78, true)
+        tt:AddLine(("%s tree."):format(data.tree), 0.6, 0.6, 0.6, true)
+    end
+    W.AddNote(tt, "Tick = you have it. Slider = how many points. These 4 rows change with \"How you play\". Every other talent is in the Talents view on the right.")
+end
+
 function T.TalentTooltip(tt, key)
     local S = ns.SimMath
+    if not key then return end
+    if not S.TALENT_BY_KEY[key] then return T.AnyTalentTooltip(tt, key) end
     local info = S.Talent(key)
     tt:AddLine(info.name, 1, 1, 1)
     tt:AddLine(info.what, 1, 0.82, 0, true)
@@ -317,12 +353,12 @@ local function buildSliders(page, top, height)
     real:SetScript("OnLeave", function() GameTooltip:Hide() end)
     page.talentReset = real
     page.talents = {}
-    for i, t in ipairs(ns.SimMath.TALENTS) do
-        page.talents[t.key] = buildTalentRow(panel, t.key, y - 15 - (i - 1) * 22)
+    for i = 1, T.TALENT_ROWS do
+        page.talents[i] = buildTalentRow(panel, i, y - 15 - (i - 1) * 22)
     end
 
     -- How you play and how long a fight lasts.
-    y = y - 15 - #ns.SimMath.TALENTS * 22 - 2
+    y = y - 15 - T.TALENT_ROWS * 22 - 2
     sectionTitle(panel, "HOW YOU PLAY", y)
     page.styleButtons = buildStyleButtons(panel, y - 15)
     page.fight = W.StatSlider(panel, 280, {
@@ -909,7 +945,7 @@ local TREE_ICON = {
     Restoration = "Interface\\Icons\\Spell_Nature_MagicImmunity",
 }
 -- Talents the math uses that the text reader doesn't list as "mods".
-local ALSO = { "Mental Dexterity", "Mental Quickness", "Flurry" }
+local ALSO = { "Mental Dexterity", "Mental Quickness", "Flurry", "Water Shield" }
 
 function T.TalentNames()
     local seen, out = {}, {}
@@ -1075,6 +1111,13 @@ local function totalRows(p, q, why, opts)
             tt:AddDoubleLine("Mana needed", f(b.manaNeed), 1, 0.82, 0, 1, 1, 1)
             tt:AddDoubleLine("Your mana bar", f(b.manaBar or b.manaHave), 1, 0.82, 0, 1, 1, 1)
             tt:AddDoubleLine(("Mana back in %s sec of fighting"):format(f(b.fight)), ("%s (%s a sec)"):format(f(b.regenInFight or 0), f(b.regen or 0, 2)), 1, 0.82, 0, 1, 1, 1)
+            if b.water then
+                local w = b.water
+                tt:AddDoubleLine("Water Shield in this fight", ("+%s (%s globes × %s)"):format(f(w.mana), f(w.globes, 1), f(w.perGlobe)), 1, 0.82, 0, 1, 1, 1)
+                tt:AddLine(("Globes go off when the mob hits you (%s times) or a spell of yours crits (%s times), but only one every %s sec. It costs no mana, so we count that you recast it when it's empty."):format(
+                    f(w.hits, 1), f(w.crits, 1), f(w.gap)), 0.91, 0.89, 0.78, true)
+                W.AddNote(tt, "|TInterface\RaidFrame\ReadyCheck-Waiting:0|t \"one globe every few seconds\": we guess 3 sec.")
+            end
             tt:AddLine(" ")
             W.AddMath(tt, (ns.SimMath.RegenLines(q)))
             W.AddNote(tt, "|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t Mana Spring isn't counted yet. Change the fight length on the left.")
@@ -1085,7 +1128,7 @@ local function totalRows(p, q, why, opts)
     local och, ocol = diff(a.oom or 1e9, b.oom or 1e9, 0)
     rows[#rows + 1] = {
         icon = "Interface\\Icons\\Spell_Nature_ManaRegenTotem", name = "Fighting non-stop, you run out after",
-        sub = b.oom and ("you spend %s a sec, get back %s a sec"):format(f(b.spendPerSec, 1), f(b.regen, 2))
+        sub = b.oom and ("you spend %s a sec, get back %s a sec"):format(f(b.spendPerSec, 1), f(b.backPerSec or b.regen, 2))
             or "your mana comes back as fast as you spend it",
         cols = { oomText(a), oomText(b), (a.oom and b.oom) and och or "" }, colColors = { W.GREY, W.WHITE, ocol },
         tooltip = function(tt)
@@ -1098,17 +1141,64 @@ local function totalRows(p, q, why, opts)
             end
             tt:AddDoubleLine("Spent a sec", f(b.spendPerSec or 0, 1), 1, 0.82, 0, 1, 1, 1)
             tt:AddDoubleLine("Back a sec while fighting", f(b.regen or 0, 2), 1, 0.82, 0, 1, 1, 1)
+            if b.water then
+                tt:AddDoubleLine("Water Shield a sec", f(b.waterInFight / b.fight, 2), 1, 0.82, 0, 1, 1, 1)
+            end
             if b.oom then
-                tt:AddLine(("%s ÷ (%s - %s) = %s sec"):format(f((b.manaBar or 0) + (b.tide and b.tide.net or 0)), f(b.spendPerSec, 1), f(b.regen, 2), f(b.oom)), 0.91, 0.89, 0.78, true)
+                tt:AddLine(("%s ÷ (%s - %s) = %s sec"):format(f((b.manaBar or 0) + (b.tide and b.tide.net or 0)), f(b.spendPerSec, 1), f(b.backPerSec or b.regen, 2), f(b.oom)), 0.91, 0.89, 0.78, true)
             end
             W.AddNote(tt, "|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t Mana Spring isn't counted yet.")
         end,
     }
 
     -- What's in the mix.
+    local mixHeader = false
+    local function header()
+        if not mixHeader then rows[#rows + 1] = { header = "Your mix (click to change)" }; mixHeader = true end
+    end
+    local Ro = ns.Rotation
+    if Ro.HasWaterShield(q) then
+        header()
+        local water = Ro.ShieldChoice(q, style) == "water"
+        rows[#rows + 1] = {
+            icon = water and "Interface\\Icons\\Ability_Shaman_WaterShield" or "Interface\\Icons\\Spell_Nature_LightningShield",
+            name = "Shield: " .. (water and "Water Shield" or "Lightning Shield"),
+            nameColor = W.GREEN,
+            sub = water and "mana back, no damage" or "damage when the mob hits you, no mana back",
+            cols = { "", "", "" },
+            onClick = function()
+                ns.db().simShield = water and "lightning" or "water"
+                T.Update(T.page)
+            end,
+            tooltip = function(tt)
+                tt:AddLine("Which shield you keep up", 1, 1, 1)
+                tt:AddLine("Only one Elemental Shield can be on you. Water Shield gives mana back (see the Mana row), Lightning Shield does damage. Click to switch and compare the total and the mana line.", 1, 0.82, 0, true)
+                tt:AddLine("Until you click, Casters and Healers use Water Shield and Melee uses Lightning Shield.", 0.91, 0.89, 0.78, true)
+            end,
+        }
+    end
+    if style.id == "ele" then
+        header()
+        local clOn = Ro.UseChainLightning()
+        rows[#rows + 1] = {
+            icon = "Interface\\Icons\\Spell_Nature_ChainLightning", name = "Chain Lightning: " .. (clOn and "on" or "off"),
+            nameColor = clOn and W.GREEN or W.GREY,
+            sub = clOn and ("every time its cooldown is up · %d enemies (Enemies button, Spells tab)"):format(ns.SpellMath.Enemies()) or "only Lightning Bolt: saves mana",
+            cols = { "", "", "" },
+            onClick = function()
+                ns.db().simUseChainLightning = not clOn
+                T.Update(T.page)
+            end,
+            tooltip = function(tt)
+                tt:AddLine("Chain Lightning in your mix", 1, 1, 1)
+                tt:AddLine("On: Chain Lightning every time its cooldown is up, Lightning Bolt the rest of the time. With Lightning Mastery (Cooldowns on) its cooldown is gone, so it's cast all the time while that's up if it does more per second. Off: only Lightning Bolt, which costs much less mana.", 1, 0.82, 0, true)
+                tt:AddLine("More than one enemy: set it with the Enemies button on the Spells tab (or /es aoe 3).", 0.91, 0.89, 0.78, true)
+            end,
+        }
+    end
     if style.id ~= "resto" then
         local on = ns.db().simUseFlameShock ~= false
-        rows[#rows + 1] = { header = "Your mix (click to change)" }
+        header()
         rows[#rows + 1] = {
             icon = "Interface\\Icons\\Spell_Fire_FlameShock", name = "Flame Shock: " .. (on and "on" or "off"),
             nameColor = on and W.GREEN or W.GREY,
@@ -1577,14 +1667,20 @@ function T.Update(page)
     -- Talents: tick + points, read from your character unless you changed them.
     local S = ns.SimMath
     local anyChanged = false
-    for key, row in pairs(page.talents) do
-        local info = S.Talent(key)
-        row:SetRange(0, info.max)
-        row:Set(info.set, false)
-        if row.check.SetChecked then row.check:SetChecked(info.on) end
-        row.label:SetTextColor(info.on and 1 or 0.6, info.on and 0.82 or 0.6, info.on and 0 or 0.6)
-        anyChanged = anyChanged or info.changed
+    local entries = S.StyleTalents()
+    for i, row in ipairs(page.talents) do
+        local entry = entries[i]
+        row:SetShown(entry ~= nil)
+        if entry then
+            local info = S.SlotTalent(entry)
+            row.label:SetText(info.name)
+            row:SetRange(0, info.max)
+            row:Set(info.set, false)
+            if row.check.SetChecked then row.check:SetChecked(info.on) end
+            row.label:SetTextColor(info.on and 1 or 0.6, info.on and 0.82 or 0.6, info.on and 0 or 0.6)
+        end
     end
+    for _, t in ipairs(S.TALENTS) do anyChanged = anyChanged or S.Talent(t.key).changed end
     anyChanged = anyChanged or S.AnyTalentChanged()
     if anyChanged then page.talentReset:Enable() else page.talentReset:Disable() end
     local style = ns.Rotation.Style()

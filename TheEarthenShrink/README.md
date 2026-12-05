@@ -88,6 +88,16 @@ The big window is too big to keep open in a fight. Totem mode shrinks the addon 
 - **Totemic Recall log:** every time you use it, the addon saves which totems came back, how much time they had left, and about how much mana you got back (25% of their cost). Every totem tooltip shows how often you used it and the totals. The log for each totem also says how many of its drops you picked up with Totemic Recall.
 - A totem doesn't vanish when you just walk out of its range. It only goes away if you go very far away, or it gets killed. Both show as "disappeared early" in the log.
 
+## Talents for Caster and Healer too (v0.34.0)
+
+- The **YOUR TALENTS** rows in the Sim Lab now follow **How you play**: Melee shows Mental Dexterity, Mental Quickness, Elemental Weapons, Spirit Weapons; Caster shows Concussion, Call of Thunder, Lightning Overload, Elemental Fury; Healer shows Purification, Healing Way, Tidal Mastery, Water Shield. Every other talent is still in the Talents view on the right.
+- **Fixed:** Eye of the Storm and Healing Focus ("a 70% chance to not lose casting time") were read as +70% damage and +70% healing. They change no numbers now.
+- **Water Shield** (Resto talent): mana back when a mob hits you or one of your spells crits (2% of your max mana a globe). Only one shield can be up, so the mix has a **Shield** switch (Water or Lightning). Casters and Healers use Water Shield until you click; Melee keeps Lightning Shield. Guess: "one globe every few seconds" = 3 sec. It costs no mana, so we count that you recast it when it's empty.
+- **Chain Lightning** in the Caster mix (switch, on by default): cast every time its 6 sec cooldown is up, Lightning Bolt the rest. With Lightning Mastery (Cooldowns on) the cooldown is gone, so you cast it all the time while that's up if it does more per second. More enemies: the Enemies button on the Spells tab.
+- **Call of Flame**: Flame Shock lasts 9 sec longer, so it's recast less often (more damage per mana).
+- Totemic Focus was already counted (cheaper totems).
+- The full map of which talents each spec can reach is in `docs/talent-map.md`.
+
 ## December 2026 Shaman class tuning (v0.32.0, fixed in v0.33.0)
 
 Blizzard's class tuning hotfix (goes live Dec 4 or Monday Dec 7):

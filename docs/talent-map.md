@@ -167,7 +167,7 @@ How the addon counts a talent:
 | Improved Healing Wave, Mindfulness, Tidal Mastery, Healing Way, Purification | Yes |
 | Tidal Focus | Cheaper heals yes; +5% hit only through the game's own hit number |
 | **Healing Focus** | **BUG: read as "+70% healing"**. Really "70% chance not to be slowed when hit". |
-| Totemic Focus | **No** (the reader doesn't understand "your totems ... cost") |
+| Totemic Focus | Yes (totems cost 25% less; the first check here missed it) |
 | Water Shield | **No** (mana back on crits/hits) |
 | Restorative Totems | Read, but Mana Spring isn't in the Sim Lab regen, so it does nothing yet |
 | Mana Tide Totem | Yes (in "time until out of mana") |
@@ -179,13 +179,16 @@ Missing spells (not talents, but they decide if talents matter):
 * Healer mix: only **Healing Wave**. No Lesser Healing Wave, Chain Heal,
   Riptide, Healing Stream Totem.
 
-## Ideas for the Sim Lab (waiting for Angel's go)
+## Ideas for the Sim Lab
+
+Angel picked 1 to 4 on 2026-12-05; built in v0.34.0. 5 and 6 are still open.
+
 
 1. Fix the two misreads (Eye of the Storm, Healing Focus). Small, and stops a
    wrong number in the Talents view.
 2. Make the left "YOUR TALENTS" box follow the play style: Caster shows the
    Elemental list above, Healer the Resto list, Melee stays as now.
-3. Add Water Shield and Totemic Focus to the mana math (Caster and Healer).
+3. Add Water Shield to the mana math (Caster and Healer). Totemic Focus was already counted.
 4. Caster mix: add Chain Lightning during Lightning Mastery, and the Call of
    Flame Flame Shock duration.
 5. Healer mix: add Riptide, Chain Heal, Lesser Healing Wave and Nature's

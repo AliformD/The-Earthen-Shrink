@@ -129,6 +129,7 @@ end
 --   { key = "_regen", kind = "regen", pct = 50 } 50% of your mana regen
 --                                       keeps going while casting
 --   { key = "ES", kind = "cd", sec = -1 }    cooldown 1 sec shorter
+--   { key = "FlS", kind = "dur", sec = 9 }   lasts 9 sec longer (Call of Flame)
 --   { key = "LB", kind = "critdmg", pct = 100 } crits do 100% more extra
 --                                       damage (Elemental Fury: +50% -> +100%)
 --   { key = "LB", kind = "proc", pct = 15 }  15% more damage on average
@@ -240,13 +241,29 @@ function TM.ParseText(text)
                 -- number, so the next name keeps the same words.
                 local nextHit = hits[i + 1]
                 if not nextHit or nextHit.pos > pb then segStart = pb + 1 end
+                -- "a 70% chance to not lose casting time" (Eye of the Storm,
+                -- Healing Focus): the number is a CHANCE, not more damage.
+                -- Before v0.34 these were read as "+70% damage/healing".
+                local isChance = sentence:sub(pb + 1, pb + 12):match("^%s*chance") ~= nil
                 local isCast = seg:find("cast", 1, true) and seg:find("time", 1, true)
                 local less = seg:find("reduc", 1, true) or seg:find("decreas", 1, true)
                 local v = tonumber(num)
                 local mod
-                if useSec then
+                if isChance then
+                    mod = nil
+                elseif useSec then
                     if isCast then mod = { kind = "time", sec = less and -v or v }
-                    elseif seg:find("cooldown", 1, true) and not seg:find("duration", 1, true) then mod = { kind = "cd", sec = less and -v or v } end
+                    elseif seg:find("cooldown", 1, true) and not seg:find("duration", 1, true) then mod = { kind = "cd", sec = less and -v or v }
+                    -- "increases the duration of your Flame Shock spell by
+                    -- 9 sec" (Call of Flame): a longer damage over time.
+                    elseif seg:find("duration", 1, true) then
+                        -- The verb right before "the duration" decides (Trial
+                        -- by Fire: "reduces its cooldown ..., and increases
+                        -- the duration of your Magma Totem by 20 sec").
+                        local verb = seg:match("(%a+) the duration") or ""
+                        local shorter = verb:find("^reduc") or verb:find("^decreas")
+                        mod = { kind = "dur", sec = shorter and -v or v }
+                    end
                 elseif seg:find("critical", 1, true) and seg:find("damage bonus", 1, true) then
                     mod = { kind = "critdmg", pct = less and -v or v }
                 elseif seg:find("cost", 1, true) then
@@ -455,6 +472,12 @@ function TM.CooldownDelta(key, p)
     return TM.Sum(key, "cd", pointsFor(p)) - TM.Sum(key, "cd", TM.RealPoints() or {})
 end
 
+-- Duration change in seconds for one spell's damage over time (Call of
+-- Flame: Flame Shock +9 sec), theirs minus yours.
+function TM.DurationDelta(key, p)
+    return TM.Sum(key, "dur", pointsFor(p)) - TM.Sum(key, "dur", TM.RealPoints() or {})
+end
+
 -- One special talent (Elemental Devastation, Elemental Focus) for profile
 -- p: returns the value for their points and the mod, or 0.
 function TM.Special(key, p)
@@ -550,6 +573,8 @@ local function describe(key, points)
                 what = ("+%s%% from extra hits"):format(ns.fmt(v, 1))
             elseif m.kind == "cd" then
                 what = ("%s%s sec cooldown"):format(v >= 0 and "+" or "", ns.fmt(v, 1))
+            elseif m.kind == "dur" then
+                what = ("%s%s sec longer"):format(v >= 0 and "+" or "", ns.fmt(v, 1))
             else
                 what = ("%s%s%%"):format(v >= 0 and "+" or "", ns.fmt(v, 1))
             end
@@ -595,11 +620,21 @@ function TM.AdjustRank(rank, p)
     local critDmg = TM.CritDamage(rank.key, p)
     local cdDelta = TM.CooldownDelta(rank.key, p)
     if rank.cooldown and math.abs(cdDelta) > 1e-9 then c.cooldown = math.max(0, rank.cooldown + cdDelta) end
+    -- Longer damage over time (Call of Flame: Flame Shock +9 sec). Same
+    -- ticks, so more of them: the over-time damage grows with the time.
+    -- Yours are taken out first, like cooldowns. (guess: the game's
+    -- tooltip shows the normal length; right for you either way)
+    local durDelta = TM.DurationDelta(rank.key, p)
+    if c.dmg and c.dmg.dot and c.dmg.dotSec and c.dmg.dotSec > 0 and math.abs(durDelta) > 1e-9 then
+        local newSec = math.max(1, c.dmg.dotSec + durDelta)
+        c.dmg = scaled(c.dmg, { "dot" }, newSec / c.dmg.dotSec)
+        c.dmg.dotSec = newSec
+    end
 
     local real = TM.RealPoints() or {}
     local them = pointsFor(p)
     local info = { power = power, cost = cost, castDelta = castDelta, crit = crit, critDmg = critDmg, proc = proc,
-        cdDelta = cdDelta, unknown = p.talentsUnknown, lines = {} }
+        cdDelta = cdDelta, durDelta = durDelta, unknown = p.talentsUnknown, lines = {} }
     local L = info.lines
     if #mods > 0 then
         L[#L + 1] = { "Your tooltip includes your talents", describe(rank.key, real) }
@@ -615,6 +650,7 @@ function TM.AdjustRank(rank, p)
         if math.abs(critDmg) > 1e-9 then L[#L + 1] = { "Crits hit harder (talents)", ("+%s%% crit bonus"):format(ns.fmt(critDmg, 0)) } end
         if math.abs(proc) > 1e-9 then L[#L + 1] = { "Free extra hits (talents)", ("+%s%% damage on average"):format(ns.fmt(proc, 1)) } end
         if math.abs(cdDelta) > 1e-9 then L[#L + 1] = { "Cooldown change (talents)", ("%s%s sec"):format(cdDelta > 0 and "+" or "", ns.fmt(cdDelta, 1)) } end
+        if math.abs(durDelta) > 1e-9 then L[#L + 1] = { "Lasts longer (talents)", ("%s%s sec"):format(durDelta > 0 and "+" or "", ns.fmt(durDelta, 1)) } end
         L[#L + 1] = "Talent numbers come from the game's text for each rank (your /es export)."
     end
     if unread then
