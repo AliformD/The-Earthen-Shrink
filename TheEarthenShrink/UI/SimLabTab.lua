@@ -58,6 +58,26 @@ end
 -- Build
 ---------------------------------------------------------------------------
 
+local buildStyleButtons   -- made further down
+
+-- Fight length: a small slider for the top bar.
+local function buildFightSlider(parent, width)
+    return W.StatSlider(parent, width, {
+        label = "Fight", min = ns.Rotation.FIGHT_MIN, max = ns.Rotation.FIGHT_MAX, step = ns.Rotation.FIGHT_STEP, compact = true,
+        labelWidth = 34, valueWidth = 44,
+        format = function(v) return ns.fmt(v) .. " sec" end,
+        onChange = function(v)
+            ns.db().simFight = v
+            if T.page then T.Update(T.page) end
+        end,
+        tooltip = function(tt)
+            tt:AddLine("Fight length", 1, 1, 1)
+            tt:AddLine("How long one fight lasts: 10 to 30 sec, like killing mobs while questing. In a longer fight your mana can run out, so Intellect (more mana) is worth more.", 1, 0.82, 0, true)
+            W.AddNote(tt, "Mana you get back while fighting (Spirit, with Mindfulness / Improved Stormstrike, Water Shield) is counted. Mana Spring isn't yet.")
+        end,
+    })
+end
+
 local function buildItemBox(page, width)
     local box = W.Panel(page)
     box:SetSize(width, 52)
@@ -112,11 +132,16 @@ local function buildItemBox(page, width)
     page.itemSub:SetPoint("BOTTOMLEFT", btn, "BOTTOMRIGHT", 10, 3)
     page.itemSub:SetPoint("RIGHT", -416, 0)
 
+    -- Two rows of buttons on the right (Angel, 2026-12-05: less crowded):
+    -- top row = Other slot / vs Same level / With buffs / Clear,
+    -- bottom row = how you play (Melee / Caster / Healer) and Fight length.
     page.clear = W.Button(box, "Clear", 80)
-    page.clear:SetPoint("RIGHT", -8, 0)
+    page.clear:SetHeight(20)
+    page.clear:SetPoint("TOPRIGHT", -8, -4)
     page.clear:SetScript("OnClick", function() T.Clear() end)
     -- With buffs / Gear only: are buffs you have on right now counted?
     page.buffMode = W.Button(box, "", 100)
+    page.buffMode:SetHeight(20)
     page.buffMode:SetPoint("RIGHT", page.clear, "LEFT", -6, 0)
     page.buffMode:SetScript("OnClick", function() T.ToggleBuffs() end)
     page.buffMode:SetScript("OnEnter", function(self)
@@ -128,6 +153,7 @@ local function buildItemBox(page, width)
     -- Who you fight: same level mob or boss. Here (not only in the Weights
     -- view) so you can see it on every view (Angel, 2026-11-29).
     page.targetMode = W.Button(box, "", 100)
+    page.targetMode:SetHeight(20)
     page.targetMode:SetPoint("RIGHT", page.buffMode, "LEFT", -6, 0)
     page.targetMode:SetScript("OnClick", function() T.ToggleTarget() end)
     page.targetMode:SetScript("OnEnter", function(self)
@@ -138,6 +164,7 @@ local function buildItemBox(page, width)
     page.targetMode:SetScript("OnLeave", function() GameTooltip:Hide() end)
     -- Rings, trinkets and one-hand weapons fit in two slots.
     page.otherSlot = W.Button(box, "Other slot", 110)
+    page.otherSlot:SetHeight(20)
     page.otherSlot:SetPoint("RIGHT", page.targetMode, "LEFT", -6, 0)
     page.otherSlot:SetScript("OnClick", function()
         local it = T.item
@@ -146,17 +173,28 @@ local function buildItemBox(page, width)
             T.ApplyItem()
         end
     end)
+
+    -- Bottom row: Fight length at the right, the style buttons left of it.
+    page.fight = buildFightSlider(box, 200)
+    page.fight:SetPoint("BOTTOMRIGHT", -8, 3)
+    page.styleButtons = buildStyleButtons(box, 62)
+    local prev
+    for i = #ns.Rotation.STYLES, 1, -1 do
+        local b = page.styleButtons[ns.Rotation.STYLES[i].id]
+        if prev then b:SetPoint("RIGHT", prev, "LEFT", -4, 0)
+        else b:SetPoint("RIGHT", page.fight, "LEFT", -6, 0) end
+        prev = b
+    end
 end
 
 -- A small "Melee / Caster / Healer" style picker: three buttons, the one
 -- you picked stays lit.
-local function buildStyleButtons(panel, y)
+-- The caller places them (they sit in the top bar now).
+function buildStyleButtons(panel, bw)
     local btns = {}
-    local bw = (280 - 2 * 4) / #ns.Rotation.STYLES
-    for i, st in ipairs(ns.Rotation.STYLES) do
+    for _, st in ipairs(ns.Rotation.STYLES) do
         local b = W.Button(panel, st.short, bw)
         b:SetHeight(20)
-        b:SetPoint("TOPLEFT", 10 + (i - 1) * (bw + 4), y)
         b:SetScript("OnClick", function()
             ns.db().simStyle = st.id
             T.Update(T.page)
@@ -492,26 +530,8 @@ local function buildSliders(page, top, height)
 
     -- The "Talents" mode: a list of every talent your style can reach.
     T.BuildTalentList(page, talentsBox, -26, y - 15 - T.TALENT_ROWS * 22)
-    panel = outer
-
-    -- How you play and how long a fight lasts.
-    y = y - 15 - T.TALENT_ROWS * 22 - 2
-    sectionTitle(panel, "HOW YOU PLAY", y)
-    page.styleButtons = buildStyleButtons(panel, y - 15)
-    page.fight = W.StatSlider(panel, 280, {
-        label = "Fight length", min = ns.Rotation.FIGHT_MIN, max = ns.Rotation.FIGHT_MAX, step = ns.Rotation.FIGHT_STEP, compact = true, valueWidth = 50,
-        format = function(v) return ns.fmt(v) .. " sec" end,
-        onChange = function(v)
-            ns.db().simFight = v
-            T.Update(page)
-        end,
-        tooltip = function(tt)
-            tt:AddLine("Fight length", 1, 1, 1)
-            tt:AddLine("How long one fight lasts: 10 to 30 sec, like killing mobs while questing. In a longer fight your mana can run out, so Intellect (more mana) is worth more.", 1, 0.82, 0, true)
-            W.AddNote(tt, "Mana you get back while fighting (Spirit, with Mindfulness / Improved Stormstrike) is counted. |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t Mana Spring isn't yet.")
-        end,
-    })
-    page.fight:SetPoint("TOPLEFT", 10, y - 39)
+    -- Only as tall as what's in it (How you play moved to the top bar).
+    outer:SetHeight(-(y - 15 - T.TALENT_ROWS * 22) + 8)
 end
 
 -- The views on the right. cols = the column titles for that view.
@@ -572,6 +592,7 @@ function T.Build(page)
         { title = "Now", width = 54 }, { title = "Try", width = 54 }, { title = "Change", width = 56 },
     })
     page.list.frame:SetPoint("TOPLEFT", x, -86)
+    page.listX = x
 
     page.metric = W.Button(page, "", 150)
     page.metric:SetPoint("BOTTOMRIGHT", 0, 0)
@@ -582,6 +603,22 @@ function T.Build(page)
     page.note = W.OneLine(W.Text(page, "GameFontDisableSmall", nil, "LEFT"))
     page.note:SetPoint("BOTTOMLEFT", page.list.frame, "BOTTOMLEFT", 0, -20)
     page.note:SetPoint("RIGHT", 0, 0)
+end
+
+-- The window got more room (right / bottom edge): the top bar and the
+-- list on the right stretch; the stats box on the left stays as it is.
+function T.Resize(page, w, h)
+    local width = ns.UI.CONTENT_W + w
+    page.itemBox:SetWidth(width)
+    local right = width - page.listX
+    page.list:Resize(right, page.list.baseH + h)
+    local bw = (right - (#VIEWS - 1) * 4) / #VIEWS
+    for i, v in ipairs(VIEWS) do
+        local b = page.viewButtons[v.id]
+        b:SetWidth(bw)
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", page.listX + (i - 1) * (bw + 4), -58)
+    end
 end
 
 ---------------------------------------------------------------------------

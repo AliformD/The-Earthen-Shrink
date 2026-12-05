@@ -34,6 +34,10 @@ local frame, current
 -- How big the window can be made with the corner grip (1 = normal size).
 UI.MIN_SCALE = 0.65
 UI.MAX_SCALE = 1.6
+-- How much wider / taller the right and bottom edges can make it (Angel,
+-- 2026-12-05). This adds room; it doesn't make things bigger.
+UI.MAX_EXTRA_W = 560
+UI.MAX_EXTRA_H = 400
 
 ---------------------------------------------------------------------------
 -- One button on the left side: round icon in a bronze ring, gold name
@@ -100,12 +104,26 @@ end
 -- The top-left corner stays where it is while you drag.
 -- Double-click or right-click the grip to go back to normal size.
 
+-- Room added with the right and bottom edges (0, 0 = normal).
+function UI.Extra()
+    local db = ns.db()
+    local w = math.max(0, math.min(UI.MAX_EXTRA_W, tonumber(db.windowExtraW) or 0))
+    local h = math.max(0, math.min(UI.MAX_EXTRA_H, tonumber(db.windowExtraH) or 0))
+    return w, h
+end
+-- The window's size now (before the scale).
+function UI.Size()
+    local w, h = UI.Extra()
+    return UI.WIDTH + w, UI.HEIGHT + h
+end
+
 local function clampScale(s)
     local maxS = UI.MAX_SCALE
     -- Never bigger than the screen.
     local sw, sh = UIParent:GetWidth(), UIParent:GetHeight()
     if sw and sh and sw > 0 and sh > 0 then
-        maxS = math.min(maxS, sw / UI.WIDTH, sh / UI.HEIGHT)
+        local w, h = UI.Size()
+        maxS = math.min(maxS, sw / w, sh / h)
     end
     return math.max(UI.MIN_SCALE, math.min(maxS, s))
 end
@@ -145,12 +163,13 @@ local function buildGrip()
         if mouse ~= "LeftButton" then return end
         startX, startY = cursor()
         startScale = frame:GetScale() or 1
-        startW, startH = UI.WIDTH * startScale, UI.HEIGHT * startScale
+        local baseW, baseH = UI.Size()
+        startW, startH = baseW * startScale, baseH * startScale
         self:SetScript("OnUpdate", function()
             local x, y = cursor()
             -- How big the window would be if it followed the mouse; use
             -- whichever of width or height grew more, so it keeps its shape.
-            local s = math.max((startW + x - startX) / UI.WIDTH, (startH + startY - y) / UI.HEIGHT)
+            local s = math.max((startW + x - startX) / baseW, (startH + startY - y) / baseH)
             setScale(s)
         end)
     end)
@@ -158,18 +177,135 @@ local function buildGrip()
         self:SetScript("OnUpdate", nil)
     end)
     grip:SetScript("OnClick", function(_, mouse)
-        if mouse == "RightButton" then setScale(1) end
+        if mouse == "RightButton" then UI.ResetSize() end
     end)
-    grip:SetScript("OnDoubleClick", function() setScale(1) end)
+    grip:SetScript("OnDoubleClick", function() UI.ResetSize() end)
     grip:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine("Resize", 1, 1, 1)
-        GameTooltip:AddLine("Drag to make the window bigger or smaller.", 1, 0.82, 0, true)
+        GameTooltip:AddLine("Drag the corner to make everything bigger or smaller.", 1, 0.82, 0, true)
+        GameTooltip:AddLine("Drag the right edge for a wider window, the bottom edge for a taller one. Lists get the extra room.", 1, 0.82, 0, true)
         GameTooltip:AddLine("Right-click: back to normal size.", 0.6, 0.6, 0.6, true)
         GameTooltip:Show()
     end)
     grip:SetScript("OnLeave", function() GameTooltip:Hide() end)
     frame.grip = grip
+end
+
+---------------------------------------------------------------------------
+-- The right and bottom edges: more room, same size of text
+---------------------------------------------------------------------------
+-- The corner grip scales everything. The edges only add room: the right
+-- edge makes the window wider, the bottom edge taller. Each page gets
+-- told (tab.Resize), and its list stretches into the new space; the
+-- rest of the page stays as it was, so nothing can overlap.
+
+-- What a page does when the window gets more room. A tab can have its own
+-- Resize; otherwise its list (if it has one) gets the extra width and height.
+local function resizePage(id, page, w, h)
+    local tab = ns.Tabs[id]
+    if tab and tab.Resize then
+        local ok, err = pcall(tab.Resize, page, w, h)
+        if not ok then ns.say("|cffff4a3awindow error:|r " .. tostring(err)) end
+    elseif page.list and page.list.Resize then
+        page.list:Resize(page.list.baseW + w, page.list.baseH + h)
+    end
+end
+
+-- Sets the extra room (clamped), keeps the top-left corner still, and
+-- lets every page know.
+function UI.SetExtra(w, h)
+    local db = ns.db()
+    local maxW, maxH = UI.MAX_EXTRA_W, UI.MAX_EXTRA_H
+    -- Never bigger than the screen.
+    local sw, sh = UIParent:GetWidth(), UIParent:GetHeight()
+    local sc = frame and frame:GetScale() or 1
+    if sw and sh and sw > 0 and sh > 0 and sc and sc > 0 then
+        maxW = math.max(0, math.min(maxW, sw / sc - UI.WIDTH))
+        maxH = math.max(0, math.min(maxH, sh / sc - UI.HEIGHT))
+    end
+    db.windowExtraW = math.floor(math.max(0, math.min(maxW, w or 0)) + 0.5)
+    db.windowExtraH = math.floor(math.max(0, math.min(maxH, h or 0)) + 0.5)
+    if not frame then return end
+    w, h = UI.Extra()
+    local left, top = frame:GetLeft(), frame:GetTop()
+    frame:SetSize(UI.WIDTH + w, UI.HEIGHT + h)
+    if left and top then
+        frame:ClearAllPoints()
+        frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
+    end
+    for _, t in ipairs(TAB_ORDER) do resizePage(t.id, frame.pages[t.id], w, h) end
+end
+
+-- Back to the normal size: no extra room, scale 1.
+function UI.ResetSize()
+    UI.SetExtra(0, 0)
+    if frame then setScale(1) end
+end
+
+-- One edge you can drag. which = "right" or "bottom".
+local function buildEdge(which)
+    local e = CreateFrame("Frame", nil, frame)
+    if which == "right" then
+        e:SetPoint("TOPRIGHT", 2, -60)
+        e:SetPoint("BOTTOMRIGHT", 2, 24)   -- stops above the corner grip
+        e:SetWidth(8)
+    else
+        e:SetPoint("BOTTOMLEFT", 24, -2)
+        e:SetPoint("BOTTOMRIGHT", -24, -2)  -- stops left of the corner grip
+        e:SetHeight(8)
+    end
+    e:SetFrameLevel((frame:GetFrameLevel() or 1) + 20)
+    e:EnableMouse(true)
+    -- A thin gold line shows while the mouse is on the edge.
+    local line = e:CreateTexture(nil, "OVERLAY")
+    if which == "right" then
+        line:SetPoint("TOP"); line:SetPoint("BOTTOM"); line:SetWidth(2)
+    else
+        line:SetPoint("LEFT"); line:SetPoint("RIGHT"); line:SetHeight(2)
+    end
+    line:SetColorTexture(1, 0.82, 0, 0.6)
+    line:Hide()
+
+    local function cursor()
+        local x, y = GetCursorPosition()
+        -- In the window's own units, so the edge follows the mouse at any scale.
+        local sc = (frame.GetEffectiveScale and frame:GetEffectiveScale()) or 1
+        if not sc or sc <= 0 then sc = 1 end
+        return x / sc, y / sc
+    end
+    local startX, startY, startW, startH
+    e:SetScript("OnMouseDown", function(self, mouse)
+        if mouse ~= "LeftButton" then return end
+        startX, startY = cursor()
+        startW, startH = UI.Extra()
+        self.dragging = true
+        self:SetScript("OnUpdate", function()
+            local x, y = cursor()
+            if which == "right" then UI.SetExtra(startW + x - startX, startH)
+            else UI.SetExtra(startW, startH + startY - y) end
+        end)
+    end)
+    e:SetScript("OnMouseUp", function(self)
+        self.dragging = false
+        self:SetScript("OnUpdate", nil)
+        if not self:IsMouseOver() then line:Hide() end
+        UI.Update()
+    end)
+    e:SetScript("OnEnter", function(self)
+        line:Show()
+        GameTooltip:SetOwner(self, which == "right" and "ANCHOR_RIGHT" or "ANCHOR_BOTTOM")
+        GameTooltip:AddLine(which == "right" and "Wider" or "Taller", 1, 1, 1)
+        GameTooltip:AddLine(which == "right" and "Drag to make the window wider. Lists get the extra room."
+            or "Drag to make the window taller. Lists show more rows.", 1, 0.82, 0, true)
+        GameTooltip:AddLine("Right-click the corner: back to normal size.", 0.6, 0.6, 0.6, true)
+        GameTooltip:Show()
+    end)
+    e:SetScript("OnLeave", function(self)
+        if not self.dragging then line:Hide() end
+        GameTooltip:Hide()
+    end)
+    return e
 end
 
 ---------------------------------------------------------------------------
@@ -285,7 +421,12 @@ local function build()
     end
 
     buildGrip()
+    frame.rightEdge = buildEdge("right")
+    frame.bottomEdge = buildEdge("bottom")
     buildTotemModeButton()
+    -- The extra room you gave it last time.
+    local ew, eh = UI.Extra()
+    if ew > 0 or eh > 0 then UI.SetExtra(ew, eh) end
     -- The size you picked last time.
     local saved = tonumber(ns.db().windowScale)
     if saved and saved ~= 1 then frame:SetScale(clampScale(saved)) end
