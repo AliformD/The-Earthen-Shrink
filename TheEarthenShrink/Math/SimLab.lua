@@ -161,6 +161,67 @@ function S.SetAnyTalent(name, n)
     db.simTalentPts[name] = n
 end
 
+---------------------------------------------------------------------------
+-- The talent rows on the left follow your play style
+---------------------------------------------------------------------------
+-- Angel (2026-12-05): the left box only had Enhancement talents, so a
+-- Caster or Healer couldn't try their own. Each style now gets the 4
+-- talents that move ITS numbers the most (see docs/talent-map.md). Every
+-- other talent is still in the "Talents" view on the right.
+-- A short key ("MD") = one of the 4 old rows; a name = any other talent.
+S.STYLE_TALENTS = {
+    enh   = { "MD", "MQ", "EW", "SW" },
+    ele   = { "Concussion", "Call of Thunder", "Lightning Overload", "Elemental Fury" },
+    resto = { "Purification", "Healing Way", "Tidal Mastery", "Water Shield" },
+}
+S.TALENT_WHAT = {
+    ["Concussion"] = "Lightning Bolt, Chain Lightning and Earth Shock hit harder",
+    ["Call of Thunder"] = "More crit on Lightning Bolt and Chain Lightning, and they cost half the mana",
+    ["Lightning Overload"] = "Lightning Bolt and Chain Lightning sometimes cast a free half-damage copy",
+    ["Elemental Fury"] = "Spell crits hit much harder",
+    ["Purification"] = "All your heals are stronger",
+    ["Healing Way"] = "Healing Wave heals more",
+    ["Tidal Mastery"] = "More crit on your heals",
+    ["Water Shield"] = "Mana back when you're hit or a spell crits",
+}
+
+-- The talents for the left box, for play style id (default: yours).
+function S.StyleTalents(styleId)
+    styleId = styleId or (ns.Rotation and ns.Rotation.Style().id) or "enh"
+    return S.STYLE_TALENTS[styleId] or S.STYLE_TALENTS.enh
+end
+
+-- One row of the left box. Same fields as S.Talent: name, what, real, max,
+-- set, on, points, changed, plus key (only for the 4 old rows).
+function S.SlotTalent(entry)
+    if S.TALENT_BY_KEY[entry] then return S.Talent(entry) end
+    local a = S.AnyTalent(entry)
+    local data = ns.TALENT_DATA_BY_NAME and ns.TALENT_DATA_BY_NAME[entry]
+    return {
+        name = entry, what = S.TALENT_WHAT[entry] or "", real = a.real, max = a.max, maxFromGame = data ~= nil,
+        set = a.points, on = a.points > 0, points = a.points, changed = a.changed,
+    }
+end
+
+-- The slider on a row.
+function S.SetSlotPoints(entry, n)
+    if S.TALENT_BY_KEY[entry] then return S.SetTalentPoints(entry, n) end
+    n = math.floor((tonumber(n) or 0) + 0.5)
+    local real = S.AnyTalent(entry).real or 0
+    S.SetAnyTalent(entry, n ~= real and n or nil)
+end
+
+-- The tick box on a row: off = 0 points, on = your points (at least 1).
+function S.SetSlotOn(entry, on)
+    if S.TALENT_BY_KEY[entry] then return S.SetTalentOn(entry, on) end
+    local a = S.AnyTalent(entry)
+    if on then
+        S.SetSlotPoints(entry, (a.real and a.real > 0) and a.real or 1)
+    else
+        S.SetSlotPoints(entry, 0)
+    end
+end
+
 -- True if you changed any talent in the Sim Lab.
 function S.AnyTalentChanged()
     for name in pairs(ns.db().simTalentPts or {}) do

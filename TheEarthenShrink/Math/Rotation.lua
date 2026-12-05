@@ -41,6 +41,9 @@ R.RULES = {
     -- costs full mana for only a top-up).
     -- 🔶 How long your fire totem lasts, if its tooltip doesn't say.
     totemDuration = 55,
+    -- Water Shield: "Only one globe will activate every few seconds."
+    -- (guess) "a few" = 3 sec. Change here when we know.
+    waterGlobeGap = 3,
     -- Stamina gives no damage, so it can't be measured like the others.
     -- Our estimate: worth a quarter of your main stat. Low enough that it
     -- never beats a damage stat, high enough to pick the tougher item when
@@ -496,6 +499,55 @@ local function shieldPart(q, out, opts)
     }
 end
 
+---------------------------------------------------------------------------
+-- Which shield: Lightning Shield or Water Shield
+---------------------------------------------------------------------------
+-- Only one Elemental Shield can be on you at a time (Water Shield's own
+-- text). db.simShield: nil = pick for you (Water Shield if you have the
+-- talent and you're a Caster or Healer, else Lightning Shield),
+-- "water" or "lightning" = what you clicked in the mix.
+function R.HasWaterShield(q) return pts(q, "Water Shield") > 0 end
+
+function R.ShieldChoice(q, style)
+    if not R.HasWaterShield(q) then return "lightning" end
+    local pick = ns.db().simShield
+    if pick == "water" or pick == "lightning" then return pick end
+    style = style or R.Style()
+    return style.id == "enh" and "lightning" or "water"
+end
+
+-- Water Shield (Restoration talent), from its text in Forever:
+-- "3 globes of water. When a spell, melee, or ranged attack hits the caster
+-- or when one of the caster's spells gets a critical result, 2% of maximum
+-- mana is restored to the caster, expending one water globe. Only one
+-- globe will activate every few seconds. Lasts 10 min."
+-- It costs no mana (the tooltip shows none), so we count that you recast
+-- it when the globes are gone. Globes in one fight = whichever is fewest:
+--   the times something sets one off (mob hits on you + your spell crits),
+--   or one every few seconds (RULES.waterGlobeGap, a guess).
+-- Returns nil, or { mana, globes, perGlobe, hits, crits, gap }.
+local CRITS = { LB = true, CL = true, ES = true, FlS = true, FrS = true, MWLB = true, LS = true, HW = true }
+function R.WaterShield(q, parts, fight, style)
+    if R.ShieldChoice(q, style) ~= "water" then return nil end
+    local pct = rankNum("Water Shield", 1, "(%d+%.?%d*)%% of maximum mana")
+    if pct <= 0 then pct = 2 end
+    local perGlobe = (q.mana or 0) * pct / 100
+    local hits = fight / math.max(0.5, ns.SpellMath.EnemySwing())
+    local crits = 0
+    local critChance = math.min(1, (q.spellCrit or 0) / 100)
+    for _, p in ipairs(parts) do
+        if CRITS[p.key] and p.every and p.every > 0 then
+            local c = critChance
+            if p.kind == "spell" then c = c * spellHitChance(q) end
+            crits = crits + fight / p.every * c
+        end
+    end
+    local gap = R.RULES.waterGlobeGap
+    local globes = math.min(hits + crits, math.floor(fight / gap) + 1)
+    return { mana = globes * perGlobe, globes = globes, perGlobe = perGlobe, pct = pct,
+        hits = hits, crits = crits, gap = gap }
+end
+
 -- Your fire totem. opts.fireTotem picks it: "ST" (Searing), "MT" (Magma,
 -- hits opts.targets enemies), "FTT" / "none" (no damage totem; Flametongue
 -- Totem is already in your weapon swings). Not given: Searing.
@@ -527,7 +579,27 @@ local function totemPart(q, out, opts)
     }
 end
 
--- Lightning Bolt in all the time the other spells leave free.
+-- Chain Lightning in the Caster mix (the "Chain Lightning" switch, on by
+-- default). From its Forever tooltip: 2.5 sec cast, 6 sec cooldown, hits 3
+-- targets, each jump 30% less. Lightning Mastery (Cooldowns switch on)
+-- removes the cooldown for 15 sec, so then you cast whichever of Chain
+-- Lightning and the faster Lightning Bolt does more damage per second of
+-- casting. Enemies = the Enemies button (Spells tab, /es aoe 3).
+function R.UseChainLightning() return ns.db().simUseChainLightning ~= false end
+
+local function chainCalc(q, opts)
+    if not R.UseChainLightning() then return nil end
+    local spell, rank = ns.RANKS_BY_KEY.CL, best("CL", q)
+    local c = rank and ns.SpellMath.Calc(spell, rank, q)
+    if not c then return nil end
+    local n = (opts and opts.targets) or ns.SpellMath.Enemies()
+    c = ns.SpellMath.ApplyEnemies(spell, rank, c, n)
+    local cd = (c.cooldown and c.cooldown > 0) and c.cooldown or 6
+    return c, rank, cd, n
+end
+
+-- Lightning Bolt in all the time the other spells leave free (and Chain
+-- Lightning every time its cooldown is up, see above).
 local function boltPart(q, out, opts)
     local spell, rank = ns.RANKS_BY_KEY.LB, best("LB", q)
     local c = rank and ns.SpellMath.Calc(spell, rank, q)
@@ -536,24 +608,60 @@ local function boltPart(q, out, opts)
     for _, p in ipairs(out) do if p.gcd and p.every then busy = busy + gcd() / p.every end end
     local free = math.max(0, 1 - busy)
     -- Lightning Mastery (Cooldowns switch on): faster bolts for 15 sec.
-    local time = c.time
     local lm = R.LightningMastery(q, (opts and opts.fight) or R.FightSeconds())
+    local u = lm and lm.uptime or 0
+    local lbFast = lm and math.max(gcd(), c.time - lm.sec) or c.time
+
+    -- Chain Lightning: casts a second, outside and inside Lightning Mastery.
+    local cl, clRank, clCd, enemies = chainCalc(q, opts)
+    local clNormal, clLM = 0, 0
+    local clWinsInLM = false
+    if cl then
+        clNormal = math.min(1 / clCd, free / cl.time)
+        clWinsInLM = lm ~= nil and (cl.expected / cl.time > c.expected / lbFast)
+        clLM = clWinsInLM and free / cl.time or clNormal
+    end
+    local clRate = (1 - u) * clNormal + u * clLM
+    -- Lightning Bolt fills what's left.
+    local lbNormal = math.max(0, free - clNormal * (cl and cl.time or 0)) / c.time
+    local lbLM = math.max(0, free - clLM * (cl and cl.time or 0)) / lbFast
+    local rate = (1 - u) * lbNormal + u * lbLM
+    local avgTime = rate > 0 and ((1 - u) * lbNormal * c.time + u * lbLM * lbFast) / rate or c.time
     local lmLine = ""
     if lm then
-        local fast = math.max(gcd(), c.time - lm.sec)
-        time = c.time * (1 - lm.uptime) + fast * lm.uptime
-        lmLine = ("Lightning Mastery: %s sec faster casts for %s%% of the fight = %s sec on average"):format(f(lm.sec, 1), f(lm.uptime * 100), f(time, 2))
+        lmLine = ("Lightning Mastery: %s sec faster casts for %s%% of the fight = %s sec on average"):format(f(lm.sec, 1), f(lm.uptime * 100), f(avgTime, 2))
     end
-    local rate = free / time
+    local shareLB = rate * avgTime
+    if cl and clRate > 0 then
+        local clMana = (cl.mana or clRank.mana or 0)
+        local shareCL = clRate * cl.time
+        out[#out + 1] = {
+            key = "CL", name = "Chain Lightning", kind = "spell", icon = clRank.icon,
+            dps = cl.expected * clRate, mana = clMana * clRate, usesMana = true, every = 1 / clRate,
+            per = cl.expected,
+            sub = ("every %s sec%s%s"):format(f(1 / clRate, 1),
+                enemies > 1 and (" · " .. enemies .. " enemies") or "",
+                clWinsInLM and " · no cooldown in Lightning Mastery" or ""),
+            lines = {
+                ("%s per cast%s (crits and misses counted), %s sec cast"):format(f(cl.expected, 1),
+                    enemies > 1 and (" on " .. enemies .. " enemies") or "", f(cl.time, 1)),
+                ("%s sec cooldown: cast every time it's ready"):format(f(clCd)),
+                clWinsInLM and ("In Lightning Mastery (no cooldown) it does more per second than Lightning Bolt, so you cast only Chain Lightning for %s%% of the fight"):format(f(u * 100)) or "",
+                ("Cast in %s%% of your time"):format(f(shareCL * 100)),
+                "Switch it off in your mix to save mana for Lightning Bolt.",
+                { "DPS", f(cl.expected * clRate, 1) },
+            },
+        }
+    end
     out[#out + 1] = {
         key = "LB", name = "Lightning Bolt", kind = "spell", icon = rank.icon,
         dps = c.expected * rate, mana = rank.mana * rate, usesMana = true, every = rate > 0 and 1 / rate or nil,
         per = c.expected,
-        sub = ("in the %s%% of time shocks leave free"):format(f(free * 100)),
+        sub = ("in the %s%% of time %s leave free"):format(f(shareLB * 100), cl and "shocks and Chain Lightning" or "shocks"),
         lines = {
             ("%s per cast, %s sec cast"):format(f(c.expected, 1), f(c.time, 1)),
             lmLine,
-            ("Cast in %s%% of your time"):format(f(free * 100)),
+            ("Cast in %s%% of your time"):format(f(shareLB * 100)),
             { "DPS", f(c.expected * rate, 1) },
         },
     }
@@ -678,7 +786,7 @@ function R.Total(q, opts)
         strike = R.StrikeEvery(q)
         local spells = {}
         shockParts(q, spells)
-        shieldPart(q, spells, opts)
+        if R.ShieldChoice(q, style) == "lightning" then shieldPart(q, spells, opts) end
         totemPart(q, spells, opts)
         -- Free Lightning Bolts from Maelstrom Weapon (needs your melee
         -- speed, so it's worked out with your crit before Devastation).
@@ -694,13 +802,14 @@ function R.Total(q, opts)
         strikeBuff = R.StrikeBuff(q, parts, strike)
     elseif style.id == "ele" then
         shockParts(q, parts)
-        shieldPart(q, parts, opts)
+        if R.ShieldChoice(q, style) == "lightning" then shieldPart(q, parts, opts) end
         totemPart(q, parts, opts)
         boltPart(q, parts, opts)
     else
         healPart(q, parts)
     end
     local focus = R.ElementalFocus(q, parts)
+    local water = R.WaterShield(q, parts, opts.fight or R.FightSeconds(), style)
 
     -- Mana: can you keep this up for the whole fight? If not, every part
     -- that costs mana gets cut down to what your mana bar pays for.
@@ -710,7 +819,7 @@ function R.Total(q, opts)
     local fight = opts.fight or R.FightSeconds()
     local perSec = 0
     for _, p in ipairs(parts) do perSec = perSec + (p.mana or 0) end
-    local res = { parts = parts, unit = style.unit, style = style, fight = fight, devastation = dev, focus = focus,
+    local res = { parts = parts, unit = style.unit, style = style, fight = fight, devastation = dev, focus = focus, water = water,
         farseer = farseer, strike = strike, maelstrom = maelstrom, strikeBuff = strikeBuff }
     local regen = ns.SimMath and ns.SimMath.CombatRegen(q) or { share = 0, from = {} }
     res.regenInfo = regen
@@ -718,7 +827,9 @@ function R.Total(q, opts)
     res.regenInFight = res.regen * fight
     res.manaNeed = perSec * fight
     res.manaBar = q.mana or 0
-    res.manaHave = res.manaBar + res.regenInFight
+    -- Water Shield: mana back from its globes in this fight.
+    res.waterInFight = water and water.mana or 0
+    res.manaHave = res.manaBar + res.regenInFight + res.waterInFight
     res.manaFactor = res.manaNeed > 0 and math.min(1, res.manaHave / res.manaNeed) or 1
     res.spendPerSec = perSec
     -- Mana Tide Totem (Resto talent): a big chunk of mana when you drop
@@ -727,7 +838,10 @@ function R.Total(q, opts)
     res.tide = R.ManaTide(q)
     -- Fighting non-stop from a full mana bar: how long until it's empty?
     -- nil = never (your regen pays for everything).
-    local net = perSec - res.regen
+    -- Everything that comes back a second while fighting (regen + Water
+    -- Shield), for "how long until you run out".
+    res.backPerSec = res.regen + res.waterInFight / fight
+    local net = perSec - res.backPerSec
     if net > 1e-9 then
         res.oom = (res.manaBar + (res.tide and res.tide.net or 0)) / net
     end

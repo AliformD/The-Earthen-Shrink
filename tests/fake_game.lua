@@ -638,12 +638,12 @@ assert(math.abs(q0.sp.Nature - p0.sp.Nature - 15) < 1e-9 and math.abs(q0.healing
 -- Mental Dexterity: 100% split over 3 points (patch rule) -> 2 points = 0.667 AP per Int
 local q1 = ns.SimMath.Apply(p0, { int = 30 }, { mentalDex = 2 })
 assert(math.abs(q1.ap - p0.ap - 20) < 1e-9, "2 points of MD: 30 Int = 20 AP")
--- Test another build with the slider, then go back to real
+-- Test another build with the slider, then go back to real (Melee rows: 1 = MD, 2 = MQ)
 ns.UI.Update()
-sim.talents.MQ:Set(2, true)  -- (the fake slider has no memory, so set it directly)
+sim.talents[2]:Set(2, true)  -- (the fake slider has no memory, so set it directly)
 assert(ns.SimMath.Talent("MQ").points == 2 and ns.SimMath.Talent("MQ").changed)
-assert(sim.talents.MQ.value._text:find("2/2"), "shows 2/2")
-sim.talents.MD.check:SetChecked(false); sim.talents.MD.check._scripts.OnClick(sim.talents.MD.check)
+assert(sim.talents[2].value._text:find("2/2"), "shows 2/2")
+sim.talents[1].check:SetChecked(false); sim.talents[1].check._scripts.OnClick(sim.talents[1].check)
 assert(ns.SimMath.Talent("MD").points == 0)
 sim.talentReset._scripts.OnClick()
 assert(ns.SimMath.Talent("MQ").points == 1 and ns.SimMath.Talent("MD").points == 2, "Real = back to your talents")
@@ -1950,4 +1950,96 @@ do
   SlashCmdList.THEEARTHENSHRINK("tuning")
   print(("tuning: MW bolt %.0f -> %.0f, spell hit %.1f%% -> %.1f%%"):format(mw.plain, mw.per, q0.spellHit, H.SpellHit(q5)))
   print("class tuning tests passed")
+end
+
+-- v0.34: talents for all three specs (Angel, 2026-12-05) ------------------------
+do
+  local TM, Ro, SimM, S = ns.TalentMods, ns.Rotation, ns.SimMath, ns.SimMath
+  -- "a 70% chance to not lose casting time" is a chance, not +70% damage/healing.
+  for _, name in ipairs({ "Eye of the Storm", "Healing Focus" }) do
+    local d = ns.TALENT_DATA_BY_NAME[name]
+    local found = TM.ParseText(d.ranks[#d.ranks])
+    assert(#found == 0, name .. " must not change damage or healing")
+  end
+  -- Call of Flame: Flame Shock lasts 9 sec longer; Trial by Fire Magma +20 sec.
+  local cof = TM.ParseText(ns.TALENT_DATA_BY_NAME["Call of Flame"].ranks[3])
+  local dur
+  for _, m in ipairs(cof) do if m.key == "FlS" and m.kind == "dur" then dur = m.sec end end
+  assert(dur == 9, "Call of Flame +9 sec")
+  for _, m in ipairs(TM.ParseText(ns.TALENT_DATA_BY_NAME["Trial by Fire"].ranks[2])) do
+    if m.kind == "dur" then assert(m.sec == 20, "Trial by Fire longer, not shorter") end
+  end
+  -- Totemic Focus makes totems cheaper.
+  assert(TM.Sum("ST", "cost", { ["Totemic Focus"] = 5 }) == 25, "Totemic Focus 25%")
+
+  local me = ns.Profile.Player()
+  local function ele(pts) return Ro.Total(SimM.Apply(me, SimM.Empty(), { talentPoints = pts }), { style = Ro.STYLE_BY_ID.ele }) end
+  local function part(res, key) for _, p in ipairs(res.parts) do if p.key == key then return p end end end
+  -- Flame Shock with Call of Flame: longer, so cast less often.
+  local f0, f3 = part(ele({ ["Call of Flame"] = 0 }), "FlS"), part(ele({ ["Call of Flame"] = 3 }), "FlS")
+  if f0 and f3 then
+    assert(f3.every >= f0.every, "Flame Shock cast less often with Call of Flame")
+    print(("Flame Shock every %.1f sec -> %.1f sec with Call of Flame 3"):format(f0.every, f3.every))
+  end
+
+  -- Water Shield: mana back for a Caster, and Lightning Shield is gone.
+  local noWS = ele({ ["Water Shield"] = 0 })
+  local ws = ele({ ["Water Shield"] = 1 })
+  assert(not noWS.water and part(noWS, "LS"), "no Water Shield: Lightning Shield")
+  assert(ws.water and ws.water.mana > 0 and not part(ws, "LS"), "Water Shield replaces Lightning Shield")
+  assert(ws.manaHave > noWS.manaHave, "more mana")
+  print(("Water Shield: %.1f globes x %.0f = %.0f mana in %d sec"):format(ws.water.globes, ws.water.perGlobe, ws.water.mana, ws.fight))
+  ns.db().simShield = "lightning"
+  assert(not ele({ ["Water Shield"] = 1 }).water, "switch back to Lightning Shield")
+  ns.db().simShield = nil
+  local heal = Ro.Total(SimM.Apply(me, SimM.Empty(), { talentPoints = { ["Water Shield"] = 1 } }), { style = Ro.STYLE_BY_ID.resto })
+  assert(heal.water, "healer gets Water Shield")
+  local melee = Ro.Total(SimM.Apply(me, SimM.Empty(), { talentPoints = { ["Water Shield"] = 1 } }), { style = Ro.STYLE_BY_ID.enh })
+  assert(not melee.water, "melee keeps Lightning Shield unless you click")
+
+  -- Chain Lightning in the caster mix (if this fake character knows it).
+  local withCL = ele({})
+  local cl = part(withCL, "CL")
+  if cl then
+    assert(cl.every >= 6 - 1e-9, "Chain Lightning at most every 6 sec")
+    ns.db().simUseChainLightning = false
+    local noCL = ele({})
+    assert(not part(noCL, "CL") and part(noCL, "LB").dps > part(withCL, "LB").dps, "off: more Lightning Bolt")
+    ns.db().simUseChainLightning = nil
+    -- Lightning Mastery: no cooldown on Chain Lightning.
+    ns.db().simCooldowns = true
+    local lm = ele({ ["Lightning Mastery"] = 1 })
+    ns.db().simCooldowns = false
+    print(("Chain Lightning every %.1f sec; total %.1f, with Lightning Mastery %.1f"):format(cl.every, withCL.total, lm.total))
+  else
+    print("(fake character has no Chain Lightning rank; skipped)")
+  end
+
+  -- The left talent rows follow the play style.
+  local T = ns.Tabs.simlab
+  ns.db().simStyle = "ele"
+  ns.UI.Update()
+  T.Update(T.page)
+  assert(sim.talents[1].label._text == "Concussion" and sim.talents[4].label._text == "Elemental Fury", sim.talents[1].label._text)
+  sim.talents[2]:Set(1, true)
+  assert(S.AnyTalent("Call of Thunder").points == 1 and S.AnyTalentChanged(), "try Call of Thunder")
+  sim.talents[2].check:SetChecked(false); sim.talents[2].check._scripts.OnClick(sim.talents[2].check)
+  assert(S.AnyTalent("Call of Thunder").points == 0)
+  sim.talentReset._scripts.OnClick()
+  assert(not S.AnyTalentChanged(), "Real")
+  ns.db().simStyle = "resto"
+  ns.UI.Update()
+  T.Update(T.page)
+  assert(sim.talents[4].label._text == "Water Shield")
+  T.SetView("total")
+  ns.db().simStyle = "ele"
+  ns.UI.Update()
+  T.SetView("total")
+  local names = {}
+  for _, r in ipairs(sim.list.rows) do if r._shown and r.data and r.data.name then names[#names + 1] = r.data.name end end
+  local all = table.concat(names, " | ")
+  assert(all:find("Chain Lightning: on"), all)
+  ns.db().simStyle = nil
+  ns.UI.Update()
+  print("all specs talents tests passed")
 end
