@@ -6,15 +6,13 @@
 -- So this ONLY counts what the weapon buff and the Air/Fire buff totem
 -- change:
 --   * your auto-attack swings (and the extra attacks Windfury gives you)
---   * Stormstrike's weapon hit (switch, on by default). Stormstrike hits
+--   * Stormstrike's weapon hit (always counted). Stormstrike hits
 --     with your weapon, so Rockbiter's attack power makes it bigger, and
 --     (🔶 Classic rule, not tested in Forever) Flametongue fire and
 --     Windfury can go off on it like on a swing.
---   * Searing Totem (switch, OFF by default). It does the same damage
---     whatever buff you use, but Flametongue Totem takes the Fire spot, so
---     it only fits next to Windfury Totem or no totem. Solo, it often isn't
---     worth its mana, so it's off unless you switch it on.
---   * More Maelstrom bolts (switch, on by default; needs the Maelstrom
+--   * NOT Searing Totem (Angel, 2026-12-07): it does the same damage
+--     whatever buff you use, so it's left out.
+--   * More Maelstrom bolts (always counted; needs the Maelstrom
 --     Weapon talent). Angel (2026-12-01): Windfury's extra attacks are
 --     melee hits too, so each one can give a Maelstrom stack. More stacks
 --     = more free, instant Lightning Bolts. We assume you cast the bolt as
@@ -58,10 +56,13 @@ SU.CHOICES = {
     { key = "FTT",  flag = "ftTotem", name = "Flametongue Totem" },
 }
 
--- The switches. Stormstrike on unless switched off, Searing off unless on.
-function SU.CountStrike() return db().setupStrike ~= false end
-function SU.CountSearing() return db().setupSearing == true end
-function SU.CountMaelstrom() return db().setupMaelstrom ~= false end
+-- No switches any more (Angel, 2026-12-07, v0.37.0): Stormstrike's weapon
+-- hit and the extra Maelstrom bolts are always counted (you press
+-- Stormstrike on cooldown), and Searing Totem never is (it does the same
+-- damage with any weapon buff). Old saved settings are just ignored.
+function SU.CountStrike() return true end
+function SU.CountSearing() return false end
+function SU.CountMaelstrom() return true end
 
 -- Maelstrom Weapon: { chance, stacks, per = one bolt's damage, ... } or nil + why.
 function SU.Maelstrom(q)
@@ -358,6 +359,101 @@ function SU.Cell(set, buff, choiceKey)
     end
 end
 
+-- What it takes to change the best weapon buff (Angel, 2026-12-07):
+-- "how much attack power, gaining or losing, would change the best buff,
+-- and what that new best would be", and the same for spell power (more
+-- spell power makes Flametongue's fire bigger).
+--
+-- How: run the same comparison again with more (or less) attack power or
+-- spell power. Take bigger and bigger steps (25, 50, 100 ... 1600) until a
+-- different weapon buff wins, then halve the gap until it's within 1 point
+-- (at most 12 times). Nothing changes your real stats: each try is a copy.
+--
+-- C# comparison: a binary search, like Array.BinarySearch, but the "array"
+-- is the comparison run at each amount of attack power.
+SU.TIP_STEPS = { 25, 50, 100, 200, 400, 800, 1600 }
+SU.TIP_HALVINGS = 12   -- stops early once it's within 1 point
+
+-- A copy of q with d more attack power or spell power (never below 0).
+function SU.Shifted(q, stat, d)
+    if stat == "ap" then
+        return setmetatable({ ap = math.max(0, (q.ap or 0) + d) }, { __index = q })
+    end
+    local sp = {}
+    for school, v in pairs(q.sp or {}) do sp[school] = math.max(0, (tonumber(v) or 0) + d) end
+    return setmetatable({ sp = sp }, { __index = q })
+end
+
+-- Your amount of the stat right now.
+function SU.StatNow(q, stat)
+    if stat == "ap" then return q.ap or 0 end
+    local sp = q.sp or {}
+    return sp.Nature or sp.Fire or 0
+end
+
+local function bestAt(q, stat, d)
+    local ok, _, best = pcall(SU.Compare, SU.Shifted(q, stat, d))
+    return ok and best or nil
+end
+
+-- Looks one way (dir = 1 more, -1 less). Returns { delta, best } or nil
+-- if the best buff stays the same all the way.
+local function search(q, stat, dir, buff)
+    local now = SU.StatNow(q, stat)
+    local prev = 0
+    for _, step in ipairs(SU.TIP_STEPS) do
+        local d = dir * step
+        if dir < 0 and now + d < 0 then d = -now end
+        if d == prev then break end
+        local b = bestAt(q, stat, d)
+        if b and b.row.buff ~= buff then
+            local lo, hi, hiBest = prev, d, b
+            for _ = 1, SU.TIP_HALVINGS do
+                if math.abs(hi - lo) <= 1 then break end
+                local mid = (lo + hi) / 2
+                local bm = bestAt(q, stat, mid)
+                if bm and bm.row.buff ~= buff then hi, hiBest = mid, bm else lo = mid end
+            end
+            -- Round away from zero, so the amount really is enough.
+            local n = dir > 0 and math.ceil(hi) or -math.ceil(-hi)
+            return { delta = n, best = hiBest }
+        end
+        prev = d
+        if dir < 0 and now + d <= 0 then break end
+    end
+    return nil
+end
+
+-- Returns {
+--   best = the best now (from SU.Compare),
+--   ap = { now, up = { delta, best } or nil, down = ... },
+--   sp = { now, up = ..., down = ... },
+--   max = the biggest step looked at (1600) }
+-- or nil if nothing could be compared. q = the profile the tab shows
+-- (Strength of Earth down). Remembers the last answer for the same stats,
+-- because it runs the comparison about 30 to 60 times.
+local cache = {}
+function SU.Tipping(q)
+    local _, best = SU.Compare(q)
+    if not best then return nil end
+    local w = q.weapon or {}
+    local sp = q.sp or {}
+    local key = table.concat({ tostring(q.level), tostring(q.ap), tostring(sp.Nature), tostring(sp.Fire), tostring(sp.Frost),
+        tostring(q.meleeCrit), tostring(q.spellCrit), tostring(q.hit), tostring(w.min), tostring(w.max), tostring(w.speed),
+        best.row.buff, best.choice.key, ("%.2f"):format(best.cell.dps) }, "|")
+    if cache.key == key and cache.value then return cache.value end
+    local buff = best.row.buff
+    local out = { best = best, max = SU.TIP_STEPS[#SU.TIP_STEPS] }
+    for _, stat in ipairs({ "ap", "sp" }) do
+        out[stat] = { now = SU.StatNow(q, stat), up = search(q, stat, 1, buff), down = search(q, stat, -1, buff) }
+    end
+    -- Put the plain numbers back (Compare remembers its last run).
+    ns.ImbueMath.override = nil
+    pcall(ns.ImbueMath.Compare, q)
+    cache.key, cache.value = key, out
+    return out
+end
+
 -- "Windfury Weapon + Windfury Totem + Searing Totem"
 function SU.Label(row, choice, cell)
     local t = row.buff == "none" and "No weapon buff" or (row.buffName .. " Weapon")
@@ -396,25 +492,16 @@ function SU.Slash(msg)
     local set = db()
     if cmd == "aoe" and n then ns.SpellMath.SetEnemies(n) end
     if cmd == "groupmelee" then ns.say("Party melee isn't counted any more: only your own damage is.") end
-    if cmd == "searing" then
-        set.setupSearing = (arg == "on") or (arg ~= "off" and not SU.CountSearing())
-        ns.say("Searing Totem in the weapon buff comparison: " .. (SU.CountSearing() and "|cff1eff00on|r" or "off"))
-    end
-    if cmd == "stormstrike" then
-        set.setupStrike = (arg == "on") or (arg ~= "off" and not SU.CountStrike())
-        ns.say("Stormstrike hits in the weapon buff comparison: " .. (SU.CountStrike() and "|cff1eff00on|r" or "off"))
-    end
-    if cmd == "maelstrom" then
-        set.setupMaelstrom = (arg == "on") or (arg ~= "off" and not SU.CountMaelstrom())
-        ns.say("Extra Maelstrom bolts in the weapon buff comparison: " .. (SU.CountMaelstrom() and "|cff1eff00on|r" or "off"))
+    if cmd == "searing" or cmd == "stormstrike" or cmd == "maelstrom" then
+        ns.say("That switch is gone (v0.37.0): Stormstrike's weapon hit and the extra Maelstrom bolts are always counted, Searing Totem never is (it does the same damage with any weapon buff).")
     end
     local p = ns.Profile.Player()
     local both = SU.CompareEarth(p)
-    local rows, best, info = both.without.rows, both.without.best, both.without.info
+    local main = both.with or both.without
+    local rows, best = main.rows, main.best
     if not best then ns.say("best setup: can't compare yet.") ns.refresh("settings") return end
-    ns.say(("best setup, without Strength of Earth (DPS your weapon buff + totem add%s%s%s):"):format(
-        SU.CountStrike() and ", Stormstrike hits counted" or "", SU.CountSearing() and ", Searing Totem counted" or "",
-        info and info.maelstrom and ", extra Maelstrom bolts counted" or ""))
+    ns.say(("best setup%s (DPS your weapon buff + totem add, Stormstrike hits and extra Maelstrom bolts counted):"):format(
+        both.with and ", with Strength of Earth down" or ""))
     local all = {}
     for i = 2, #rows do
         local row = rows[i]
@@ -429,10 +516,10 @@ function SU.Slash(msg)
         ns.say(("  %d. %s: +%s DPS · burst %s good, %s best"):format(i, all[i].label, f(c.dps, 1),
             c.burst and f(c.burst.good) or "-", c.burst and f(c.burst.best) or "-"))
     end
-    local e, wb = both.earth, both.with and both.with.best
-    if e and wb then
-        ns.say(("with Strength of Earth (+%s Strength = +%s AP): best is %s, +%s DPS."):format(
-            f(e.str), f(e.ap), SU.Label(wb.row, wb.choice, wb.cell), f(wb.cell.dps, 1)))
+    local e, ob = both.earth, both.with and both.without.best
+    if e and ob then
+        ns.say(("without Strength of Earth (earth slot free, -%s AP): best is %s, +%s DPS."):format(
+            f(e.ap), SU.Label(ob.row, ob.choice, ob.cell), f(ob.cell.dps, 1)))
     elseif both.earthWhy then
         ns.say("Strength of Earth: " .. both.earthWhy)
     end
