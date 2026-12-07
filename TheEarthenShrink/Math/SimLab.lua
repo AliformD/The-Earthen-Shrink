@@ -730,6 +730,11 @@ function S.Apply(p, add, opts)
         end
     end
     q.healing = math.max(0, (p.healing or 0) + (add.heal or 0) + spFromInt)
+    -- "+10% damage" (buff kit: Sayge's Dark Fortune). Rotation.Total uses it.
+    if (add.dmg or 0) ~= 0 then
+        q.dmgPct = (p.dmgPct or 0) + add.dmg
+        note(("+%s%% damage from a buff"):format(f(add.dmg)))
+    end
     if opts.weapon and opts.weapon.min then q.weapon = opts.weapon end
     -- Weapon DPS (used by the stat weights): +1 DPS = + speed damage per hit.
     if (add.wdps or 0) ~= 0 and q.weapon and q.weapon.speed then

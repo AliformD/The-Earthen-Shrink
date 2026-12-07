@@ -6,7 +6,7 @@
 -- Think of it like a static class in C# that every file can add methods to.
 
 local ADDON, ns = ...
-ns.VERSION = "0.38.0"
+ns.VERSION = "0.39.0"
 
 ---------------------------------------------------------------------------
 -- Small helpers
@@ -83,7 +83,10 @@ local DEFAULTS = {
     -- Who the Stat Lab fights: "same" (a mob your level) or "boss" (+3 levels).
     simTarget = "same",
     -- Stat Lab "Now": "with" = your stats as the game shows them (buffs
-    -- included), "gear" = buffs you have on right now taken out.
+    -- included), "gear" = buffs you have on right now taken out, "kit" =
+    -- gear only plus the buff kit (v0.39.0). The kit's switches are saved
+    -- in kit = { [id] = true } (nil = start from the Dungeon preset), and
+    -- numbers read from kit buffs seen on you in kitSeen (Math/Buffs.lua).
     simBuffs = "with",
     simUseFlameShock = true,
     simUseEarthShock = true,

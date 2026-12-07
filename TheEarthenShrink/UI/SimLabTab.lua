@@ -220,7 +220,7 @@ local function buildItemBox(page, width)
     page.itemSub:SetPoint("RIGHT", page.otherSlot, "LEFT", -8, 0)
 
     -- Row 2: the fight. Left to right: how you play, enemy, buffs, length.
-    page.styleButtons = buildStyleButtons(box, 52)
+    page.styleButtons = buildStyleButtons(box, 48)
     local prev
     for _, st in ipairs(ns.Rotation.STYLES) do
         local b = page.styleButtons[st.id]
@@ -232,12 +232,14 @@ local function buildItemBox(page, width)
         { id = "same", label = "Same level", width = 70, tip = function(tt) T.TargetTooltip(tt, "same") end },
         { id = "boss", label = "Raid boss", width = 64, tip = function(tt) T.TargetTooltip(tt, "boss") end },
     }, function(id) T.SetTarget(id) end)
-    page.enemyButtons.same:SetPoint("LEFT", prev, "RIGHT", 10, 0)
+    page.enemyButtons.same:SetPoint("LEFT", prev, "RIGHT", 6, 0)
+    -- Buffs (v0.39.0): what's on you now, gear only, or the buff kit.
     page.buffButtons = buildSwitch(box, {
-        { id = "with", label = "With buffs", width = 68, tip = function(tt) T.BuffTooltip(tt, T.buffInfo, "with") end },
-        { id = "gear", label = "Gear only", width = 62, tip = function(tt) T.BuffTooltip(tt, T.buffInfo, "gear") end },
+        { id = "with", label = "On me now", width = 62, tip = function(tt) T.BuffTooltip(tt, T.buffInfo, "with") end },
+        { id = "gear", label = "Gear only", width = 58, tip = function(tt) T.BuffTooltip(tt, T.buffInfo, "gear") end },
+        { id = "kit", label = "Buff kit", width = 52, tip = function(tt) T.BuffTooltip(tt, T.buffInfo, "kit") end },
     }, function(id) T.SetBuffs(id) end)
-    page.buffButtons.with:SetPoint("LEFT", page.enemyButtons.boss, "RIGHT", 10, 0)
+    page.buffButtons.with:SetPoint("LEFT", page.enemyButtons.boss, "RIGHT", 6, 0)
     page.fight = buildFightSlider(box, 150)
     page.fight:SetPoint("BOTTOMRIGHT", -8, 3)
 end
@@ -516,9 +518,17 @@ local function buildSliders(page, top, height)
     statsBox:SetAllPoints(outer)
     local talentsBox = CreateFrame("Frame", nil, outer)
     talentsBox:SetAllPoints(outer)
-    page.statsBox, page.talentsBox = statsBox, talentsBox
+    -- v0.39.0: "Buffs" = the buff kit's switches.
+    local kitBox = CreateFrame("Frame", nil, outer)
+    kitBox:SetAllPoints(outer)
+    page.statsBox, page.talentsBox, page.kitBox = statsBox, talentsBox, kitBox
     page.modeButtons = {}
-    for i, m in ipairs({ { id = "stats", label = "Stats" }, { id = "talents", label = "Talents" } }) do
+    local MODE_TIPS = {
+        stats = "Change your stats with the sliders. Your 4 main talents are below them.",
+        talents = "Every talent your play style can reach, also ones you haven't taken. Try points and see the total change.",
+        buffs = "The buff kit: raid and dungeon buffs you can switch on and off. Used when Buffs is set to Buff kit in the top bar.",
+    }
+    for i, m in ipairs({ { id = "stats", label = "Stats" }, { id = "talents", label = "Talents" }, { id = "buffs", label = "Buffs" } }) do
         local b = W.Button(outer, m.label, 70)
         b:SetHeight(18)
         b:SetPoint("TOPLEFT", 8 + (i - 1) * 74, -4)
@@ -529,8 +539,7 @@ local function buildSliders(page, top, height)
         b:SetScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             GameTooltip:AddLine(m.label, 1, 1, 1)
-            GameTooltip:AddLine(m.id == "stats" and "Change your stats with the sliders. Your 4 main talents are below them."
-                or "Every talent your play style can reach, also ones you haven't taken. Try points and see the total change.", 1, 0.82, 0, true)
+            GameTooltip:AddLine(MODE_TIPS[m.id], 1, 0.82, 0, true)
             GameTooltip:Show()
         end)
         b:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -586,7 +595,130 @@ local function buildSliders(page, top, height)
     -- The "Talents" mode: a list of every talent your style can reach.
     T.BuildTalentList(page, talentsBox, -26, y - 15 - T.TALENT_ROWS * 22)
     -- Only as tall as what's in it (How you play moved to the top bar).
-    outer:SetHeight(-(y - 15 - T.TALENT_ROWS * 22) + 8)
+    local outerH = -(y - 15 - T.TALENT_ROWS * 22) + 8
+    outer:SetHeight(outerH)
+    T.BuildKit(page, kitBox, outerH)
+end
+
+---------------------------------------------------------------------------
+-- The buff kit (left box, "Buffs"), v0.39.0
+---------------------------------------------------------------------------
+-- Start from: Solo / Dungeon / Raid, then a list you click to switch each
+-- buff on or off. Touching it picks "Buff kit" in the top bar.
+function T.BuildKit(page, box, height)
+    local B = ns.BuffMath
+    local label = W.Text(box, "GameFontNormalSmall", nil, "LEFT")
+    label:SetPoint("TOPLEFT", 10, -30)
+    label:SetText("Start from")
+    label:SetTextColor(0.6, 0.6, 0.6)
+    page.kitPresets = {}
+    local prev
+    for _, pr in ipairs(B.PRESETS) do
+        local b = W.Button(box, pr.name, pr.id == "dungeon" and 64 or 52)
+        b:SetHeight(18)
+        if prev then b:SetPoint("LEFT", prev, "RIGHT", 4, 0) else b:SetPoint("LEFT", label, "RIGHT", 8, 0) end
+        b:SetScript("OnClick", function() T.KitPreset(pr.id) end)
+        b:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine("Start from: " .. pr.name, 1, 1, 1)
+            GameTooltip:AddLine(pr.tip, 1, 0.82, 0, true)
+            GameTooltip:AddLine("Only buffs that help your play style are switched on. Change any of them after.", 0.91, 0.89, 0.78, true)
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        page.kitPresets[pr.id] = b
+        prev = b
+    end
+    page.kitInfo = W.OneLine(W.Text(box, "GameFontDisableSmall", nil, "LEFT"))
+    page.kitInfo:SetPoint("TOPLEFT", 10, -50)
+    page.kitInfo:SetWidth(280)
+    page.kitList = W.List(box, 288, math.max(120, height - 70), { { title = "", width = 28 } })
+    page.kitList.frame:SetPoint("TOPLEFT", 6, -64)
+    page.kitList:SetNameTitle("Click a buff to switch it")
+end
+
+local function kitChanged()
+    -- Touching the kit means you want to see it: pick "Buff kit".
+    ns.db().simBuffs = "kit"
+    if T.page then T.Update(T.page) end
+end
+
+function T.KitPreset(id)
+    ns.BuffMath.KitPreset(id, ns.Rotation.Style().id)
+    kitChanged()
+end
+
+function T.KitToggle(id)
+    local B = ns.BuffMath
+    local state = B.KitState(ns.Rotation.Style().id)
+    B.SetKit(id, not state[id], ns.Rotation.Style().id)
+    kitChanged()
+end
+
+-- The rows of the kit list.
+function T.KitRows(styleId)
+    local B = ns.BuffMath
+    local state = B.KitState(styleId)
+    local who = B.KitFor(styleId)
+    local rows = {}
+    for _, g in ipairs(B.KIT_GROUPS) do
+        rows[#rows + 1] = { header = g.name }
+        for _, e in ipairs(B.KIT) do
+            if e.group == g.id then
+                local flat, pct, seen = B.KitValues(e)
+                local on = state[e.id] and true or false
+                local seenInfo = seen and ns.db().kitSeen and ns.db().kitSeen[e.id]
+                local forYou = not e.only or e.only == who
+                rows[#rows + 1] = {
+                    icon = (seenInfo and seenInfo.icon) or e.icon, name = e.name,
+                    nameColor = seen and W.WHITE or { 0.6, 0.6, 0.6 },
+                    sub = B.KitText(flat, pct) .. (seen and "" or " · web"),
+                    cols = { on and "on" or "off" }, colColors = { on and W.GREEN or W.GREY },
+                    dim = not on,
+                    onClick = function() T.KitToggle(e.id) end,
+                    tooltip = function(tt)
+                        tt:AddLine(e.name, 1, 1, 1)
+                        tt:AddDoubleLine("Gives", B.KitText(flat, pct), 1, 0.82, 0, 1, 1, 1)
+                        tt:AddDoubleLine("From", e.from or "", 1, 0.82, 0, 0.91, 0.89, 0.78)
+                        if seen then
+                            tt:AddLine("Seen on you in game: these numbers were read from its own tooltip.", 0.12, 1, 0, true)
+                        else
+                            tt:AddLine("|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t Web number (old Classic, highest rank), not checked in WoW Forever yet. The next time you have this buff, the addon reads its real numbers and this turns white.", 1, 0.5, 0, true)
+                        end
+                        if e.one then tt:AddLine("Only one food at a time: switching this on switches the other food off.", 0.91, 0.89, 0.78, true) end
+                        if not forYou then tt:AddLine("Mostly for the other play style, so the presets leave it off.", 0.6, 0.6, 0.6, true) end
+                        tt:AddLine(on and "On. Click to switch it off." or "Off. Click to switch it on.", 0.6, 0.6, 0.6)
+                    end,
+                }
+            end
+        end
+    end
+    return rows
+end
+
+-- Hover text of the "Buff kit" button and the line under the list.
+function T.KitTooltip(tt, info)
+    local B = ns.BuffMath
+    local styleId = ns.Rotation.Style().id
+    tt:AddLine("Buff kit", 1, 1, 1)
+    tt:AddLine("\"Now\" is your gear only, plus the raid and dungeon buffs you switch on in the left box (Buffs). Good for \"what will I do in the raid?\" without having the buffs right now.", 1, 0.82, 0, true)
+    tt:AddLine(" ")
+    local state = B.KitState(styleId)
+    local any = false
+    for _, e in ipairs(B.KIT) do
+        if state[e.id] then
+            any = true
+            local flat, pct, seen = B.KitValues(e)
+            tt:AddDoubleLine("   " .. e.name, B.KitText(flat, pct), seen and 1 or 0.6, seen and 1 or 0.6, seen and 1 or 0.6, 1, 1, 1)
+        end
+    end
+    if not any then tt:AddLine("No kit buffs switched on yet.", 0.6, 0.6, 0.6, true) end
+    if info and info.mode == "kit" and info.kitWhy and #info.kitWhy > 0 then
+        tt:AddLine(" ")
+        tt:AddLine("What that adds", 1, 0.82, 0)
+        for _, l in ipairs(info.kitWhy) do tt:AddLine(l, 0.91, 0.89, 0.78, true) end
+    end
+    W.AddNote(tt, "White = seen on you in game (numbers from its tooltip). Grey = web number, not checked in Forever yet. Windfury and Flametongue Totem are on the Weapon Buffs tab, not in the kit.")
 end
 
 -- The views on the right. cols = the column titles for that view.
@@ -821,7 +953,14 @@ end
 
 -- Buffs: "With buffs" (what the game shows right now) or "Gear only"
 -- (buffs like Arcane Intellect, food, world buffs and campfires taken out).
-function T.GearOnly() return ns.db().simBuffs == "gear" end
+-- v0.39.0: a third choice, "Buff kit" = gear only plus the raid and
+-- dungeon buffs you switch on (left box, Buffs).
+function T.BuffMode()
+    local m = ns.db().simBuffs
+    return (m == "gear" or m == "kit") and m or "with"
+end
+-- Gear only AND Buff kit take the buffs on you out first.
+function T.GearOnly() return T.BuffMode() ~= "with" end
 
 function T.SetTarget(id)
     ns.db().simTarget = (id == "boss") and "boss" or "same"
@@ -849,12 +988,15 @@ function T.TargetTooltip(tt, id)
 end
 
 function T.SetBuffs(mode)
-    ns.db().simBuffs = (mode == "gear") and "gear" or "with"
+    ns.db().simBuffs = (mode == "gear" or mode == "kit") and mode or "with"
+    -- The kit's switches are in the left box: show them.
+    if mode == "kit" then ns.db().simLeftMode = "buffs" end
     if T.page then T.Update(T.page) end
 end
 
 function T.ToggleBuffs()
-    T.SetBuffs(ns.db().simBuffs == "gear" and "with" or "gear")
+    local nextMode = { with = "gear", gear = "kit", kit = "with" }
+    T.SetBuffs(nextMode[T.BuffMode()])
 end
 
 -- Shield switch: Lightning / Water / Off (Angel, 2026-12-07).
@@ -889,6 +1031,12 @@ function T.HitsTooltip(tt)
     tt:AddLine("Each enemy keeps its own number.", 0.6, 0.6, 0.6, true)
 end
 
+-- Your real talents, for taking buffs out (or putting kit buffs in).
+function T.RealOpts()
+    local S = ns.SimMath
+    return { mentalDex = S.Talent("MD").real or 0, mentalQuick = S.Talent("MQ").real or 0 }
+end
+
 -- Your real character for the "Now" column. Returns the profile and info
 -- about the buffs: { gear = bool, used = stat buffs, list = all buffs, why }.
 function T.Baseline()
@@ -898,17 +1046,30 @@ function T.Baseline()
     -- Same target as "Try" (Stat Lab apply sets it too), so a boss target
     -- doesn't make every spell look 10% worse with no changes.
     p.target = db.simTarget or "same"
-    local info = { gear = T.GearOnly(), used = {}, list = {}, why = {} }
+    local mode = T.BuffMode()
+    local info = { gear = mode ~= "with", mode = mode, used = {}, list = {}, why = {} }
     if not ns.BuffMath then return p, info end
     local removal, list, used = ns.BuffMath.Removal(p)
     info.list, info.used = list, used
+    local real = T.RealOpts()
     if info.gear and next(removal) then
         -- Take the buff stats out with the same rules as the sliders, and
         -- your REAL talents (so Mental Quickness etc. lose the right amount).
-        local g, why = S.Apply(p, removal, { mentalDex = S.Talent("MD").real or 0, mentalQuick = S.Talent("MQ").real or 0 })
+        local g, why = S.Apply(p, removal, real)
         g.source, g.talentPoints = p.source, p.talentPoints
         info.why = why
         p = g
+    end
+    if mode == "kit" then
+        -- Buff kit: your gear, plus the kit buffs that are switched on.
+        local add, kitUsed = ns.BuffMath.KitAdd(p, ns.Rotation.Style().id)
+        info.kit = kitUsed
+        if next(add) then
+            local g, why = S.Apply(p, add, real)
+            g.source, g.talentPoints = p.source, p.talentPoints
+            info.kitWhy = why
+            p = g
+        end
     end
     return p, info
 end
@@ -916,13 +1077,14 @@ end
 -- Tooltip for the buff button and the buff row.
 function T.BuffTooltip(tt, info, mode)
     info = info or { used = {}, list = {}, why = {} }
-    local gear = info.gear
-    if mode then gear = mode == "gear" end
-    tt:AddLine(gear and "Gear only" or "With your buffs", 1, 1, 1)
+    mode = mode or info.mode or (info.gear and "gear" or "with")
+    if mode == "kit" then return T.KitTooltip(tt, info) end
+    local gear = mode == "gear"
+    tt:AddLine(gear and "Gear only" or "On me now", 1, 1, 1)
     if gear then
         tt:AddLine("\"Now\" is your gear and talents only. Buffs you have on right now are taken out, so your numbers don't change when a buff runs out.", 1, 0.82, 0, true)
     else
-        tt:AddLine("\"Now\" is exactly what the game shows right now, buffs included.", 1, 0.82, 0, true)
+        tt:AddLine("\"Now\" is exactly what the game shows right now, buffs included. The fight sim keeps a copy of your stats from when you press Run, so a buff that runs out doesn't change the next run.", 1, 0.82, 0, true)
     end
     tt:AddLine(" ")
     if #info.used == 0 then
@@ -951,7 +1113,10 @@ end
 -- rows on top of every list). Hover the line for the details.
 function T.ContextText(info, p)
     local bits = {}
-    if info and info.gear then
+    if info and info.mode == "kit" then
+        local n = #(info.kit or {})
+        bits[#bits + 1] = ("Now = gear + buff kit (%d buff%s)"):format(n, n == 1 and "" or "s")
+    elseif info and info.gear then
         local n = #info.used
         bits[#bits + 1] = n > 0 and ("Now = gear only, %d buff%s taken out"):format(n, n == 1 and "" or "s") or "Now = gear only"
     else
@@ -1429,13 +1594,266 @@ function T.UpdateMix(page, q, style)
     page.hits:Set(Ro.HitsPerMin(q), false)
 end
 
+---------------------------------------------------------------------------
+-- Simulated fights (v0.39.0): the top of the DPS view
+---------------------------------------------------------------------------
+-- Angel (2026-12-07): "one row that adds it all up and shows dps average
+-- using the rotation ... Maybe calculate about 50 to 100 fights and
+-- average it", only when you press a button.
+--
+-- T.snap = a copy of your stats from when you pressed Run ("On me now"
+-- only), so a buff that runs out between two runs doesn't change them.
+-- "Read again" takes a new copy. T.sim = the last run and what it was for.
+
+T.WARN_SECS = 180   -- warn when a buff on you ends within 3 min
+
+local function copyProfile(p)
+    local c = {}
+    for k, v in pairs(p) do c[k] = v end
+    c.target = ns.db().simTarget or "same"
+    return c
+end
+
+local function clockNow()
+    local ok, t = pcall(date, "%H:%M")
+    return ok and t or "?"
+end
+
+-- Takes a copy of "Now" (your stats with the buffs on you right now).
+function T.TakeSnap(p, info)
+    local short = {}
+    for _, b in ipairs(info.used or {}) do
+        if b.left then short[#short + 1] = b end
+    end
+    T.snap = { p = copyProfile(p), at = GetTime and GetTime() or 0, clock = clockNow(), short = short,
+        names = #(info.used or {}) }
+end
+
+-- The copy to use, or nil (Gear only and Buff kit don't need one: buffs
+-- on you are taken out anyway).
+function T.Snap(info)
+    if (info and info.mode or T.BuffMode()) ~= "with" then return nil end
+    return T.snap
+end
+
+-- "On me now": the stat buffs that run out before the fight ends, soonest
+-- first (from the copy of your stats when there is one).
+function T.ShortEnds(info, fight)
+    local ends = {}
+    if (info and info.mode or "with") ~= "with" then return ends end
+    local snap = T.Snap(info)
+    local list = snap and snap.short
+    if not list then
+        list = {}
+        for _, b in ipairs(info.used or {}) do if b.left then list[#list + 1] = b end end
+    end
+    for _, b in ipairs(list) do if b.left < fight then ends[#ends + 1] = b end end
+    table.sort(ends, function(x, y) return x.left < y.left end)
+    return ends
+end
+
+-- Everything a run needs: the dice for Now and Try, stretch by stretch
+-- (a short buff runs out partway: from then on, without it).
+function T.SimInputs(p, info, opts, style)
+    local S, Ro, FS = ns.SimMath, ns.Rotation, ns.FightSim
+    local snap = T.Snap(info)
+    local base = snap and copyProfile(snap.p) or p
+    local fight = Ro.FightSeconds()
+    local ends = T.ShortEnds(info, fight)
+    local nowSegs, trySegs = {}, {}
+    local gone = {}
+    local first
+    for k = 0, #ends do
+        local pk = base
+        if k > 0 then
+            gone[#gone + 1] = ends[k]
+            local removal = ns.BuffMath.Removal(base, gone)
+            pk = S.Apply(base, removal, T.RealOpts())
+            pk.source, pk.talentPoints = base.source, base.talentPoints
+        end
+        local qk = S.Apply(pk, T.add, opts)
+        local a = Ro.Total(pk, { style = style, fight = fight })
+        local b = Ro.Total(qk, { style = style, fight = fight })
+        first = first or { a = a, b = b }
+        local till = ends[k + 1] and ends[k + 1].left or 1e9
+        nowSegs[#nowSegs + 1] = { till = till, dice = FS.PartsToDice(a, pk) }
+        trySegs[#trySegs + 1] = { till = till, dice = FS.PartsToDice(b, qk) }
+    end
+    return nowSegs, trySegs, fight, ends, first
+end
+
+-- A short "what was this run for" string. When it changes, the last run is
+-- out of date. The math totals change with every slider, item, talent,
+-- switch, enemy and fight length, so they're a good fingerprint.
+function T.SimSig(style, fight, a, b, ends)
+    local bits = {}
+    for _, e in ipairs(ends or {}) do bits[#bits + 1] = ("%s@%d"):format(e.name, math.floor(e.left)) end
+    return ("%s|%s|%d|%.3f|%.3f|%s|%s"):format(style.id, ns.db().simTarget or "same", fight, a.total, b.total,
+        T.BuffMode(), table.concat(bits, ","))
+end
+
+-- Click: run 100 fights (a few each frame).
+function T.RunSim()
+    local FS = ns.FightSim
+    if not FS or FS.Running() then return end
+    local p, info = T.Baseline()
+    if info.mode == "with" and not T.snap then T.TakeSnap(p, info) end
+    local style = ns.Rotation.Style()
+    local opts = ns.SimMath.TalentOpts()
+    opts.weapon = T.item and T.item.weapon
+    local nowSegs, trySegs, fight, ends, first = T.SimInputs(p, info, opts, style)
+    local job = FS.NewJob(nowSegs, trySegs, fight, { seed = 1 })
+    T.sim = { job = job, sig = T.SimSig(style, fight, first.a, first.b, ends), fight = fight, ends = ends,
+        unit = style.unit, mathNow = first.a.total, mathTry = first.b.total, snapClock = T.snap and info.mode == "with" and T.snap.clock }
+    local function redraw()
+        if T.page and T.View() == "total" then T.Update(T.page) end
+    end
+    -- Progress: redraw every 5th frame (the whole tab is worked out again).
+    local frames = 0
+    local function step()
+        frames = frames + 1
+        if frames % 5 == 0 then redraw() end
+    end
+    FS.Start(job, step, redraw)
+    redraw()
+end
+
+-- "Read again": a new copy of your stats and buffs.
+function T.ReadAgain()
+    local p, info = T.Baseline()
+    T.TakeSnap(p, info)
+    if T.page then T.Update(T.page) end
+end
+
+-- The rows at the top of the DPS view.
+function T.SimRows(p, q, opts, style, info)
+    local FS, B = ns.FightSim, ns.BuffMath
+    local rows = {}
+    if not FS then return rows end
+    local unit = style.unit
+    local fight = ns.Rotation.FightSeconds()
+    local enemy = p.target == "boss" and "raid boss" or "same level"
+    rows[#rows + 1] = { header = ("Simulated %s · %d fights of %s vs %s"):format(unit, FS.FIGHTS, T.FightText(fight), enemy) }
+
+    -- Is the last run still for what you see? (With "On me now", the copy
+    -- of your stats is what counts, not buffs running out since.)
+    local sim = T.sim
+    local fresh = false
+    if sim and sim.job.done and not sim.job.error then
+        local snap = T.Snap(info)
+        local sig
+        if snap then
+            local base = copyProfile(snap.p)
+            local a = ns.Rotation.Total(base, { style = style })
+            local b = ns.Rotation.Total(ns.SimMath.Apply(base, T.add, opts), { style = style })
+            sig = T.SimSig(style, fight, a, b, T.ShortEnds(info, fight))
+        else
+            sig = T.SimSig(style, fight, ns.Rotation.Total(p, { style = style }), ns.Rotation.Total(q, { style = style }),
+                T.ShortEnds(info, fight))
+        end
+        fresh = sig == sim.sig
+    end
+
+    local dice = "Interface\\Icons\\INV_Misc_Dice_01"
+    local function tip(tt)
+        tt:AddLine(("Simulated %s: %d fights"):format(unit, FS.FIGHTS), 1, 1, 1)
+        tt:AddLine("Plays out 100 fights and rolls the dice for every swing and cast: does it land, does it crit, how much (the damage range), and does Windfury go off. What you cast and how often is the same plan as the math below, so on average the two agree; the sim shows the luck.", 1, 0.82, 0, true)
+        tt:AddLine("Now and Try use the same dice in each fight, so the difference is your change, not luck. A run always uses the same 100 sets of dice.", 0.91, 0.89, 0.78, true)
+        local job = sim and sim.job
+        if job and job.done and not job.error then
+            tt:AddLine(" ")
+            tt:AddDoubleLine("", "Now   /   Try", 1, 0.82, 0, 1, 1, 1)
+            tt:AddDoubleLine("Average", ("%s   /   %s"):format(f(job.now.avg, 1), f(job.try.avg, 1)), 1, 0.82, 0, 1, 1, 1)
+            tt:AddDoubleLine("Worst fight", ("%s   /   %s"):format(f(job.now.min, 1), f(job.try.min, 1)), 1, 0.82, 0, 1, 1, 1)
+            tt:AddDoubleLine("Best fight", ("%s   /   %s"):format(f(job.now.max, 1), f(job.try.max, 1)), 1, 0.82, 0, 1, 1, 1)
+            tt:AddDoubleLine("Middle 80% of fights", ("%s-%s   /   %s-%s"):format(f(job.now.low, 1), f(job.now.high, 1), f(job.try.low, 1), f(job.try.high, 1)), 1, 0.82, 0, 1, 1, 1)
+            tt:AddDoubleLine("The math (no luck)", ("%s   /   %s"):format(f(sim.mathNow, 1), f(sim.mathTry, 1)), 1, 0.82, 0, 0.91, 0.89, 0.78)
+            if math.abs(job.try.avg - job.now.avg) > 0.05 then
+                tt:AddLine(("Try did better in %d of %d fights."):format(job.tryWins or 0, job.fights), 0.91, 0.89, 0.78, true)
+            end
+            for _, b in ipairs(sim.ends or {}) do
+                tt:AddLine(("%s ran out %s sec into each fight: counted until then."):format(b.name, f(b.left)), 1, 0.5, 0, true)
+            end
+            if sim.snapClock then tt:AddLine(("Your stats as copied at %s."):format(sim.snapClock), 0.6, 0.6, 0.6, true) end
+        end
+        W.AddNote(tt, "Mana works like the math: if you run out, every spell is cut down by the share your mana can't pay for. Nothing is worked out until you click.")
+    end
+
+    if sim and sim.job.error then
+        rows[#rows + 1] = { icon = dice, name = "The sim hit an error", nameColor = { 1, 0.29, 0.23 },
+            sub = sim.job.error, cols = { "", "", "" }, onClick = function() T.RunSim() end, tooltip = tip }
+    elseif sim and not sim.job.done then
+        local job = sim.job
+        local n = math.max(1, job.i)
+        rows[#rows + 1] = { icon = dice, name = ("Running... %d of %d fights"):format(job.i, job.fights),
+            sub = "a few fights each frame, so the game doesn't stall",
+            cols = { f(job.now.sum / n, 1), f(job.try.sum / n, 1), "" }, colColors = { W.GREY, W.GREY, W.GREY }, tooltip = tip }
+    elseif sim and sim.job.done then
+        local job = sim.job
+        local ch, chCol = change(job.now.avg, job.try.avg, 1)
+        if fresh then
+            rows[#rows + 1] = { icon = dice, name = ("Simulated %s"):format(unit), nameColor = W.WHITE,
+                badge = job.try.avg > job.now.avg + 0.05,
+                sub = ("worst fight %s · best fight %s"):format(f(job.try.min, 1), f(job.try.max, 1)),
+                cols = { f(job.now.avg, 1), f(job.try.avg, 1), ch }, colColors = { W.GREY, W.WHITE, chCol },
+                onClick = function() T.RunSim() end, tooltip = tip }
+        else
+            rows[#rows + 1] = { icon = dice, name = ("Simulated %s (out of date)"):format(unit), nameColor = { 1, 0.5, 0 },
+                sub = "You changed something. Click to run again.",
+                cols = { f(job.now.avg, 1), f(job.try.avg, 1), "" }, colColors = { W.GREY, W.GREY, W.GREY },
+                dim = true, onClick = function() T.RunSim() end, tooltip = tip }
+        end
+    else
+        rows[#rows + 1] = { icon = dice, name = ("Run %d fights"):format(FS.FIGHTS), nameColor = W.GOLD,
+            sub = "Rolls the dice for every swing and cast. Click to start.",
+            cols = { "", "", "" }, onClick = function() T.RunSim() end, tooltip = tip }
+    end
+
+    -- "On me now": the copy of your stats, and buffs about to run out.
+    if (info and info.mode) == "with" then
+        local snap = T.snap
+        if snap then
+            rows[#rows + 1] = { icon = "Interface\\Icons\\INV_Misc_PocketWatch_01", name = ("Stats copied at %s"):format(snap.clock),
+                sub = "Runs use this copy. Click to read your stats and buffs again.", cols = { "", "", "" },
+                onClick = function() T.ReadAgain() end,
+                tooltip = function(tt)
+                    tt:AddLine("Your stats, copied when you pressed Run", 1, 1, 1)
+                    tt:AddLine("A short buff can run out between two runs, and then the second run looks worse for no reason. So the sim keeps this copy (with the buffs you had then) until you click here to read again.", 1, 0.82, 0, true)
+                    tt:AddLine(("%d buff%s with stats were on you."):format(snap.names or 0, snap.names == 1 and "" or "s"), 0.91, 0.89, 0.78, true)
+                end }
+        end
+        local soon = B and B.EndingSoon(info.list, T.WARN_SECS) or {}
+        if #soon > 0 then
+            local bits = {}
+            for i, b in ipairs(soon) do
+                if i <= 2 then bits[#bits + 1] = ("%s in %s"):format(b.name, B.TimeLeft(b.left)) end
+            end
+            local more = #soon > 2 and (" and %d more"):format(#soon - 2) or ""
+            rows[#rows + 1] = { icon = soon[1].icon or 134400, name = "Runs out soon: " .. table.concat(bits, ", ") .. more,
+                nameColor = { 1, 0.5, 0 },
+                sub = snap and "The sim keeps your copy. Click to read again once it's gone."
+                    or "The sim takes a copy when you click Run, so the next run stays fair.",
+                cols = { "", "", "" }, onClick = snap and function() T.ReadAgain() end or nil,
+                tooltip = function(tt)
+                    tt:AddLine("Buffs that run out soon", 1, 1, 1)
+                    for _, b in ipairs(soon) do
+                        tt:AddDoubleLine("   " .. b.name, B.TimeLeft(b.left) .. " left", 0.91, 0.89, 0.78, 1, 0.5, 0)
+                    end
+                    tt:AddLine("A buff with less time left than the fight is only counted in the sim until it runs out.", 1, 0.82, 0, true)
+                    tt:AddLine("Want numbers that never change? Pick Gear only or Buff kit in the top bar.", 0.91, 0.89, 0.78, true)
+                end }
+        end
+    end
+    return rows
+end
+
 local function totalRows(p, q, why, opts)
     local Ro = ns.Rotation
     local style = Ro.Style()
     local a, b = Ro.Total(p, { style = style }), Ro.Total(q, { style = style })
     local unit = style.unit
-    local rows = {}
-    rows[#rows + 1] = { header = ("%s · %s sec fight"):format(style.name, f(b.fight)) }
+    local rows = T.SimRows(p, q, opts, style, T.buffInfo)
+    rows[#rows + 1] = { header = ("%s · the math, %s fight"):format(style.name, T.FightText(b.fight)) }
 
     -- The answer first: one number for everything.
     local ch, chCol = change(a.total, b.total, 1)
@@ -2072,7 +2490,8 @@ function T.StatSources(tt, src, p, total)
             line(what:sub(1, 1):upper() .. what:sub(2), rest, (src == "crit") and "%" or nil)
         end
     end
-    if T.GearOnly() then tt:AddLine("Gear only is on: buffs are taken out of Now.", 0.6, 0.6, 0.6, true) end
+    if T.BuffMode() == "kit" then tt:AddLine("Buff kit is on: buffs on you are taken out of Now, and the kit's buffs are put in.", 0.6, 0.6, 0.6, true)
+    elseif T.GearOnly() then tt:AddLine("Gear only is on: buffs are taken out of Now.", 0.6, 0.6, 0.6, true) end
 end
 
 local function weaponText(w)
@@ -2114,7 +2533,7 @@ local function statRows(p, q, why)
                         colColors = { W.GREY, W.WHITE, dCol },
                         tooltip = function(tt)
                             tt:AddDoubleLine(s[1], f(vb, s[3]) .. unit, 1, 1, 1, 1, 1, 1)
-                            tt:AddDoubleLine(T.GearOnly() and "Now (gear only, buffs taken out)" or "Now (from the game, with your buffs)",
+                            tt:AddDoubleLine(T.BuffMode() == "kit" and "Now (gear + buff kit)" or T.GearOnly() and "Now (gear only, buffs taken out)" or "Now (from the game, with your buffs)",
                                 f(va, s[3]) .. unit, 1, 0.82, 0, 1, 1, 1)
                             T.StatSources(tt, s[6], p, va)
                             addWhy(tt, why)
@@ -2206,9 +2625,23 @@ function T.Update(page)
     for _, t in ipairs(S.TALENTS) do anyChanged = anyChanged or S.Talent(t.key).changed end
 
     -- Stats or Talents mode, and the full talent list.
-    local mode = ns.db().simLeftMode == "talents" and "talents" or "stats"
+    local mode = ns.db().simLeftMode
+    if mode ~= "talents" and mode ~= "buffs" then mode = "stats" end
     page.statsBox:SetShown(mode == "stats")
     page.talentsBox:SetShown(mode == "talents")
+    page.kitBox:SetShown(mode == "buffs")
+    if mode == "buffs" then
+        local styleId = ns.Rotation.Style().id
+        page.kitList:SetRows(T.KitRows(styleId))
+        local pre = ns.db().kitPreset
+        for id, b in pairs(page.kitPresets) do
+            if id == pre then b:LockHighlight() else b:UnlockHighlight() end
+        end
+        local n = 0
+        for _ in pairs(ns.BuffMath.KitState(styleId)) do n = n + 1 end
+        page.kitInfo:SetText(T.BuffMode() == "kit" and ("%d on · white = seen in game, grey = web number"):format(n)
+            or "|cffff8000Pick Buff kit in the top bar to use these.|r")
+    end
     for id, b in pairs(page.modeButtons) do
         if id == mode then b:LockHighlight() else b:UnlockHighlight() end
     end
@@ -2255,7 +2688,7 @@ function T.Update(page)
     -- without the buffs you have on right now.
     local p, buffInfo = T.Baseline()
     T.buffInfo = buffInfo
-    lightSwitch(page.buffButtons, buffInfo.gear and "gear" or "with")
+    lightSwitch(page.buffButtons, buffInfo.mode or (buffInfo.gear and "gear" or "with"))
     lightSwitch(page.enemyButtons, p.target == "boss" and "boss" or "same")
     local opts = S.TalentOpts()
     opts.weapon = T.item and T.item.weapon
