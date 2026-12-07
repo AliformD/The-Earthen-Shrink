@@ -2,7 +2,7 @@
 --
 -- This file holds the "Before" and "After" hit lists for each spell, checks
 -- every number you add, and saves finished results so the Spells tab and
--- the Sim Lab use YOUR measured coefficient instead of the old Classic rule.
+-- the Stat Lab use YOUR measured coefficient instead of the old Classic rule.
 --
 -- How numbers get in:
 --   * You type them (always works). Look at the damage number that pops up
@@ -322,7 +322,7 @@ function T.BestResult(t)
 end
 
 ---------------------------------------------------------------------------
--- Saving a result for the Spells tab and Sim Lab
+-- Saving a result for the Spells tab and Stat Lab
 ---------------------------------------------------------------------------
 
 -- Results measured in Forever that ship with the addon. Your own saved
@@ -364,7 +364,7 @@ function T.Save(t)
         hitsBefore = r.before and r.before.n or 0, hitsAfter = r.after and r.after.n or 0,
         verdict = r.verdict, date = date and date("%Y-%m-%d") or nil,
     }
-    ns.say(("saved: %s rank %d %s = %s ± %s. The Spells tab and Sim Lab use it now."):format(
+    ns.say(("saved: %s rank %d %s = %s ± %s. The Spells tab and Stat Lab use it now."):format(
         t.spell.name, rank, T.PART_NAMES[t.part] or t.part, f(r.total, 3), f(r.totalMargin, 3)))
     ns.refresh("coef")
     return true

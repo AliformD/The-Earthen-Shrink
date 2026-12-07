@@ -1320,13 +1320,12 @@ do
   -- The bug: target = boss made Try miss more than Now.
   ns.db().simTarget = "boss"
   allSame("boss target, nothing changed")
-  local hasTargetRow = false
-  for _, r in ipairs(sim.list.rows) do if r._shown and r.data.header and r.data.header:find("boss") then hasTargetRow = true end end
-  assert(hasTargetRow, "spells view says the target is a boss")
-  assert(sim.targetMode._text:find("Boss"), "target button shows boss")
-  sim.targetMode._scripts.OnClick()
-  assert(ns.db().simTarget == "same" and sim.targetMode._text == "vs Same level", "target button switches")
-  sim.targetMode._scripts.OnClick()
+  -- v0.38: the line under the list says what Now means (no rows on top).
+  assert(sim.note._text:find("vs raid boss"), "note says the enemy is a raid boss: " .. sim.note._text)
+  sim.enemyButtons.same._scripts.OnClick()
+  assert(ns.db().simTarget == "same" and sim.note._text:find("vs same level"), "enemy switch works")
+  sim.enemyButtons.boss._scripts.OnClick()
+  assert(ns.db().simTarget == "boss", "raid boss button")
   SL.SetView("total")
   allSame("total view, boss, nothing changed")
   ns.db().simTarget = "same"
@@ -1358,21 +1357,24 @@ do
   allSame("stats, with buffs")
   local rowsWith = {}
   for _, r in ipairs(sim.list.rows) do if r._shown and r.data.name then rowsWith[r.data.name] = r.cols[1]._text end end
-  assert(sim.buffMode._text == "With buffs")
-  SL.ToggleBuffs()
+  assert(sim.note._text:find("with your buffs"), sim.note._text)
+  sim.buffButtons.gear._scripts.OnClick()
   allSame("stats, gear only")
-  assert(sim.buffMode._text == "Gear only")
+  assert(ns.db().simBuffs == "gear" and sim.note._text:find("gear only"), sim.note._text)
   local rowsGear = {}
   for _, r in ipairs(sim.list.rows) do if r._shown and r.data.name then rowsGear[r.data.name] = r.cols[1]._text end end
   print("Int with buffs:", rowsWith.Intellect, " gear only:", rowsGear.Intellect)
   -- 110 Int now: 10% part = 10, flat 31 -> 69 left
   assert(rowsGear.Intellect == "69", "Int without buffs")
   local function num(s) return tonumber((s:gsub(",", ""))) end
-  assert(num(rowsGear["Max Mana"]) < num(rowsWith["Max Mana"]), "less Int = less mana")
+  assert(num(rowsGear["Max mana"]) < num(rowsWith["Max mana"]), "less Int = less mana")
   assert(num(rowsGear["Attack Power"]) < num(rowsWith["Attack Power"]), "Strength buffs taken out")
-  local top = sim.list.rows[1].data
-  assert(top.header and top.header:find("3 buffs taken out"), "says how many buffs came out")
-  tlines = {}; top.tooltip(GameTooltip); for _, l in ipairs(tlines) do print("     tt: " .. l) end
+  assert(sim.note._text:find("3 buffs taken out"), "says how many buffs came out: " .. sim.note._text)
+  tlines = {}; sim.noteHot._scripts.OnEnter(sim.noteHot); for _, l in ipairs(tlines) do print("     tt: " .. l) end
+  -- v0.38: every stat row's tooltip says where the stat comes from.
+  for _, r in ipairs(sim.list.rows) do
+    if r._shown and r.data.tooltip then tlines = {}; r.data.tooltip(GameTooltip) end
+  end
   SL.SetView("spells")
   allSame("spells, gear only")
   -- Talent points changed in the Sim Lab change the Intellect you already have.
@@ -1405,15 +1407,26 @@ do
   assert(math.abs(c2.dpm - c.dpm) < 1e-9, "damage per mana doesn't depend on swing speed")
   SlashCmdList.THEEARTHENSHRINK("swing 99")   -- out of range: ignored
   assert(ns.SpellMath.EnemySwing() == 1.7)
-  -- Sim Lab mix: one cast per fight, a slow mob in a short fight pops fewer balls
+  -- v0.38 Stat Lab mix: balls = hits on you (the slider, starting at the
+  -- mob's swing speed); every 3 balls cost one cast (Angel, 2026-12-07).
   SlashCmdList.THEEARTHENSHRINK("swing 4")
-  local function lsPart(fight)
-    for _, part in ipairs(ns.Rotation.Total(p, { fight = fight }).parts) do if part.key == "LS" then return part end end
+  local function lsPart(fight, q)
+    for _, part in ipairs(ns.Rotation.Total(q or p, { fight = fight }).parts) do if part.key == "LS" then return part end end
   end
+  ns.db().simHits, ns.db().simHitsBoss = nil, nil
+  assert(math.abs(ns.Rotation.HitsPerMin(p) - 15) < 1e-9, "starts at the mob's swing speed: 60 / 4 = 15")
   local short, long = lsPart(10), lsPart(30)
-  assert(short.sub:find("2 of 3"), short.sub)
-  assert(long.sub:find("3 of 3"), long.sub)
-  assert(math.abs(long.mana * 30 - ls.mana) < 1e-6, "one cast's mana per fight")
+  assert(math.abs(short.dps - long.dps) < 1e-9, "same DPS for any fight length (an average)")
+  assert(math.abs(long.mana * 30 - ls.mana * (15 * 30 / 60) / 3) < 1e-6, "mana: one cast per 3 balls")
+  ns.Rotation.SetHitsPerMin(0, "same")
+  assert(lsPart(30).dps == 0 and lsPart(30).sub:find("nothing hits you"), "no hits, no damage")
+  ns.Rotation.SetHitsPerMin(30, "same")
+  assert(math.abs(lsPart(30).dps - 2 * long.dps) < 1e-6, "twice the hits, twice the damage")
+  local boss = {}; for k, v in pairs(p) do boss[k] = v end; boss.target = "boss"
+  assert(ns.Rotation.HitsPerMin(boss) == 0 and lsPart(60, boss).dps == 0, "raid boss: 0 hits to start")
+  ns.db().simShield = "off"
+  assert(not lsPart(30), "shield off: no Lightning Shield in the mix")
+  ns.db().simShield, ns.db().simHits = nil, nil
   SlashCmdList.THEEARTHENSHRINK("swing 2")
   -- No "needs N to pay off" text anywhere
   SlashCmdList.THEEARTHENSHRINK("spells"); ns.UI.Update()
@@ -1865,10 +1878,17 @@ do
   -- The Sim Lab shows the new switches and weights still work.
   local T = ns.Tabs.simlab
   T.SetView("total")
-  local names = {}
-  for _, r in ipairs(sim.list.rows) do if r._shown and r.data and r.data.name then names[#names + 1] = r.data.name end end
-  local all = table.concat(names, " | ")
-  assert(all:find("Earth Shock: on") and all:find("Cooldowns: off"), all)
+  local labels = {}
+  for _, b in ipairs(sim.mixButtons) do if b._shown and b.entry then labels[#labels + 1] = b.entry.label .. (b.entry.on and ":on" or ":off") end end
+  local all = table.concat(labels, " | ")
+  assert(all:find("Earth Shock:on") and all:find("Cooldowns:off"), all)
+  -- Clicking a mix button switches it.
+  for _, b in ipairs(sim.mixButtons) do
+    if b._shown and b.entry and b.entry.label == "Cooldowns" then b._scripts.OnClick(b) end
+  end
+  assert(ns.db().simCooldowns == true, "Cooldowns button")
+  ns.db().simCooldowns = false
+  assert(sim.mixBar._shown and sim.hits, "mix bar and hits slider on the DPS view")
   local w = Ro.Weights(me, SimM.Empty(), SimM.TalentOpts())
   assert(w.rows.sp and w.rows.int, "weights")
   print("enhancement talents tests passed")
@@ -2076,10 +2096,11 @@ do
   ns.db().simStyle = "ele"
   ns.UI.Update()
   T.SetView("total")
-  local names = {}
-  for _, r in ipairs(sim.list.rows) do if r._shown and r.data and r.data.name then names[#names + 1] = r.data.name end end
-  local all = table.concat(names, " | ")
-  assert(all:find("Chain Lightning: on"), all)
+  -- v0.38: the mix switches are buttons under the DPS view.
+  local labels = {}
+  for _, b in ipairs(sim.mixButtons) do if b._shown and b.entry then labels[#labels + 1] = b.entry.label .. (b.entry.on and ":on" or ":off") end end
+  local all = table.concat(labels, " | ")
+  assert(all:find("Chain Lightning:on"), all)
   ns.db().simStyle = nil
   ns.UI.Update()
   print("all specs talents tests passed")
@@ -2214,4 +2235,112 @@ do
   assert(sim.list.width == baseW)
   T.Update(T.page)
   print("v0.36 top bar / edge resize tests passed")
+end
+
+-- v0.38: Stat Lab (was Sim Lab): opens on Stats, enemy / buff switches,
+-- fight length per enemy, shield switch, hits on you, racials, cap tags.
+do
+  local T, Ro, H = ns.Tabs.simlab, ns.Rotation, ns.HitCrit
+  -- Quiet start (v0.36.1, now in the repo): startup work ran.
+  assert(ns.ready == true and ns.whenReady and ns.startNow, "quiet start")
+  -- Opens on Stats: the first view button, and the default for old saves.
+  EarthenShrinkDB.statLab38 = nil; EarthenShrinkDB.simView = "total"
+  assert(ns.db().simView == "stats" and T.View() == "stats", "moved to Stats once")
+  T.SetView("weights"); assert(ns.db().simView == "weights", "after that it remembers")
+  assert(ns.UI and true)
+
+  -- Fight length per enemy.
+  T.SetTarget("boss")
+  assert(Ro.FightSeconds() == 120 and sim.fight.fightOpts.step == 15, "raid boss: 2 min to start")
+  sim.fight:Set(300, true)
+  assert(ns.db().simFightBoss == 300 and T.FightText(300) == "5 min" and T.FightText(150) == "2:30")
+  T.SetTarget("same")
+  assert(Ro.FightSeconds() == ns.db().simFight and sim.fight.fightOpts.step == 5, "same level keeps its own length")
+  sim.fight:Set(60, true); assert(Ro.FightSeconds() == 60, "same level up to 1 min")
+  sim.fight:Set(20, true)
+
+  -- DPS view: shield switch and hits slider.
+  T.SetView("total")
+  sim.shieldButtons.off._scripts.OnClick()
+  assert(ns.db().simShield == "off")
+  sim.shieldButtons.lightning._scripts.OnClick()
+  sim.hits:Set(12, true)
+  assert(ns.db().simHits == 12 and Ro.HitsPerMin() == 12, "hits slider")
+  T.SetTarget("boss"); assert(Ro.HitsPerMin({ target = "boss" }) == 0 and sim.hits:Get() == 0, "boss keeps its own (0)")
+  T.SetTarget("same")
+  ns.db().simHits, ns.db().simShield = nil, nil
+  for _, id in ipairs({ "lightning", "water", "off" }) do tlines = {}; T.ShieldTooltip(GameTooltip, id) end
+  tlines = {}; T.HitsTooltip(GameTooltip)
+
+  -- Racials from the spell book (Angel's Dwarf, real Forever text).
+  SPELLS[1259719] = { name = "Artisan's Precision", rank = 1, mana = 0, cast = 0, desc = "Increases your chance to hit with all spells and attacks by 1%.\r\n", lvl = 1 }
+  SPELLS[1259721] = { name = "Big Game Hunter", rank = 1, mana = 0, cast = 0, desc = "Damage dealt versus Beasts increased by 5%.", lvl = 1 }
+  SPELLS[20594] = { name = "Stoneform", rank = 1, mana = 0, cast = 0, desc = "Instantly removes and grants immunity to all Bleed, Poison, and Disease effects, and reduces all Physical damage taken by 10% for 8 sec.", lvl = 1 }
+  local oldInfo = C_SpellBook.GetSpellBookItemInfo
+  local book = { 77001, 77002, 1259719, 1259721, 20594 }
+  C_SpellBook.GetSpellBookSkillLineInfo = function() return { itemIndexOffset = 0, numSpellBookItems = #book, name = "General" } end
+  C_SpellBook.GetSpellBookItemInfo = function(i)
+    local id = book[i]
+    local sub = (id == 20594) and "Racial" or ((id == 1259719 or id == 1259721) and "Racial Passive" or "")
+    return { spellID = id, name = SPELLS[id].name, subName = sub }
+  end
+  H.ResetRacials()
+  local rac = H.Racials()
+  assert(#rac == 3 and rac[1].what == "+1% hit" and rac[2].what == "+5% damage vs Beasts" and rac[3].what == "no damage change",
+    (rac[1] and rac[1].what or "?") .. " / " .. (rac[2] and rac[2].what or "?"))
+  assert(H.BeastBonus() == 5)
+  local src = H.HitSources(ns.Profile.Player())
+  local found = false
+  for _, part in ipairs(src.parts) do if part.name == "Artisan's Precision" and part.kind == "racial/passive" then found = true end end
+  assert(found, "the racial shows in the hit list")
+  -- Big Game Hunter: +5% on damage vs a Beast, not vs a raid boss.
+  local me = ns.Profile.Player(); me.target = "same"
+  local a = Ro.Total(me).total
+  ns.db().simBeast = true
+  local b = Ro.Total(me).total
+  assert(math.abs(b - a * 1.05) < 1e-6, ("beast %.2f vs %.2f"):format(b, a))
+  me.target = "boss"; local c = Ro.Total(me); assert(c.beast == 0, "no Beast bonus vs a raid boss")
+  ns.db().simBeast = false
+  T.Update(T.page)
+  local beastBtn
+  for _, btn in ipairs(sim.mixButtons) do if btn._shown and btn.entry and btn.entry.label == "Beast" then beastBtn = btn end end
+  assert(beastBtn, "Beast switch shows for a Dwarf")
+  beastBtn._scripts.OnClick(beastBtn); assert(ns.db().simBeast == true); ns.db().simBeast = false
+
+  -- Stats view: groups, the weapon, and a Racials group.
+  T.SetView("stats")
+  local heads, names = {}, {}
+  for _, r in ipairs(sim.list.rows) do
+    if r._shown and r.data.header then heads[#heads + 1] = r.data.header end
+    if r._shown and r.data.name then names[r.data.name] = r end
+  end
+  local h = table.concat(heads, "|")
+  assert(h:find("Melee") and h:find("Spells") and h:find("Mana") and h:find("Racials"), h)
+  assert(names["Main hand weapon"] and names["Melee hit"] and names["Artisan's Precision"], "new rows")
+  tlines = {}; names["Strength"].data.tooltip(GameTooltip)
+  local tt = table.concat(tlines, "\n")
+  assert(tt:find("Where it comes from") and tt:find("Gear"), tt)
+  tlines = {}; names["Melee hit"].data.tooltip(GameTooltip)
+  assert(table.concat(tlines, "\n"):find("Artisan's Precision"), "hit tooltip lists the racial")
+
+  -- Weights view: every damage stat has a cap tag.
+  T.SetView("weights")
+  local tags = {}
+  for _, r in ipairs(sim.list.rows) do
+    if r._shown and r.data.sub and r.data.name then
+      if r.data.sub:find("no cap") or r.data.sub:find("cap far away") or r.data.sub:find("to cap") or r.data.sub:find("over the cap") or r.data.sub:find("near the cap") then
+        tags[#tags + 1] = r.data.name
+      end
+    end
+  end
+  assert(#tags >= 8, "cap tags: " .. table.concat(tags, ", "))
+  assert(select(1, T.CapTag("str", ns.Profile.Player())) == "no cap")
+  local q = ns.Profile.Player(); q.hit = 20; q.spellHit = 20
+  assert(select(1, T.CapTag("hit", q)) == "over the cap", "hit past both caps")
+
+  C_SpellBook.GetSpellBookItemInfo = oldInfo
+  C_SpellBook.GetSpellBookSkillLineInfo = function() return { itemIndexOffset = 0, numSpellBookItems = 2, name = "Shaman" } end
+  H.ResetRacials()
+  T.SetView("stats")
+  print("v0.38 Stat Lab tests passed")
 end

@@ -6,7 +6,7 @@
 -- Think of it like a static class in C# that every file can add methods to.
 
 local ADDON, ns = ...
-ns.VERSION = "0.37.0"
+ns.VERSION = "0.38.0"
 
 ---------------------------------------------------------------------------
 -- Small helpers
@@ -62,21 +62,27 @@ local DEFAULTS = {
     trainer = {},
     -- Play a sound when Windfury procs. Switch with /es sound.
     windfurySound = true,
-    -- Sim Lab (v0.9 and older): Mental Dexterity tick and Mental Quickness
+    -- Stat Lab (v0.9 and older): Mental Dexterity tick and Mental Quickness
     -- points. Only read once, to carry them over into simTalents.
     simMentalDex = false,
     simMentalQuick = nil,
-    -- Sim Lab talents you changed: simTalents.MD = { points = 2, off = true }.
+    -- Stat Lab talents you changed: simTalents.MD = { points = 2, off = true }.
     -- Empty = use the talents your character really has.
     simTalents = {},
-    -- Sim Lab: how you play ("enh", "ele" or "resto"), fight length in
+    -- Stat Lab: how you play ("enh", "ele" or "resto"), fight length in
     -- seconds, and whether Flame Shock is part of your mix.
     simStyle = "enh",
-    -- Fight length in seconds (10 to 30: solo questing, Angel 2026-11-12).
+    -- Fight length in seconds vs a same level mob (10 to 60) and vs a raid
+    -- boss (simFightBoss, 30 to 300, nil = 2 min). See Rotation.FIGHT.
     simFight = 20,
-    -- Who the Sim Lab fights: "same" (a mob your level) or "boss" (+3 levels).
+    -- Hits on you per minute (Lightning Shield balls, Water Shield globes,
+    -- Stormstrike resets): simHits (same level, nil = the mob's swing speed)
+    -- and simHitsBoss (nil = 0). Set with the slider under the DPS view.
+    -- simBeast = the enemy is a Beast (Dwarf racial Big Game Hunter).
+    simBeast = false,
+    -- Who the Stat Lab fights: "same" (a mob your level) or "boss" (+3 levels).
     simTarget = "same",
-    -- Sim Lab "Now": "with" = your stats as the game shows them (buffs
+    -- Stat Lab "Now": "with" = your stats as the game shows them (buffs
     -- included), "gear" = buffs you have on right now taken out.
     simBuffs = "with",
     simUseFlameShock = true,
@@ -123,8 +129,9 @@ local DEFAULTS = {
     -- Spells and Healing tabs: which spells are folded up, like
     -- collapsed.spells.LB = true.
     collapsed = {},
-    -- Sim Lab: which view is open ("total", "weights", "spells", "weapon", "stats").
-    simView = "total",
+    -- Stat Lab: which view is open ("stats", "total" = DPS, "weights",
+    -- "spells", "weapon", "talents"). Opens on Stats (v0.38.0).
+    simView = "stats",
     -- Totem timer log: totemLog.MST = the last 50 Mana Spring drops (how long
     -- each stayed down, ticks seen, mana back). Clear with /es totemtest clear.
     totemLog = {},
@@ -145,6 +152,12 @@ function ns.db()
     if not EarthenShrinkDB.swings75 then
         if EarthenShrinkDB.swings == 50 then EarthenShrinkDB.swings = 75 end
         EarthenShrinkDB.swings75 = true
+    end
+    -- v0.38.0: the Stat Lab opens on Stats now (Angel, 2026-12-07). Move
+    -- the old default view once; after that it remembers your pick.
+    if not EarthenShrinkDB.statLab38 then
+        EarthenShrinkDB.simView = "stats"
+        EarthenShrinkDB.statLab38 = true
     end
     return EarthenShrinkDB
 end
@@ -238,8 +251,8 @@ for _, ev in ipairs({ "PLAYER_LEVEL_UP", "PLAYER_EQUIPMENT_CHANGED", "UNIT_INVEN
     end)
 end
 
--- Buffs coming and going change the Sim Lab's "Now" numbers. UNIT_AURA
--- fires a lot, so only redraw when the Sim Lab is open, at most twice a second.
+-- Buffs coming and going change the Stat Lab's "Now" numbers. UNIT_AURA
+-- fires a lot, so only redraw when the Stat Lab is open, at most twice a second.
 local auraPending = false
 ns.on("UNIT_AURA", function(unit)
     if unit ~= "player" or auraPending then return end

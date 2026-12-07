@@ -1,4 +1,4 @@
--- The Earthen Shrink: Sim Lab math
+-- The Earthen Shrink: Stat Lab math
 --
 -- "What if I had 17 more Strength?" We take your real character (read from
 -- the game, like every other tab), add the extra stats, and run the same
@@ -34,7 +34,7 @@ S.RULES = {
 }
 
 ---------------------------------------------------------------------------
--- Talents the Sim Lab knows about
+-- Talents the Stat Lab knows about
 ---------------------------------------------------------------------------
 -- By default the points come from your character (read from the game).
 -- You can turn a talent off ("I don't have it") or set other points to
@@ -64,10 +64,10 @@ local function talentDb(key)
     return db.simTalents[key]
 end
 
--- Everything about one talent for the Sim Lab:
+-- Everything about one talent for the Stat Lab:
 --   real   = your points, read from the game (nil if the addon can't tell)
 --   max    = most points it can have (from the game, else maxFallback)
---   points = the points the Sim Lab uses now (0 when turned off)
+--   points = the points the Stat Lab uses now (0 when turned off)
 --   set    = the points you picked (or real), even while turned off
 --   on     = the "I have it" tick
 --   changed = true if you changed anything from your real talents
@@ -128,7 +128,7 @@ function S.ResetTalents()
 end
 
 ---------------------------------------------------------------------------
--- Any talent (the Sim Lab "Talents" view)
+-- Any talent (the Stat Lab "Talents" view)
 ---------------------------------------------------------------------------
 -- The four talents with their own rows on the left (MD, MQ, EW, SW) keep
 -- their settings there. Every other talent: db.simTalentPts[name] = points
@@ -261,7 +261,7 @@ S.POINTS_PER_ROW = 5
 
 -- Talents that change the numbers for each play style, main tree first,
 -- then what the spare points can reach in the other trees (rows 1-4).
--- Only talents the Sim Lab math really uses are listed.
+-- Only talents the Stat Lab math really uses are listed.
 S.SPEC_TALENTS = {
     enh = {
         "Thundering Strikes", "Ancestral Knowledge", "Mental Dexterity", "Improved Lightning Shield",
@@ -365,10 +365,10 @@ function S.SpecOf(points)
     return S.TREE_STYLE[bestTree], bestTree, per, false
 end
 
--- The points the Sim Lab uses now (your real ones plus anything you tried).
+-- The points the Stat Lab uses now (your real ones plus anything you tried).
 function S.TryPoints() return S.TalentOpts().talentPoints end
 
--- True if you changed any talent in the Sim Lab.
+-- True if you changed any talent in the Stat Lab.
 function S.AnyTalentChanged()
     for name in pairs(ns.db().simTalentPts or {}) do
         if S.AnyTalent(name).changed then return true end
@@ -445,8 +445,8 @@ function S.MentalQuickRatio()
     return step / 100, "rule"
 end
 
--- Points in each talent that the Sim Lab uses right now.
--- talentPoints = every talent's points (your real ones, with the Sim Lab
+-- Points in each talent that the Stat Lab uses right now.
+-- talentPoints = every talent's points (your real ones, with the Stat Lab
 -- changes on top). Spells and weapon buffs use it, so "Real" and the tick
 -- boxes change Rockbiter and co. too (Math/TalentMods.lua).
 function S.TalentOpts()
@@ -525,7 +525,7 @@ end
 -- Returns a table: perSec (nil if we can't tell), share (0 to 1 of your
 -- normal regen that keeps going), from (talents that give it), and how.
 --   * You, talents as they are: the game's own number (GetManaRegen).
---   * Sim Lab: that number, changed by the extra Spirit and by any
+--   * Stat Lab: that number, changed by the extra Spirit and by any
 --     talent change (more share = more of your normal regen).
 --   * Inspected players: the game won't tell us their regen, so nil.
 function S.CombatRegen(q)
@@ -591,7 +591,7 @@ function S.AncestralKnowledge(p, add, opts, note)
     for k, v in pairs(add) do out[k] = v end
     local gearInt = add.int or 0
     local extra = gearInt * pctNow / 100
-    -- Points changed in the Sim Lab: your Intellect without the talent,
+    -- Points changed in the Stat Lab: your Intellect without the talent,
     -- times the new %.
     local fromChange = 0
     if now ~= real and p.int then
@@ -619,7 +619,7 @@ function S.Apply(p, add, opts)
 
     -- Ancestral Knowledge: "Increases your Intellect by 2/4/6/8/10%".
     -- Your Intellect from the game already has it, so it is NOT added to
-    -- that again. Only Intellect the Sim Lab adds (sliders, items, stat
+    -- that again. Only Intellect the Stat Lab adds (sliders, items, stat
     -- weights) gets the extra %, and if you change its points in the Sim
     -- Lab, the Intellect you already have goes up or down to match.
     add, q.ancestral = S.AncestralKnowledge(p, add, opts, note)
@@ -633,7 +633,7 @@ function S.Apply(p, add, opts)
     local mq = opts.mentalQuick or 0
     local mqPer = S.MentalQuickRatio()
     local spFromInt = (add.int or 0) * mqPer * mq
-    -- Talent points changed in the Sim Lab: the Intellect you ALREADY have
+    -- Talent points changed in the Stat Lab: the Intellect you ALREADY have
     -- gives more or less too (2/2 -> 1/2 takes half of it away).
     -- 🔶 Assumes the game's spell power number already has your real
     -- Mental Quickness in it.
@@ -660,7 +660,7 @@ function S.Apply(p, add, opts)
     local md = tonumber(opts.mentalDex) or 0
     local mdRatio = S.MentalDexRatio() * md
     local apFromInt = (add.int or 0) * mdRatio
-    -- Same idea for Mental Dexterity points changed in the Sim Lab.
+    -- Same idea for Mental Dexterity points changed in the Stat Lab.
     local mdReal = S.Talent("MD").real
     if opts.mentalDex ~= nil and mdReal and md ~= mdReal and p.int then
         local per = S.MentalDexRatio()
@@ -705,7 +705,7 @@ function S.Apply(p, add, opts)
 
     -- Talents that raise crit or hit for everything. The game's crit and
     -- hit numbers already have YOUR points in them, so only a change in
-    -- the Sim Lab moves them (Thundering Strikes 5 -> 3 = -2% crit).
+    -- the Stat Lab moves them (Thundering Strikes 5 -> 3 = -2% crit).
     --   Thundering Strikes: "critical strike with all spells and attacks by 5%"
     --   Tidal Focus: "... and improves your chance to hit by 5%"
     local try, real = q.talentPoints, q.realTalentPoints

@@ -75,7 +75,7 @@ end
 
 -- before / after = { sp = spell power, hits = { 91, 95, ... } }
 -- ticks = for "over time" tests: ticks in one cast, so we can turn the
---         per-tick number into the whole-spell number the Sim Lab uses.
+--         per-tick number into the whole-spell number the Stat Lab uses.
 -- Returns a table with everything the tab shows.
 function C.Estimate(before, after, ticks)
     local R = C.RULES
@@ -96,7 +96,7 @@ function C.Estimate(before, after, ticks)
     r.coef = r.dMean / r.dSP                                      -- per hit (or per tick)
     r.se = math.sqrt(a.se ^ 2 + b.se ^ 2) / math.abs(r.dSP)
     r.margin = 2 * r.se                                           -- "± this" (about 95% sure)
-    -- What the Sim Lab uses: the whole spell. For a tick, that's all ticks added up.
+    -- What the Stat Lab uses: the whole spell. For a tick, that's all ticks added up.
     r.total, r.totalMargin = r.coef * r.ticks, r.margin * r.ticks
 
     if r.totalMargin <= R.goodMargin then
