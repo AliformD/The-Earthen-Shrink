@@ -129,8 +129,14 @@ function B.Read()
         if type(name) == "string" then
             local text = auraText(i, aura)
             local flat, pct = B.ParseText(text)
-            out[#out + 1] = { name = name, icon = aura.icon, text = text, flat = flat, pct = pct,
-                              stats = next(flat) ~= nil or next(pct) ~= nil }
+            -- When it runs out (0 = never, like a totem aura or a passive).
+            local expires, duration = tonumber(ns.clean(aura.expirationTime)), tonumber(ns.clean(aura.duration))
+            local left
+            if expires and expires > 0 and GetTime then left = math.max(0, expires - GetTime()) end
+            local b = { name = name, icon = aura.icon, text = text, flat = flat, pct = pct,
+                        stats = next(flat) ~= nil or next(pct) ~= nil, left = left, duration = duration }
+            out[#out + 1] = b
+            if b.stats then B.NoteSeen(b) end
         end
     end
     return out
@@ -196,4 +202,225 @@ function B.Print()
             ns.say(("%s: |cff999999no stats found|r %s"):format(b.name, b.text ~= "" and ("(" .. b.text .. ")") or "(no tooltip text)"))
         end
     end
+end
+
+---------------------------------------------------------------------------
+-- Buffs that run out soon (Angel, 2026-12-07)
+---------------------------------------------------------------------------
+-- A short buff can fall off between two runs of the fight sim, and then
+-- the second run looks worse for no reason. These are the stat buffs on
+-- you with less than "within" seconds left, soonest first.
+function B.EndingSoon(list, within)
+    local out = {}
+    for _, b in ipairs(list or {}) do
+        if b.stats and b.left and b.left < within then out[#out + 1] = b end
+    end
+    table.sort(out, function(a, b) return a.left < b.left end)
+    return out
+end
+
+-- "0:40", "2:10", "1:05:00".
+function B.TimeLeft(sec)
+    sec = math.max(0, math.floor((sec or 0) + 0.5))
+    if sec >= 3600 then return ("%d:%02d:%02d"):format(math.floor(sec / 3600), math.floor(sec % 3600 / 60), sec % 60) end
+    return ("%d:%02d"):format(math.floor(sec / 60), sec % 60)
+end
+
+---------------------------------------------------------------------------
+-- The buff kit (Angel, 2026-12-07)
+---------------------------------------------------------------------------
+-- "a test that uses specific buffs that we anticipate as a minimum for a
+-- raid or dungeon encounter. We can toggle which ones are active."
+--
+-- The Stat Lab's third buff choice. "Now" = your gear only, plus the kit
+-- buffs you switched on. The numbers:
+--   * WHITE = seen on you in game: read from that buff's own tooltip the
+--     last time you had it (saved, so it's remembered).
+--   * GREY  = from the web (old Classic, highest rank). 🔶 Not checked in
+--     Forever, so it's only a starting guess until you've had the buff.
+-- web = flat numbers, webPct = percent of a stat (Blessing of Kings).
+-- Stat keys are the Stat Lab's: str agi int spi sp heal ap, crit (melee
+-- and spells), mcrit (melee only), scrit (spells only), dmg (% damage).
+-- names = buff names it can have in game; match = a stat its tooltip must
+-- have ("Well Fed" is every food). only = "melee" or "caster" (who it's for
+-- in the presets); one = a group where only one can be on (one food).
+-- presets: which of Solo / Dungeon / Raid start with it on.
+B.KIT_GROUPS = {
+    { id = "class", name = "Class buffs" },
+    { id = "totem", name = "Totems (yours or another shaman's)" },
+    { id = "use", name = "Elixirs, flasks and food" },
+    { id = "world", name = "World buffs" },
+}
+local I = "Interface\\Icons\\"
+B.KIT = {
+    { id = "bom", group = "class", name = "Blessing of Might", names = { "Blessing of Might", "Greater Blessing of Might" },
+      web = { ap = 185 }, from = "Paladin", icon = I .. "Spell_Holy_FistOfJustice", only = "melee", presets = { dungeon = true, raid = true } },
+    { id = "bok", group = "class", name = "Blessing of Kings", names = { "Blessing of Kings", "Greater Blessing of Kings" },
+      webPct = { str = 10, agi = 10, int = 10 }, from = "Paladin", icon = I .. "Spell_Magic_MageArmor", presets = { raid = true } },
+    { id = "shout", group = "class", name = "Battle Shout", web = { ap = 232 }, from = "Warrior",
+      icon = I .. "Ability_Warrior_BattleShout", only = "melee", presets = { dungeon = true, raid = true } },
+    { id = "motw", group = "class", name = "Mark of the Wild", names = { "Mark of the Wild", "Gift of the Wild" },
+      web = { str = 12, agi = 12, int = 12, spi = 12 }, from = "Druid", icon = I .. "Spell_Nature_Regeneration", presets = { dungeon = true, raid = true } },
+    { id = "ai", group = "class", name = "Arcane Intellect", names = { "Arcane Intellect", "Arcane Brilliance" },
+      web = { int = 31 }, from = "Mage", icon = I .. "Spell_Holy_MagicalSentry", presets = { dungeon = true, raid = true } },
+    { id = "ds", group = "class", name = "Divine Spirit", names = { "Divine Spirit", "Prayer of Spirit" },
+      web = { spi = 40 }, from = "Priest", icon = I .. "Spell_Holy_DivineSpirit", only = "caster", presets = { raid = true } },
+    { id = "lotp", group = "class", name = "Leader of the Pack", web = { mcrit = 3 }, from = "Feral druid",
+      icon = I .. "Spell_Nature_UnyeildingStamina", only = "melee", presets = { raid = true } },
+    { id = "moonkin", group = "class", name = "Moonkin Aura", web = { scrit = 3 }, from = "Balance druid",
+      icon = I .. "Spell_Nature_MoonGlow", only = "caster", presets = { raid = true } },
+    { id = "tsa", group = "class", name = "Trueshot Aura", web = { ap = 100 }, from = "Hunter",
+      icon = I .. "Ability_TrueShot", only = "melee", presets = { raid = true } },
+
+    { id = "soe", group = "totem", name = "Strength of Earth", web = { str = 77 }, from = "Shaman totem",
+      icon = I .. "Spell_Nature_EarthBindTotem", only = "melee", presets = { solo = true, dungeon = true, raid = true } },
+    { id = "goa", group = "totem", name = "Grace of Air", web = { agi = 77 }, from = "Shaman totem",
+      icon = I .. "Spell_Nature_InvisibilityTotem", only = "melee", presets = { raid = true } },
+
+    { id = "mongoose", group = "use", name = "Elixir of the Mongoose", web = { agi = 25, mcrit = 2 }, from = "Elixir",
+      icon = I .. "INV_Potion_32", only = "melee", presets = { raid = true } },
+    { id = "giants", group = "use", name = "Elixir of the Giants", web = { str = 25 }, from = "Elixir",
+      icon = I .. "INV_Potion_61", only = "melee", presets = { dungeon = true } },
+    { id = "jujupower", group = "use", name = "Juju Power", web = { str = 30 }, from = "Consumable",
+      icon = I .. "INV_Misc_MonsterScales_11", only = "melee", presets = { raid = true } },
+    { id = "jujumight", group = "use", name = "Juju Might", web = { ap = 40 }, from = "Consumable",
+      icon = I .. "INV_Misc_MonsterScales_07", only = "melee", presets = { raid = true } },
+    { id = "firewater", group = "use", name = "Winterfall Firewater", web = { ap = 35 }, from = "Consumable",
+      icon = I .. "INV_Potion_92", only = "melee" },
+    { id = "gae", group = "use", name = "Greater Arcane Elixir", web = { sp = 35 }, from = "Elixir",
+      icon = I .. "INV_Potion_25", only = "caster", presets = { dungeon = true, raid = true } },
+    { id = "fsp", group = "use", name = "Flask of Supreme Power", names = { "Supreme Power", "Flask of Supreme Power" },
+      web = { sp = 150 }, from = "Flask", icon = I .. "INV_Potion_41", only = "caster", presets = { raid = true } },
+    { id = "foodstr", group = "use", name = "Food: Strength", names = { "Well Fed" }, match = "str", one = "food",
+      web = { str = 20 }, from = "Food (Smoked Desert Dumplings)", icon = I .. "INV_Misc_Food_64", only = "melee", presets = { dungeon = true, raid = true } },
+    { id = "foodagi", group = "use", name = "Food: Agility", names = { "Well Fed" }, match = "agi", one = "food",
+      web = { agi = 10 }, from = "Food (Grilled Squid)", icon = I .. "INV_Misc_Fish_13", only = "melee", presets = { solo = true } },
+    { id = "foodint", group = "use", name = "Food: Intellect", names = { "Well Fed" }, match = "int", one = "food",
+      web = { int = 10 }, from = "Food (Runn Tum Tuber Surprise)", icon = I .. "INV_Misc_Food_63", only = "caster", presets = { solo = true, dungeon = true, raid = true } },
+
+    { id = "rallying", group = "world", name = "Rallying Cry of the Dragonslayer", web = { ap = 140, mcrit = 5, scrit = 10 },
+      from = "World buff (Onyxia / Nefarian head)", icon = I .. "INV_Misc_Head_Dragon_01" },
+    { id = "zandalar", group = "world", name = "Spirit of Zandalar", webPct = { str = 15, agi = 15, int = 15 },
+      from = "World buff (Hakkar's heart)", icon = I .. "Ability_Creature_Poison_05" },
+    { id = "songflower", group = "world", name = "Songflower Serenade", web = { str = 15, agi = 15, int = 15, crit = 5 },
+      from = "World buff (Felwood)", icon = I .. "Spell_Holy_MindVision" },
+    { id = "fengus", group = "world", name = "Fengus' Ferocity", web = { ap = 200 }, from = "World buff (Dire Maul)",
+      icon = I .. "Spell_Nature_UndyingStrength", only = "melee" },
+    { id = "slipkik", group = "world", name = "Slip'kik's Savvy", web = { scrit = 3 }, from = "World buff (Dire Maul)",
+      icon = I .. "Spell_Holy_LesserHeal02", only = "caster" },
+    { id = "sayge", group = "world", name = "Sayge's Dark Fortune of Damage", web = { dmg = 10 },
+      from = "World buff (Darkmoon Faire)", icon = I .. "INV_Misc_Orb_02" },
+}
+B.KIT_BY_ID = {}
+for _, e in ipairs(B.KIT) do B.KIT_BY_ID[e.id] = e end
+
+B.PRESETS = {
+    { id = "solo", name = "Solo", tip = "Questing on your own: your own totem and food." },
+    { id = "dungeon", name = "Dungeon", tip = "A 5-player group: the common class buffs, one elixir and food." },
+    { id = "raid", name = "Raid", tip = "A full raid: every class buff, totems, elixirs, flask and food. World buffs stay off: switch on the ones you get." },
+}
+
+local function lower(s) return type(s) == "string" and s:lower() or "" end
+
+-- A buff seen on you with stats in its text: if it's a kit buff, remember
+-- its real numbers (they win over the web numbers from then on).
+function B.NoteSeen(b)
+    local db = ns.db and ns.db()
+    if not db then return end
+    local name = lower(b.name)
+    for _, e in ipairs(B.KIT) do
+        local hit = false
+        for _, n in ipairs(e.names or { e.name }) do if lower(n) == name then hit = true end end
+        if hit and (not e.match or b.flat[e.match]) then
+            db.kitSeen = db.kitSeen or {}
+            local flat, pct = {}, {}
+            for k, v in pairs(b.flat) do flat[k] = v end
+            for k, v in pairs(b.pct) do pct[k] = v end
+            db.kitSeen[e.id] = { flat = flat, pct = pct, icon = b.icon, name = b.name }
+        end
+    end
+end
+
+-- A kit buff's numbers: flat, pct, and whether they were seen in game.
+function B.KitValues(e)
+    local seen = ns.db().kitSeen and ns.db().kitSeen[e.id]
+    if seen then return seen.flat or {}, seen.pct or {}, true end
+    return e.web or {}, e.webPct or {}, false
+end
+
+-- Who a buff is for: "melee" (Melee style) or "caster" (Caster, Healer).
+function B.KitFor(styleId) return styleId == "enh" and "melee" or "caster" end
+
+-- Which kit buffs are on. First time: the Dungeon preset for your style.
+function B.KitState(styleId)
+    local db = ns.db()
+    if not db.kit then B.KitPreset("dungeon", styleId) end
+    return db.kit
+end
+
+function B.KitPreset(id, styleId)
+    local db = ns.db()
+    local who = B.KitFor(styleId)
+    db.kit = {}
+    for _, e in ipairs(B.KIT) do
+        if e.presets and e.presets[id] and (not e.only or e.only == who) then db.kit[e.id] = true end
+    end
+    db.kitPreset = id
+end
+
+-- Switch one on or off. Only one of a "one" group (one food).
+function B.SetKit(id, on, styleId)
+    local state = B.KitState(styleId)
+    local e = B.KIT_BY_ID[id]
+    if not e then return end
+    if on and e.one then
+        for _, o in ipairs(B.KIT) do if o.one == e.one then state[o.id] = nil end end
+    end
+    state[id] = on and true or nil
+    ns.db().kitPreset = nil   -- changed by hand
+end
+
+-- The kit's stats to ADD to profile p (your gear only).
+-- Percent buffs work on your stat after the flat buffs (Kings on top of
+-- Mark of the Wild). Returns add (for SimMath.Apply) and the list used:
+-- { entry, flat, pct, seen }.
+function B.KitAdd(p, styleId)
+    local state = B.KitState(styleId)
+    local flat, pct, used = {}, {}, {}
+    for _, e in ipairs(B.KIT) do
+        if state[e.id] then
+            local f, pc, seen = B.KitValues(e)
+            used[#used + 1] = { entry = e, flat = f, pct = pc, seen = seen }
+            for k, v in pairs(f) do flat[k] = (flat[k] or 0) + v end
+            for k, v in pairs(pc) do pct[k] = (pct[k] or 0) + v end
+        end
+    end
+    local add = {}
+    for k, v in pairs(flat) do add[k] = v end
+    for k, pc in pairs(pct) do
+        local now = (p and p[k] or 0) + (flat[k] or 0)
+        add[k] = (add[k] or 0) + now * pc / 100
+    end
+    return add, used
+end
+
+-- "+185 AP", "+10% Str, Agi, Int", "+3% spell crit".
+local KIT_LABEL = { str = "Str", agi = "Agi", int = "Int", spi = "Spirit", sp = "spell power", heal = "healing",
+    ap = "AP", crit = "% crit", mcrit = "% melee crit", scrit = "% spell crit", dmg = "% damage", hit = "% hit" }
+local KIT_ORDER = { "str", "agi", "int", "spi", "ap", "sp", "heal", "crit", "mcrit", "scrit", "hit", "dmg" }
+function B.KitText(flat, pct)
+    local bits = {}
+    for _, k in ipairs(KIT_ORDER) do
+        local v = flat and flat[k]
+        if v then
+            local pctUnit = KIT_LABEL[k]:sub(1, 1) == "%"
+            bits[#bits + 1] = ("+%s%s%s"):format(ns.fmt(v), pctUnit and "" or " ", KIT_LABEL[k])
+        end
+    end
+    local ps, first = {}, nil
+    for _, k in ipairs({ "str", "agi", "int" }) do
+        if pct and pct[k] then ps[#ps + 1] = KIT_LABEL[k]; first = first or pct[k] end
+    end
+    if first then bits[#bits + 1] = ("+%s%% %s"):format(ns.fmt(first), table.concat(ps, ", ")) end
+    return table.concat(bits, ", ")
 end

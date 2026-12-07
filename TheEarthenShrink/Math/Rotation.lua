@@ -277,8 +277,15 @@ local function meleeParts(q, opts, out, farseer)
     local flurry, fl = ns.HitCrit.FlurryFactor(q)
     flurry = flurry * (farseer and farseer.factor or 1)
     local swingDps = ctx.base / q.weapon.speed * flurry
+    -- For the fight sim (Math/FightSim.lua): a real swing comes every
+    -- speed ÷ Flurry sec, and its damage moves around in the weapon's range.
+    local w = q.weapon
+    local wAvg = (w.min + w.max) / 2 + (q.ap or 0) / IM.RULES.apPerDps * w.speed
+    local spread = wAvg > 0 and (w.max - w.min) / 2 / wAvg or 0
+    local swingEvery = w.speed / math.max(0.01, flurry)
     out[#out + 1] = {
         key = "melee", name = "Weapon swings", kind = "melee",
+        simEvery = swingEvery, roll = { land = ctx.land, spread = spread },
         icon = ns.try(GetInventoryItemTexture, "player", 16) or "Interface\\Icons\\INV_Axe_04",
         dps = swingDps, mana = 0, every = q.weapon.speed,
         lines = {
@@ -296,8 +303,14 @@ local function meleeParts(q, opts, out, farseer)
         if e.calc and (e.key == opts.imbueKey or (not opts.imbueKey and not pick)) then pick = e end
     end
     if pick then
+        -- Sim: Windfury only goes off on some swings (its chance); the
+        -- others add to every swing. Flametongue's fire crits like a spell.
+        local im = pick.rank and pick.rank.imbue
+        local proc = (pick.key == "WF" and im and im.chance) and im.chance / 100 or nil
         out[#out + 1] = {
             key = "imbue", name = pick.name, kind = "melee", imbueKey = pick.key,
+            simEvery = swingEvery, proc = proc,
+            roll = { land = ctx.land, spread = pick.key == "WF" and spread or 0.1, critKind = pick.key == "FT" and "spell" or nil },
             icon = pick.rank and pick.rank.icon, dps = pick.calc.dps * flurry, mana = 0, every = q.weapon.speed,
             lines = pick.calc.lines,
             sub = pick.key == "FT" and "weapon buff · fire uses spell crit" or "weapon buff",
@@ -323,6 +336,7 @@ local function strikePart(q, out, strike)
     end
     out[#out + 1] = {
         key = "SS", name = "Stormstrike", kind = "melee", icon = rank.icon,
+        roll = { land = melee.land, spread = q.weapon.max and (q.weapon.max - q.weapon.min) / 2 / math.max(1, c.normal) or 0 },
         dps = per / every, mana = rank.mana / every, usesMana = true, every = every, gcd = true,
         sub = every < cd - 0.05 and ("every %s sec (cooldown resets)"):format(f(every, 1)) or nil,
         lines = {
@@ -539,6 +553,8 @@ local function shieldPart(q, out, opts)
     local casts = balls / charges
     out[#out + 1] = {
         key = "LS", name = "Lightning Shield", kind = "spell", icon = rank.icon,
+        -- Sim: one ball each time you're hit; balls always land.
+        simEvery = perMin > 0 and 60 / perMin or nil, roll = { land = 1 },
         dps = dmg / fight, mana = rank.mana * casts / fight, usesMana = true, every = fight, gcd = true,
         sub = balls > 0 and ("%s hits on you a min · %s balls a fight"):format(f(perMin), f(balls, 1))
             or "nothing hits you, so no damage",
@@ -926,11 +942,18 @@ function R.Total(q, opts)
     -- Big Game Hunter (Dwarf): more damage vs Beasts, on every damage part.
     local beast = R.BeastBonus(q)
     res.beast = beast
+    -- "+10% damage" buffs (Sayge's Dark Fortune, from the buff kit).
+    local dmgPct = q.dmgPct or 0
+    res.dmgPct = dmgPct
     local total = 0
     for _, p in ipairs(parts) do
         if beast > 0 and p.kind ~= "heal" then
             p.dps = p.dps * (1 + beast / 100)
             if p.lines then table.insert(p.lines, #p.lines, ("Big Game Hunter: +%s%% vs Beasts"):format(f(beast))) end
+        end
+        if dmgPct ~= 0 and p.kind ~= "heal" then
+            p.dps = p.dps * (1 + dmgPct / 100)
+            if p.lines then table.insert(p.lines, #p.lines, ("Damage buff: +%s%%"):format(f(dmgPct))) end
         end
         p.fullDps = p.dps
         if p.usesMana then p.dps = p.dps * res.manaFactor end

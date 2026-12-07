@@ -350,8 +350,13 @@ ns.Tabs.simlab.SetView("total")
 dumpSim("total view, nothing changed")
 sim.sliders.str:Set(20, true)
 dumpSim("total view, +20 Str")
-local totalRow = sim.list.rows[2]
-assert(totalRow.data.name:find("all together"), "first row is the total")
+-- v0.39: the simulated fights come first; the math total is the first
+-- row after them.
+local totalRow
+for _, r in ipairs(sim.list.rows) do
+  if not totalRow and r._shown and r.data.name and r.data.name:find("all together") then totalRow = r end
+end
+assert(totalRow and totalRow.data.name:find("all together"), "the math total row")
 assert(totalRow.cols[3]._text:find("^%+"), "more Strength = more total DPS")
 sim.clear._scripts.OnClick()
 -- Weights view: one number per stat, Strength = 1
@@ -2344,3 +2349,158 @@ do
   T.SetView("stats")
   print("v0.38 Stat Lab tests passed")
 end
+
+-- v0.39: 100 simulated fights, the buff copy, short buffs, the buff kit.
+do
+  local T, Ro, FS, B, S = ns.Tabs.simlab, ns.Rotation, ns.FightSim, ns.BuffMath, ns.SimMath
+  assert(FS and B.KIT and #B.KIT > 20, "files loaded")
+  ns.db().simBuffs = "with"; ns.db().simTarget = "same"
+  T.Clear()
+
+  -- Seeded dice: the same seed gives the same numbers.
+  local d1, d2 = FS.Dice(42), FS.Dice(42)
+  for _ = 1, 5 do local x = d1(); assert(x == d2() and x > 0 and x < 1) end
+
+  -- The dice average out to the math.
+  local me = ns.Profile.Player(); me.target = "same"
+  local res = Ro.Total(me, { fight = 60 })
+  local dice = FS.PartsToDice(res, me)
+  assert(#dice >= 5 and dice.melee and dice.imbue and dice.SS, "a die per part")
+  assert(dice.imbue.chance < 1, "Windfury only on some swings")
+  local job = FS.NewJob({ { till = 1e9, dice = dice } }, { { till = 1e9, dice = dice } }, 60, { fights = 400 })
+  while not FS.Step(job, 50) do end
+  local err = math.abs(job.now.avg - res.total) / res.total
+  print(("sim 400 x 60s: avg %.1f (math %.1f, %.1f%% off), worst %.1f, best %.1f"):format(job.now.avg, res.total, err * 100, job.now.min, job.now.max))
+  assert(err < 0.03, "sim average close to the math")
+  assert(job.now.min < job.now.avg and job.now.max > job.now.avg, "luck both ways")
+  for i, v in ipairs(job.now.list) do assert(v == job.try.list[i], "same dice, no change = same fight") end
+
+  -- UI: the DPS view starts with a "Run 100 fights" row.
+  T.SetView("total")
+  local function simRow()
+    for _, r in ipairs(sim.list.rows) do
+      if r._shown and r.data.name and (r.data.name:find("fights") or r.data.name:find("Simulated") or r.data.name:find("sim hit")) then return r end
+    end
+  end
+  local r = simRow()
+  assert(r and r.data.name == "Run 100 fights", r and r.data.name)
+  tlines = {}; r.data.tooltip(GameTooltip)
+  -- +20 Strength, then run: a few fights a frame.
+  sim.sliders.str:Set(20, true)
+  simRow()._scripts.OnClick(simRow())
+  assert(FS.Running(), "running")
+  local frames = 0
+  while FS.Running() do FS.frame._scripts.OnUpdate(FS.frame, 0.016); frames = frames + 1; assert(frames < 100) end
+  assert(frames == math.ceil(FS.FIGHTS / FS.PER_FRAME), "a few fights each frame: " .. frames)
+  r = simRow()
+  print("sim row:", r.data.name, r.data.sub, r.cols[1]._text, r.cols[2]._text, r.cols[3]._text)
+  assert(r.data.name == "Simulated DPS" and r.cols[3]._text:find("^%+"), "more Strength, more simulated DPS")
+  assert(T.sim.job.tryWins > 50, "Try wins most fights")
+  tlines = {}; r.data.tooltip(GameTooltip)
+  assert(table.concat(tlines, "\n"):find("Worst fight"), "tooltip has worst / best")
+  -- "On me now": a copy of your stats was taken at Run.
+  local snapRow
+  for _, x in ipairs(sim.list.rows) do if x._shown and x.data.name and x.data.name:find("Stats copied at") then snapRow = x end end
+  assert(T.snap and snapRow, "copy of your stats")
+  -- Change a slider: out of date.
+  sim.sliders.str:Set(30, true)
+  assert(simRow().data.name:find("out of date"), simRow().data.name)
+  sim.sliders.str:Set(20, true)
+  assert(simRow().data.name == "Simulated DPS", "back to what was run")
+
+  -- A short buff: warned, timed in the sim, and the copy keeps runs fair.
+  FAKE_TIME = 1000
+  local AURAS = { { name = "Battle Shout", text = "Increases attack power by 185.", exp = 1040 } }
+  C_UnitAuras.GetAuraDataByIndex = function(u, i) local a = AURAS[i]; if a then return { name = a.name, icon = 1, auraInstanceID = i, expirationTime = a.exp, duration = 120 } end end
+  C_TooltipInfo.GetUnitAura = function(u, i) local a = AURAS[i]; if a then return { lines = { { leftText = a.name }, { leftText = a.text } } } end end
+  local list = B.Read()
+  assert(list[1].left == 40, "40 sec left")
+  assert(#B.EndingSoon(list, 180) == 1 and B.TimeLeft(40) == "0:40" and B.TimeLeft(130) == "2:10")
+  sim.fight:Set(60, true)
+  T.ReadAgain()
+  local warn
+  for _, x in ipairs(sim.list.rows) do if x._shown and x.data.name and x.data.name:find("Runs out soon") then warn = x end end
+  assert(warn and warn.data.name:find("Battle Shout in 0:40"), "orange warning")
+  tlines = {}; warn.data.tooltip(GameTooltip)
+  simRow()._scripts.OnClick(simRow())
+  while FS.Running() do FS.frame._scripts.OnUpdate(FS.frame, 0.016) end
+  assert(#T.sim.ends == 1 and T.sim.ends[1].name == "Battle Shout", "timed in the sim")
+  assert(#T.sim.job.nowSegs == 2, "two stretches: with and without it")
+  local withShout = T.sim.job.now.avg
+  print(("Battle Shout for 40 of 60 sec: sim now %.1f, math now %.1f"):format(withShout, T.sim.mathNow))
+  assert(withShout < T.sim.mathNow, "the buff runs out partway, so the sim is lower")
+  -- The buff runs out: the copy keeps the run up to date (fair).
+  AURAS[1] = nil
+  T.Update(T.page)
+  assert(simRow().data.name == "Simulated DPS", "copy keeps it fair")
+  -- Read again: a new copy without the buff, so the run is out of date.
+  T.ReadAgain()
+  assert(simRow().data.name:find("out of date"), "new copy")
+
+  -- The buff kit.
+  B.KitPreset("raid", "enh")
+  local st = ns.db().kit
+  assert(st.bom and st.bok and st.soe and st.jujupower and st.foodstr and not st.gae and not st.foodint, "raid kit for melee")
+  B.KitPreset("raid", "ele")
+  st = ns.db().kit
+  assert(st.gae and st.fsp and st.foodint and st.bok and not st.bom and not st.jujupower, "raid kit for casters")
+  B.SetKit("foodagi", true, "enh")
+  assert(st.foodagi and not st.foodint and not st.foodstr, "one food at a time")
+  -- Kings works on your stat after the flat buffs.
+  ns.db().kit = { motw = true, bok = true }
+  local add = B.KitAdd({ str = 100, agi = 50, int = 80 }, "enh")
+  assert(math.abs(add.str - (12 + 112 * 0.10)) < 1e-9, "Kings on top of Mark: " .. add.str)
+  -- Seen in game: its own numbers win (white).
+  AURAS[1] = { name = "Greater Blessing of Might", text = "Increases attack power by 155.", exp = 0 }
+  B.Read()
+  local fl, _, seen = B.KitValues(B.KIT_BY_ID.bom)
+  assert(seen and fl.ap == 155, "seen in game")
+  AURAS[1] = nil
+  -- Kit mode: Now = gear + kit.
+  sim.sliders.str:Set(0, true)
+  ns.db().kit = { bom = true }
+  sim.buffButtons.kit._scripts.OnClick()
+  assert(ns.db().simBuffs == "kit" and ns.db().simLeftMode == "buffs" and sim.kitBox._shown, "kit picked, its list shown")
+  local p, info = T.Baseline()
+  local gear = ns.Profile.Player()
+  assert(math.abs(p.ap - (gear.ap + 155)) < 1e-6, "Blessing of Might in Now: " .. p.ap .. " vs " .. gear.ap)
+  assert(sim.note._text:find("gear %+ buff kit %(1 buff%)"), sim.note._text)
+  local kitRow, shoutRow
+  for _, x in ipairs(sim.kitList.rows) do
+    if x._shown and x.data.name == "Trueshot Aura" then kitRow = x end
+    if x._shown and x.data.name == "Battle Shout" then shoutRow = x end
+  end
+  assert(kitRow and kitRow.cols[1]._text == "off" and kitRow.data.sub:find("web"), "grey web number")
+  assert(shoutRow and not shoutRow.data.sub:find("web") and shoutRow.data.sub:find("185"), "Battle Shout was seen on you above")
+  tlines = {}; kitRow.data.tooltip(GameTooltip)
+  kitRow._scripts.OnClick(kitRow)
+  assert(ns.db().kit.tsa, "clicked on")
+  sim.kitPresets.dungeon._scripts.OnClick()
+  assert(ns.db().kitPreset == "dungeon" and sim.kitPresets.dungeon._locked ~= false)
+  tlines = {}; sim.buffButtons.kit._scripts.OnEnter(sim.buffButtons.kit)
+  assert(table.concat(tlines, "\n"):find("What that adds"), "kit tooltip")
+  -- Sayge's: +10% damage on everything but heals.
+  local q = S.Apply(gear, { dmg = 10 }, {})
+  local plain, buffed = Ro.Total(gear).total, Ro.Total(q).total
+  assert(math.abs(buffed - plain * 1.10) < 1e-6, "Sayge's +10%")
+  -- Kit runs need no copy.
+  T.SetView("total")
+  simRow()._scripts.OnClick(simRow())
+  while FS.Running() do FS.frame._scripts.OnUpdate(FS.frame, 0.016) end
+  assert(simRow().data.name == "Simulated DPS")
+  for _, x in ipairs(sim.list.rows) do assert(not (x._shown and x.data.name and x.data.name:find("Stats copied")), "no copy row in kit mode") end
+  -- Healer style runs too (HPS).
+  ns.db().simStyle = "resto"; T.Update(T.page)
+  simRow()._scripts.OnClick(simRow())
+  while FS.Running() do FS.frame._scripts.OnUpdate(FS.frame, 0.016) end
+  assert(simRow().data.name == "Simulated HPS", simRow().data.name)
+  ns.db().simStyle = nil
+
+  -- Back to normal for anything after this.
+  ns.db().simBuffs = "with"; ns.db().simLeftMode = "stats"; ns.db().kit = nil
+  T.snap, T.sim = nil, nil
+  C_UnitAuras.GetAuraDataByIndex = function() return nil end
+  T.Clear(); T.SetView("stats")
+  print("v0.39 fight sim / buff kit tests passed")
+end
+
