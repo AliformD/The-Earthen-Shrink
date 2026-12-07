@@ -98,7 +98,7 @@ function T.Reset() T.cache = nil end
 -- Spell hit to ADD on top of profile p's spell hit number:
 --   what p's Maelstrom points give, minus what the game already counted.
 --   * You: the game counts YOUR points once the hotfix is live.
---   * Sim Lab: your game number, so take your points out, put theirs in.
+--   * Stat Lab: your game number, so take your points out, put theirs in.
 --   * Inspect: built from their gear only, so nothing is in it yet.
 function T.ExtraSpellHit(p)
     if not ns.TalentMods then return 0 end

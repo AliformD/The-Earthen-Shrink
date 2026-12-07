@@ -69,7 +69,7 @@ function P.ReadItemLines(lines, into)
         add("crit", low:match("critical strike[%a ]-by (%d+)%%"))
         add("hit", low:match("chance to hit[%a ]-by (%d+)%%"))
         -- 🔶 Or as a rating, in case Forever gear says "+14 Critical Strike
-        -- Rating" (sites disagree). Turned into % by the Sim Lab when the
+        -- Rating" (sites disagree). Turned into % by the Stat Lab when the
         -- game tells us how much rating = 1%.
         add("critRating", low:match("critical strike rating by (%d+)") or low:match("^%+(%d+) critical strike rating")
             or low:match("^%+(%d+) crit rating"))
@@ -155,7 +155,7 @@ function P.Player()
         p.sp[school] = ns.clean(ns.try(GetSpellBonusDamage, i)) or 0
     end
     p.healing = ns.clean(ns.try(GetSpellBonusHealing)) or 0
-    p.healingNow = p.healing   -- stays the same in Sim Lab copies (what tooltips include)
+    p.healingNow = p.healing   -- stays the same in Stat Lab copies (what tooltips include)
     -- Forever uses one crit chance and one hit chance for everything.
     p.spellCrit = ns.clean(ns.try(GetSpellCritChance, SCHOOL_INDEX.Nature)) or 0
     p.meleeCrit = ns.clean(ns.try(GetCritChance)) or p.spellCrit
@@ -176,7 +176,7 @@ function P.Player()
     p.parry = ns.clean(ns.try(GetParryChance)) or 0
 
     -- Strength, Agility and Intellect as the game shows them (with buffs).
-    -- The Sim Lab uses them to take buffs out ("Gear only") and for talents
+    -- The Stat Lab uses them to take buffs out ("Gear only") and for talents
     -- that turn Intellect into attack power or spell power.
     for key, i in pairs({ str = 1, agi = 2, int = 4 }) do
         local _, eff = ns.try(UnitStat, "player", i)

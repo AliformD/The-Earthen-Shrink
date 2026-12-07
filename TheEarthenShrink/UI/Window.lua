@@ -24,7 +24,7 @@ local TAB_ORDER = {
     { id = "spells",  title = "Spells",       head = "Damage Per Mana",  icon = "Interface\\Icons\\Spell_Nature_ChainLightning" },
     { id = "healing", title = "Healing",      head = "Healing Per Mana", icon = "Interface\\Icons\\Spell_Nature_MagicImmunity" },
     { id = "totems",  title = "Totems",       head = "Totems",           icon = "Interface\\Icons\\Spell_Nature_ManaRegenTotem" },
-    { id = "simlab",  title = "Sim Lab",      head = "Sim Lab",          icon = "Interface\\Icons\\INV_Misc_Gear_01" },
+    { id = "simlab",  title = "Stat Lab",      head = "Stat Lab",          icon = "Interface\\Icons\\INV_Misc_Gear_01" },
     { id = "coef",    title = "SP Test",      head = "Spell Power Test", icon = "Interface\\Icons\\Trade_Alchemy" },
     { id = "inspect", title = "Inspect",      head = "Inspect",          icon = "Interface\\Icons\\INV_Misc_Spyglass_03" },
 }
@@ -452,6 +452,7 @@ function UI.Update()
 end
 
 function UI.Show(id)
+    if ns.startNow then ns.startNow() end   -- opened during the quiet start? load now
     if not frame then build() end
     current = id or current or "weapon"
     for _, t in ipairs(TAB_ORDER) do

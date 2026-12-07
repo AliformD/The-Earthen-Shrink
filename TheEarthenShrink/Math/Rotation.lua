@@ -66,12 +66,60 @@ function R.Style()
 end
 
 -- How long a fight lasts, in seconds. Longer fights = mana matters more.
--- Angel (2026-11-12): solo mobs die in 10 to 30 sec, so that's the range.
--- Older saved values (up to 300) are pulled back into it.
-R.FIGHT_MIN, R.FIGHT_MAX, R.FIGHT_STEP = 10, 30, 5
-function R.FightSeconds()
-    local v = tonumber(ns.db().simFight) or 20
-    return math.max(R.FIGHT_MIN, math.min(R.FIGHT_MAX, v))
+-- Each enemy has its own length (Angel, 2026-12-07):
+--   same level mob: 10 sec to 1 min (solo mobs die in 10 to 30 sec)
+--   raid boss:      30 sec to 5 min
+-- db.simFight = same level, db.simFightBoss = raid boss.
+R.FIGHT = {
+    same = { min = 10, max = 60,  step = 5,  default = 20,  key = "simFight" },
+    boss = { min = 30, max = 300, step = 15, default = 120, key = "simFightBoss" },
+}
+-- Old names (the same level range), kept for other code.
+R.FIGHT_MIN, R.FIGHT_MAX, R.FIGHT_STEP = R.FIGHT.same.min, R.FIGHT.same.max, R.FIGHT.same.step
+
+function R.Enemy() return ns.db().simTarget == "boss" and "boss" or "same" end
+function R.FightRange(enemy) return R.FIGHT[enemy or R.Enemy()] end
+
+function R.FightSeconds(enemy)
+    local r = R.FightRange(enemy)
+    local v = tonumber(ns.db()[r.key]) or r.default
+    return math.max(r.min, math.min(r.max, v))
+end
+
+function R.SetFightSeconds(v, enemy)
+    local r = R.FightRange(enemy)
+    ns.db()[r.key] = math.max(r.min, math.min(r.max, tonumber(v) or r.default))
+end
+
+-- How many times the enemy hits YOU in a minute (Angel, 2026-12-07: "it
+-- should be a slider because sometimes you will get almost none"). Each
+-- hit pops one Lightning Shield ball, can set off a Water Shield globe,
+-- and a dodge or parry can reset Stormstrike (Improved Stormstrike).
+--   same level mob: starts at its swing speed (/es swing, 2 sec = 30)
+--   raid boss: starts at 0 (the tank takes the hits)
+-- db.simHits = same level, db.simHitsBoss = raid boss (nil = the start value).
+R.HITS_MAX = 60
+function R.HitsPerMin(q)
+    local boss = (q and q.target or R.Enemy()) == "boss"
+    local v = tonumber(ns.db()[boss and "simHitsBoss" or "simHits"])
+    if not v then
+        v = boss and 0 or 60 / math.max(0.5, ns.SpellMath.EnemySwing())
+    end
+    return math.max(0, math.min(R.HITS_MAX, v))
+end
+
+function R.SetHitsPerMin(v, enemy)
+    local boss = (enemy or R.Enemy()) == "boss"
+    ns.db()[boss and "simHitsBoss" or "simHits"] = math.max(0, math.min(R.HITS_MAX, tonumber(v) or 0))
+end
+
+-- Dwarf racial Big Game Hunter (+5% damage vs Beasts, read from your
+-- spell book). Counts when the "Beast" switch is on and the enemy isn't
+-- a raid boss. Returns the % (0 = nothing).
+function R.BeastBonus(q)
+    if not ns.db().simBeast then return 0 end
+    if (q and q.target or R.Enemy()) == "boss" then return 0 end
+    return ns.HitCrit and ns.HitCrit.BeastBonus and ns.HitCrit.BeastBonus() or 0
 end
 
 ---------------------------------------------------------------------------
@@ -107,7 +155,7 @@ end
 -- q's talents, not just yours (see Math/TalentMods.lua)
 local function best(key, q) return ns.SpellData.Best(key, q.level or 1, q) end
 
--- Points in a talent for q (Sim Lab changes included), the points already
+-- Points in a talent for q (Stat Lab changes included), the points already
 -- inside the game's numbers, and a number from that talent's own text.
 local function pts(q, name) return ns.TalentMods and ns.TalentMods.PointsIn(name, q) or 0 end
 local function realPts(q, name) return ns.TalentMods and ns.TalentMods.RealPointsIn(name, q) or 0 end
@@ -119,7 +167,7 @@ end
 ---------------------------------------------------------------------------
 -- Cooldowns you press (Rage of the Farseer, Lightning Mastery)
 ---------------------------------------------------------------------------
--- The Sim Lab "Cooldowns" switch. Off (the default): a normal fight, no
+-- The Stat Lab "Cooldowns" switch. Off (the default): a normal fight, no
 -- big cooldowns. On: you press them at the start of this fight (and again
 -- whenever they come back, in a long fight). Rage of the Farseer comes back
 -- every 3 min, Lightning Mastery every 2 min (Dec 2026 hotfix; was 3 min).
@@ -187,19 +235,20 @@ function R.StrikeEvery(q)
     local chance = rankNum("Improved Stormstrike", n, "cooldown has a (%d+)%% chance to reset")
     if chance <= 0 then return out end
     out.chance = chance
-    -- Dodge, with Anticipation points changed in the Sim Lab.
+    -- Dodge, with Anticipation points changed in the Stat Lab.
     local pat = "dodge by an additional (%d+)%%"
     local dodge = (q.dodge or 0) + rankNum("Anticipation", pts(q, "Anticipation"), pat)
         - rankNum("Anticipation", realPts(q, "Anticipation"), pat)
     -- Parry: a Shaman only parries with Spirit Weapons. Taken away in the
-    -- Sim Lab = no parry. Added in the Sim Lab = 🔶 5% (Classic's base).
+    -- Stat Lab = no parry. Added in the Stat Lab = 🔶 5% (Classic's base).
     local parry = q.parry or 0
     local swNow, swReal = pts(q, "Spirit Weapons"), realPts(q, "Spirit Weapons")
     if swNow <= 0 and swReal > 0 then parry = 0 end
     if swNow > 0 and swReal <= 0 and parry <= 0 then parry = 5 end
     dodge, parry = math.max(0, dodge), math.max(0, parry)
-    local swing = ns.SpellMath.EnemySwing()
-    local rate = (1 / swing) * (dodge + parry) / 100 * chance / 100
+    local hitsPerSec = R.HitsPerMin(q) / 60
+    local swing = hitsPerSec > 0 and 1 / hitsPerSec or nil
+    local rate = hitsPerSec * (dodge + parry) / 100 * chance / 100
     out.dodge, out.parry, out.swing, out.rate = dodge, parry, swing, rate
     if rate > 0 then
         out.every = math.max(gcd(), (1 - math.exp(-cd * rate)) / rate)
@@ -449,7 +498,7 @@ local function shockParts(q, out)
             },
         }
     end
-    -- The "Earth Shock" switch in the Sim Lab: off = save the mana (you
+    -- The "Earth Shock" switch in the Stat Lab: off = save the mana (you
     -- only use Flame Shock, or no shock at all).
     local useES = ns.db().simUseEarthShock ~= false
     local esc = useES and esRank and M.Calc(es, esRank, q)
@@ -479,21 +528,26 @@ local function shieldPart(q, out, opts)
     if not (sh and rank.mana) then return end
     local coef, tested = testedCoef("LS", rank, "direct", ns.SpellMath.RULES.shieldCoef)
     local per = withSpellPower(sh.dmg, rank, coef, q.sp and q.sp.Nature) * spellCritMult(q, rank)
-    local swing = ns.SpellMath.EnemySwing()
     local charges = sh.charges or 3
     local fight = (opts and opts.fight) or R.FightSeconds()
-    local used = math.min(charges, math.floor(fight / swing))
-    local dmg = per * used
+    -- Balls that go off = hits on you (the slider). The shield lasts 10 min,
+    -- so balls left over at the end of a fight are used in the next one:
+    -- on average every "charges" balls cost one cast.
+    local perMin = R.HitsPerMin(q)
+    local balls = perMin * fight / 60
+    local dmg = per * balls
+    local casts = balls / charges
     out[#out + 1] = {
         key = "LS", name = "Lightning Shield", kind = "spell", icon = rank.icon,
-        dps = dmg / fight, mana = rank.mana / fight, usesMana = true, every = fight, gcd = true,
-        sub = ("1 cast per fight, %d of %d balls go off"):format(used, charges),
+        dps = dmg / fight, mana = rank.mana * casts / fight, usesMana = true, every = fight, gcd = true,
+        sub = balls > 0 and ("%s hits on you a min · %s balls a fight"):format(f(perMin), f(balls, 1))
+            or "nothing hits you, so no damage",
         lines = {
-            ("One cast: up to %d balls × %s = %s damage for %s mana"):format(charges, f(per, 1), f(per * charges), f(rank.mana)),
-            ("Mob hits you every %s sec (/es swing to change), so in a %s sec fight %d of %d balls go off = %s damage"):format(
-                f(swing, 1), f(fight), used, charges, f(dmg)),
+            ("One cast: %d balls × %s = %s damage for %s mana"):format(charges, f(per, 1), f(per * charges), f(rank.mana)),
+            ("Hits on you: %s a min (the slider under DPS), so in %s sec %s balls go off = %s damage"):format(
+                f(perMin), f(fight), f(balls, 1), f(dmg)),
+            ("Every %d balls cost one cast: %s casts = %s mana a fight"):format(charges, f(casts, 2), f(rank.mana * casts)),
             ("Spell power share per ball %s%s"):format(f(coef, 2), tested and " (your test)" or " |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t"),
-            "We count one cast per fight. Recasting with balls left costs full mana for a top-up.",
             { "DPS", f(dmg / fight, 1) },
         },
     }
@@ -505,7 +559,7 @@ end
 -- Only one Elemental Shield can be on you at a time (Water Shield's own
 -- text). db.simShield: nil = pick for you (Water Shield if you have the
 -- talent and you're a Caster or Healer, else Lightning Shield),
--- "water" or "lightning" = what you clicked in the mix.
+-- "water", "lightning" or "off" = what you clicked under the DPS view.
 function R.HasWaterShield(q) return pts(q, "Water Shield") > 0 end
 
 -- The shield on you right now ("water", "lightning" or nil). The last one
@@ -528,10 +582,12 @@ end
 -- you have on (or had on last), else Water Shield for Casters and Healers
 -- and Lightning Shield for Melee. Inspected players: by their spec.
 function R.ShieldChoice(q, style)
-    if not R.HasWaterShield(q) then return "lightning" end
     style = style or R.Style()
-    if q and q.source == "inspect" then return style.id == "enh" and "lightning" or "water" end
-    local pick = ns.db().simShield
+    local inspect = q and q.source == "inspect"
+    local pick = not inspect and ns.db().simShield or nil
+    if pick == "off" then return "off" end
+    if not R.HasWaterShield(q) then return "lightning" end
+    if inspect then return style.id == "enh" and "lightning" or "water" end
     if pick == "water" or pick == "lightning" then return pick end
     local on = R.ShieldOnYou()
     if on then return on end
@@ -554,7 +610,7 @@ function R.WaterShield(q, parts, fight, style)
     local pct = rankNum("Water Shield", 1, "(%d+%.?%d*)%% of maximum mana")
     if pct <= 0 then pct = 2 end
     local perGlobe = (q.mana or 0) * pct / 100
-    local hits = fight / math.max(0.5, ns.SpellMath.EnemySwing())
+    local hits = R.HitsPerMin(q) * fight / 60
     local crits = 0
     local critChance = math.min(1, (q.spellCrit or 0) / 100)
     for _, p in ipairs(parts) do
@@ -792,7 +848,7 @@ end
 -- The total
 ---------------------------------------------------------------------------
 
--- q = a profile (your real one, or one with the Sim Lab changes).
+-- q = a profile (your real one, or one with the Stat Lab changes).
 -- opts.imbueKey = which weapon buff to count (nil = the best one).
 -- Returns { total, parts, unit, manaNeed, manaHave, manaFactor, style }.
 function R.Total(q, opts)
@@ -867,8 +923,15 @@ function R.Total(q, opts)
     if net > 1e-9 then
         res.oom = (res.manaBar + (res.tide and res.tide.net or 0)) / net
     end
+    -- Big Game Hunter (Dwarf): more damage vs Beasts, on every damage part.
+    local beast = R.BeastBonus(q)
+    res.beast = beast
     local total = 0
     for _, p in ipairs(parts) do
+        if beast > 0 and p.kind ~= "heal" then
+            p.dps = p.dps * (1 + beast / 100)
+            if p.lines then table.insert(p.lines, #p.lines, ("Big Game Hunter: +%s%% vs Beasts"):format(f(beast))) end
+        end
         p.fullDps = p.dps
         if p.usesMana then p.dps = p.dps * res.manaFactor end
         total = total + p.dps
@@ -911,7 +974,7 @@ R.WEIGHTS = {
       icon = "Interface\\Icons\\Spell_Holy_WordFortitude" },
 }
 
--- Adds "amount" of stat "key" to profile p (with the Sim Lab's rules).
+-- Adds "amount" of stat "key" to profile p (with the Stat Lab's rules).
 local function plus(p, baseAdd, key, amount, opts)
     local a = {}
     for k, v in pairs(baseAdd or {}) do a[k] = v end
@@ -922,8 +985,8 @@ end
 -- How much the total goes up for 1 point of each stat, and that number in
 -- "main stat" units (Strength for melee, Spell Power for casters, Healing
 -- for healers).
--- p = your real profile, add = the Sim Lab sliders (weights are measured
--- WITH your changes), opts = Sim Lab options (talents, tried weapon).
+-- p = your real profile, add = the Stat Lab sliders (weights are measured
+-- WITH your changes), opts = Stat Lab options (talents, tried weapon).
 -- Returns { rows = { [key] = { gain, weight, ... } }, base, style, total }.
 function R.Weights(p, add, opts)
     local style = R.Style()

@@ -1,7 +1,7 @@
 -- The Earthen Shrink: hit chance and crit chance, in one place
 --
 -- Angel asked: "what does Crit (1%) and Hit (1%) actually MEAN?" This file
--- holds every rule about them, so the Sim Lab, the Weapon Buffs tab and the
+-- holds every rule about them, so the Stat Lab, the Weapon Buffs tab and the
 -- spell math all use the same numbers.
 --
 -- Plain words:
@@ -50,7 +50,7 @@ H.RULES = {
     flurrySwings = 3,
 }
 
--- Who you fight. Only the Sim Lab lets you pick; other tabs use "same".
+-- Who you fight. Only the Stat Lab lets you pick; other tabs use "same".
 H.TARGETS = {
     same = { id = "same", name = "Same level mob", short = "same level" },
     boss = { id = "boss", name = "Boss (+3 levels)", short = "boss +3" },
@@ -76,7 +76,7 @@ end
 
 -- Spell hit in %: the game's number, plus Maelstrom Weapon's spell hit
 -- (Dec 2026 hotfix) when the game's number doesn't have it yet, or when
--- the Sim Lab tries other points. See Math/Tuning.lua.
+-- the Stat Lab tries other points. See Math/Tuning.lua.
 function H.SpellHit(p)
     local extra = ns.Tuning and ns.Tuning.ExtraSpellHit(p) or 0
     return math.max(0, (p.spellHit or p.hit or 0) + extra)
@@ -167,7 +167,7 @@ local function bookSpells()
             if type(info) == "table" and info.itemIndexOffset then
                 for i = info.itemIndexOffset + 1, info.itemIndexOffset + (info.numSpellBookItems or 0) do
                     local it = ns.try(C_SpellBook.GetSpellBookItemInfo, i, bank)
-                    if type(it) == "table" and it.spellID then out[#out + 1] = { name = it.name, id = it.spellID } end
+                    if type(it) == "table" and it.spellID then out[#out + 1] = { name = it.name, id = it.spellID, sub = it.subName } end
                 end
             end
         end
@@ -175,8 +175,8 @@ local function bookSpells()
         for tab = 1, (ns.try(GetNumSpellTabs) or 0) do
             local _, _, offset, num = ns.try(GetSpellTabInfo, tab)
             for i = (offset or 0) + 1, (offset or 0) + (num or 0) do
-                local name, _, id = ns.try(GetSpellBookItemName, i, BOOKTYPE_SPELL or "spell")
-                if name then out[#out + 1] = { name = name, id = id } end
+                local name, sub, id = ns.try(GetSpellBookItemName, i, BOOKTYPE_SPELL or "spell")
+                if name then out[#out + 1] = { name = name, id = id, sub = sub } end
             end
         end
     end
@@ -216,10 +216,83 @@ function H.HitSources(p)
 end
 
 ---------------------------------------------------------------------------
+-- Racials (Angel, 2026-12-07: "make sure racials that affect combat stats
+-- are detected")
+---------------------------------------------------------------------------
+-- Read from your spell book like talents are: every spell whose sub-text
+-- says "Racial" (Forever shows "Racial" and "Racial Passive"). What each one
+-- does comes from its own text. Angel's Dwarf (export, 2026-12-06):
+--   Artisan's Precision: "Increases your chance to hit with all spells and
+--     attacks by 1%."  (already inside the game's hit number)
+--   Big Game Hunter: "Damage dealt versus Beasts increased by 5%."
+--   Stoneform: 10% less physical damage taken for 8 sec (no damage change)
+-- If the spell book gives nothing, RACE_BACKUP names what web guides say
+-- (marked "web") so the row isn't empty. 🔶 Not checked in game.
+H.RACE_BACKUP = {
+    Dwarf = { { name = "Artisan's Precision", what = "+1% hit, spells and attacks" },
+              { name = "Big Game Hunter", what = "+5% damage vs Beasts" } },
+    Orc = { { name = "Blood Fury", what = "+10% attack and spell power for 15 sec (2 min cooldown)" } },
+    Troll = { { name = "Berserking", what = "+10% attack and casting speed for 15 sec (3 min cooldown)" } },
+    Tauren = { { name = "Endurance", what = "+5% health" } },
+}
+
+-- What a racial does, in a few words, from its text.
+function H.RacialEffect(text)
+    if type(text) ~= "string" then return nil end
+    local low = text:lower()
+    local hit = hitPct(text)
+    if hit and hit > 0 then return ("+%s%% hit"):format(ns.fmt(hit)), { hit = hit } end
+    local beast = tonumber(low:match("versus beasts increased by (%d+%.?%d*)%%") or low:match("against beasts by (%d+%.?%d*)%%"))
+    if beast then return ("+%s%% damage vs Beasts"):format(ns.fmt(beast)), { beast = beast } end
+    local haste = tonumber(low:match("speed by (%d+%.?%d*)%%"))
+    if haste then return ("+%s%% speed"):format(ns.fmt(haste)), { haste = haste } end
+    local power = tonumber(low:match("attack power[^%d]-by (%d+%.?%d*)%%"))
+    if power then return ("+%s%% attack power"):format(ns.fmt(power)), { power = power } end
+    local hp = tonumber(low:match("health by (%d+%.?%d*)%%"))
+    if hp then return ("+%s%% health"):format(ns.fmt(hp)), { health = hp } end
+    return "no damage change", {}
+end
+
+local racialCache, racialTime
+-- Returns a list of { name, text, what, fx, source = "game" or "web" }.
+function H.Racials()
+    local now = GetTime and ns.try(GetTime) or 0
+    if racialCache and racialTime and now - racialTime < 30 then return racialCache end
+    local out = {}
+    for _, s in ipairs(bookSpells()) do
+        if type(s.sub) == "string" and s.sub:lower():find("racial") then
+            local text = spellDesc(s.id)
+            local what, fx = H.RacialEffect(text)
+            out[#out + 1] = { name = s.name, text = text, what = what or "?", fx = fx or {}, source = "game" }
+        end
+    end
+    if #out == 0 then
+        local race = UnitRace and select(2, ns.try(UnitRace, "player"))
+        for _, r in ipairs(H.RACE_BACKUP[race or ""] or {}) do
+            out[#out + 1] = { name = r.name, what = r.what, fx = {}, source = "web" }
+        end
+    end
+    racialCache, racialTime = out, now
+    return out
+end
+
+-- Read the spell book again next time (new spells learned, or a test).
+function H.ResetRacials() racialCache = nil end
+if ns.on then ns.on("SPELLS_CHANGED", function() racialCache = nil end) end
+
+-- Big Game Hunter's % (read from your spell book), or 0.
+function H.BeastBonus()
+    for _, r in ipairs(H.Racials()) do
+        if r.fx and r.fx.beast then return r.fx.beast end
+    end
+    return 0
+end
+
+---------------------------------------------------------------------------
 -- Flurry
 ---------------------------------------------------------------------------
 -- Returns { points, pct = attack speed per proc (%), fromText } or nil.
--- p (optional) = a profile with talentPoints (Sim Lab, inspect); else yours.
+-- p (optional) = a profile with talentPoints (Stat Lab, inspect); else yours.
 -- The text for that many points comes from Data/TalentData.lua (before
 -- v0.21 the game's rank 1 text was read, so 5/5 counted as 6%, not 30%).
 function H.Flurry(p)

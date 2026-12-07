@@ -112,7 +112,8 @@ function G.Print()
     for _, label in ipairs(labels) do print("  |cffffd100" .. label .. ":|r " .. snap.values[label]) end
 end
 
--- After logging in, give the game a few seconds to send spell text.
-ns.on("PLAYER_ENTERING_WORLD", function()
+-- Once per login, after the quiet start, give the spell text a few more
+-- seconds to load, then check. (Used to run on every loading screen.)
+ns.whenReady(function()
     C_Timer.After(8, function() G.Check(true) end)
 end)

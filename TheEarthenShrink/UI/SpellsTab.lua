@@ -217,7 +217,7 @@ local function makeRow(e, p, best, maxDpm, refDmg)
                     { "Crit hit (+100% |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t)", f(c.crit, 1) },
                     ("Average with your %s%% melee crit: %s × %s = %s"):format(
                         f(c.critChance, 2), f(c.normal, 1), f(c.critMult, 3), f(c.strikeOnly, 1)),
-                    "Misses and dodges aren't taken off here (the Sim Lab does that).",
+                    "Misses and dodges aren't taken off here (the Stat Lab does that).",
                     { "Stormstrike hit", f(c.strikeOnly, 1) },
                 }
                 local G = ns.SpellMath

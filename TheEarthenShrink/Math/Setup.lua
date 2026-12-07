@@ -131,7 +131,7 @@ end
 --   * The Strength comes from your Strength of Earth tooltip (highest rank
 --     for your level), or from the buff itself if it's on you right now.
 --   * 🔶 1 Strength = 2 attack power for a Shaman (Classic rule, the same
---     one the Sim Lab uses). Not tested in Forever.
+--     one the Stat Lab uses). Not tested in Forever.
 --   * If the totem is down right now, its attack power is already in your
 --     stats: we take it out for the "without" numbers.
 SU.AP_PER_STR = 2

@@ -80,7 +80,7 @@ function T.Update(page)
 end
 
 -- Which spec they are, and their whole mix worked out as that spec
--- (Melee, Caster or Healer), like the Sim Lab total. Angel (2026-12-05):
+-- (Melee, Caster or Healer), like the Stat Lab total. Angel (2026-12-05):
 -- "it kind of assumes everyone's an enhancement shaman".
 function T.SpecRows(p)
     local out = {}
@@ -104,7 +104,7 @@ function T.SpecRows(p)
         cols = { "", f(res.total, 1) .. " " .. (res.unit or "") }, colColors = { nil, W.GREEN },
         tooltip = function(tt)
             tt:AddLine(("Their whole mix as %s"):format(style.name), 1, 1, 1)
-            tt:AddLine("Worked out like the Sim Lab total, with their talents. Their stats are estimated from their gear.", 1, 0.82, 0, true)
+            tt:AddLine("Worked out like the Stat Lab total, with their talents. Their stats are estimated from their gear.", 1, 0.82, 0, true)
             tt:AddLine(" ")
             for _, part in ipairs(res.parts or {}) do
                 tt:AddDoubleLine(part.name, f(part.dps, 1), 1, 0.82, 0, 1, 1, 1)

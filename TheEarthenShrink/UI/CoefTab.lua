@@ -208,7 +208,7 @@ local function buildResult(page, x, width)
     box:SetScript("OnLeave", function() GameTooltip:Hide() end)
     if page.body.SetSpacing then page.body:SetSpacing(2) end
 
-    page.save = W.Button(box, "Save for Sim Lab", 150)
+    page.save = W.Button(box, "Save for Stat Lab", 150)
     page.save:SetPoint("BOTTOMRIGHT", -8, 8)
     page.save:SetScript("OnClick", function()
         if T.target and ns.CoefTest.Save(T.target) then T.Update(page) end
@@ -511,16 +511,16 @@ function T.Update(page)
     if saved and saved.seed then
         page.saved:SetText(("|cff1eff00Built in: %s ± %s|r\nUsed until you save your own."):format(
             f(saved.total, 3), f(saved.totalMargin, 3)))
-        page.savedFull = ("Built in: %s ± %s (%s). The Spells tab and Sim Lab use it until you save your own."):format(
+        page.savedFull = ("Built in: %s ± %s (%s). The Spells tab and Stat Lab use it until you save your own."):format(
             f(saved.total, 3), f(saved.totalMargin, 3), saved.note or "measured in Forever")
     elseif saved then
         local how = saved.method == "tooltip" and "tooltip" or (("%d + %d hits"):format(saved.hitsBefore or 0, saved.hitsAfter or 0))
         page.saved:SetText(("|cff1eff00Saved: %s ± %s|r\n%s, %+d SP"):format(
             f(saved.total, 3), f(saved.totalMargin, 3), how, saved.dSP or 0))
-        page.savedFull = ("Saved: %s ± %s (%s, %+d SP%s). The Spells tab and Sim Lab use it."):format(
+        page.savedFull = ("Saved: %s ± %s (%s, %+d SP%s). The Spells tab and Stat Lab use it."):format(
             f(saved.total, 3), f(saved.totalMargin, 3), how, saved.dSP or 0, saved.date and (", " .. saved.date) or "")
     else
-        page.saved:SetText(canSave and "Save it so Spells and\nSim Lab use it." or "")
+        page.saved:SetText(canSave and "Save it so Spells and\nStat Lab use it." or "")
         page.savedFull = nil
     end
 end

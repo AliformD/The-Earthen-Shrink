@@ -3,7 +3,7 @@
 -- We try two ways to find how many points you have in a talent, by name:
 --   1. GetTalentInfo (the old Classic way), if this client has it.
 --   2. C_Traits (the new retail way), which Forever's client is based on.
--- If neither works, we return nil and the Sim Lab uses the setting you pick.
+-- If neither works, we return nil and the Stat Lab uses the setting you pick.
 -- Nothing here is tested in Forever yet.
 
 local _, ns = ...

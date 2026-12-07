@@ -13,7 +13,7 @@
 --      That's the number with no talents at all.
 --   3. Put the talents of the character we're working out back in:
 --        you            -> your real talents (so nothing changes for you)
---        Sim Lab "Try"  -> the talents you ticked on the left
+--        Stat Lab "Try"  -> the talents you ticked on the left
 --        inspected      -> their talents, if the game lets us read them;
 --                          otherwise "unknown, counted as none" (shown)
 --
@@ -429,7 +429,7 @@ function TM.TalentNames()
 end
 
 -- The talent points the math should use for profile p.
---   p.talentPoints = a map (inspected player, Sim Lab), else your own.
+--   p.talentPoints = a map (inspected player, Stat Lab), else your own.
 local function pointsFor(p)
     if p and p.talentPoints then return p.talentPoints end
     return TM.RealPoints() or {}
@@ -639,7 +639,7 @@ function TM.AdjustRank(rank, p)
     if #mods > 0 then
         L[#L + 1] = { "Your tooltip includes your talents", describe(rank.key, real) }
         local who = p.source == "inspect" and ((p.name or "Their") .. "'s talents")
-            or p.source == "sim" and "Sim Lab talents" or "Talents used"
+            or p.source == "sim" and "Stat Lab talents" or "Talents used"
         L[#L + 1] = { who, p.talentsUnknown and "|cffff8000unknown, counted as none|r" or describe(rank.key, them) }
         if math.abs(power - 1) > 1e-9 then L[#L + 1] = { "So the numbers are multiplied by", ns.fmt(power, 3) } end
         if math.abs(cost - 1) > 1e-9 then L[#L + 1] = { "Mana cost multiplied by", ns.fmt(cost, 3) } end
@@ -699,7 +699,7 @@ function TM.RankNumber(name, n, pattern)
     return 0, false
 end
 
--- Points in one talent for profile p (Sim Lab / inspect), and your real
+-- Points in one talent for profile p (Stat Lab / inspect), and your real
 -- points (or their real ones when inspecting).
 function TM.PointsIn(name, p)
     return (pointsFor(p))[name] or 0

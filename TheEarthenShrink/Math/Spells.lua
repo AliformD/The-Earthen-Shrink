@@ -22,7 +22,7 @@ M.RULES = {
     --    3.75% less for every level below 20.
     lowLevelPenaltyStart = 20, lowLevelPenaltyPerLevel = 0.0375,
     -- ✅ Earth, Flame and Frost Shock share ONE 6 sec cooldown (Angel, in
-    --    game). Math/Rotation.lua has the same number for the Sim Lab.
+    --    game). Math/Rotation.lua has the same number for the Stat Lab.
     shockCooldown = 6,
     -- ✅ Stormstrike: 8 sec cooldown since the shaman patch (Angel, in game
     --    2026-11-13). Used only when the tooltip doesn't say.
@@ -143,7 +143,7 @@ function M.Calc(spell, rank, profile)
     local avgBase = (d.min + d.max) / 2
     local dotBase = d.dot or 0
     -- If the tooltip already has your spell power in it, take that part out
-    -- first, so it isn't counted twice (and the Sim Lab can change it).
+    -- first, so it isn't counted twice (and the Stat Lab can change it).
     local inTip = ns.db().tooltipIncludesSpellPower and (rank.spRead or 0) or 0
     avgBase = math.max(0, avgBase - inTip * directC)
     if d.dot then dotBase = math.max(0, dotBase - inTip * dotC) end
@@ -377,7 +377,7 @@ function M.CalcHeal(spell, rank, p)
     end
     -- Forever's tooltips already include your healing bonus. Take that part
     -- out first, then add the healing of the profile we're working out, so
-    -- the Sim Lab's Healing slider changes it (it didn't before v0.10).
+    -- the Stat Lab's Healing slider changes it (it didn't before v0.10).
     local inTip = ns.db().tooltipIncludesSpellPower and (rank.healRead or p.healingNow or 0) or 0
     local bonus = p.healing or 0
     local c = { coef = coef, bonus = bonus, inTip = inTip, time = cast, mana = rank.mana, rankUsed = rank }
@@ -484,7 +484,7 @@ M.RULES.strikeBonus = 0.20
 -- Stormstrike: the bonus lasts 12 sec and shocks are ready every 6 sec,
 -- so there's always time for one.
 -- Returns nil if you don't know Earth Shock yet (or it can't be read).
--- The Sim Lab doesn't use this; it only changes the Spells tab.
+-- The Stat Lab doesn't use this; it only changes the Spells tab.
 function M.StrikeBonus(rank, p)
     local pct, fromGame = M.RULES.strikeBonus, false
     local n = rank and rank.desc and rank.desc:match("by (%d+)%%")

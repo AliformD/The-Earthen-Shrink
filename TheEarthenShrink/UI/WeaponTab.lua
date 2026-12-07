@@ -180,7 +180,7 @@ local function buffTip(tt, row, set, p)
     local TM = ns.TalentMods
     if TM and p then
         local ok, text = pcall(TM.Summary, p)
-        if ok and text then W.AddNote(tt, "Talents used: " .. text .. ". The full list is on Sim Lab, Talents.") end
+        if ok and text then W.AddNote(tt, "Talents used: " .. text .. ". The full list is on Stat Lab, Talents.") end
     end
     if alone and alone.calc and alone.calc.fromFallback and row.rank then
         W.AddNote(tt, "The game didn't give us this tooltip's text, so these numbers are the built-in ones. Type /es check to see what the game sent.")
@@ -376,7 +376,7 @@ local STAT_INFO = {
     ap     = { icon = "Interface\\Icons\\Ability_Warrior_BattleShout", tip = "Attack power. Every 14 adds 1 DPS. Windfury's extra attacks use it, so more AP makes Windfury better." },
     mcrit  = { icon = "Interface\\Icons\\Ability_CriticalStrike", tip = "Melee crit chance. Makes Rockbiter and Windfury hits crit more often." },
     scrit  = { icon = "Interface\\Icons\\Spell_Nature_StormReach", tip = "Spell crit chance. Flametongue's fire damage uses this one." },
-    hit    = { icon = "Interface\\Icons\\Ability_Marksmanship", tip = "Hit chance from gear and talents lowers your miss chance (the game's own number). Every buff here only works on hits that land. This tab uses a same-level mob; the Sim Lab can switch to a boss." },
+    hit    = { icon = "Interface\\Icons\\Ability_Marksmanship", tip = "Hit chance from gear, talents and racials (like the Dwarf Artisan's Precision) lowers your miss chance (the game's own number). Every buff here only works on hits that land. This tab uses a same-level mob; the Stat Lab can switch to a boss." },
     sp     = { icon = "Interface\\Icons\\Spell_Nature_Lightning", tip = "Spell power. Used by your spells, and by Flametongue's fire if your SP Test (or the setting) says it scales. For another player it's the spell power on their gear, plus Mental Quickness if their talents can be read." },
     mana   = { icon = "Interface\\Icons\\INV_Potion_76", tip = "Your mana pool. The Spell Efficiency tab uses it for '% of mana' and 'casts per mana bar'." },
 }
@@ -406,7 +406,7 @@ function ns.ProfileRows(p)
     add("ap", "Attack power", f(p.ap or 0), "ap")
     add("mcrit", "Melee crit", f(p.meleeCrit or 0, 2) .. "%", "meleeCrit")
     add("scrit", "Spell crit", f(p.spellCrit or 0, 2) .. "%", "spellCrit")
-    add("hit", "Hit chance bonus (gear + talents)", f(p.hit or 0) .. "%")
+    add("hit", "Hit chance bonus (talents + racial + gear)", f(p.hit or 0) .. "%")
     add("sp", "Spell power", f(p.sp and p.sp.Nature or 0), "sp")
     if p.source == "inspect" then
         local r = rows[#rows]
@@ -417,14 +417,14 @@ function ns.ProfileRows(p)
     end
     add("mana", "Max mana", f(p.mana or 0), "mana")
     -- Talents: your tooltips already have YOUR talents in them. For someone
-    -- else (or the Sim Lab) the math swaps in their talents.
+    -- else (or the Stat Lab) the math swaps in their talents.
     local TM = ns.TalentMods
     if TM then
         local text, state = TM.Summary(p)
         local mine = p.source ~= "inspect" and p.source ~= "sim"
         rows[#rows + 1] = {
             icon = "Interface\\Icons\\Spell_Nature_RockBiter", name = "Talents that change buffs and spells",
-            sub = (state == "warn" and "|cffff8000" or "|cff1eff00") .. (mine and "already in your tooltips" or p.source == "inspect" and "their talents" or "Sim Lab talents") .. "|r · " .. text,
+            sub = (state == "warn" and "|cffff8000" or "|cff1eff00") .. (mine and "already in your tooltips" or p.source == "inspect" and "their talents" or "Stat Lab talents") .. "|r · " .. text,
             cols = { "", state == "warn" and "?" or "ok" },
             colColors = { nil, state == "warn" and W.ORANGE or W.GREEN },
             tooltip = function(tt)
@@ -458,7 +458,7 @@ function T.Build(page)
     page.note = W.Text(page, "GameFontDisableSmall", nil, "LEFT")
     page.note:SetPoint("BOTTOMLEFT", 0, 4)
     page.note:SetPoint("RIGHT", -170, 0)
-    page.note:SetText("Hover a row for the math. Strength of Earth counted as down. Your stats: Sim Lab, Stats.")
+    page.note:SetText("Hover a row for the math. Strength of Earth counted as down. Your stats: Stat Lab, Stats.")
 
     page.post = W.Button(page, "Post to chat", 150)
     page.post:SetPoint("BOTTOMRIGHT", 0, 0)

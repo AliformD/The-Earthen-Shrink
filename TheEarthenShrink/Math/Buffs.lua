@@ -3,14 +3,14 @@
 -- The problem (Angel, 2026-11-29): the addon reads your stats straight from
 -- the game. Those numbers include every buff you have on right now: Arcane
 -- Intellect from a passing mage, a world buff, food, or WoW Forever's
--- 2-hour campfire buffs. So the Sim Lab's "Now" was really "now, with
+-- 2-hour campfire buffs. So the Stat Lab's "Now" was really "now, with
 -- today's buffs", not your gear.
 --
 -- What this file does:
 --   1. Looks at every helpful buff on you and reads its tooltip text.
 --   2. Finds the stat numbers in it ("Increases Intellect by 31",
 --      "all attributes by 12", "spell damage by up to 35", "stats by 10%").
---   3. The Sim Lab can then take those stats back out, so you see your
+--   3. The Stat Lab can then take those stats back out, so you see your
 --      numbers with gear and talents only ("Gear only").
 --
 -- C# picture: Read() returns a List<BuffInfo>, and Totals() adds the stats
@@ -23,7 +23,7 @@ local _, ns = ...
 local B = {}
 ns.BuffMath = B
 
--- Stat words in buff text -> the Sim Lab's stat keys.
+-- Stat words in buff text -> the Stat Lab's stat keys.
 local STAT_WORDS = {
     { "strength", "str" }, { "agility", "agi" }, { "intellect", "int" },
 }
