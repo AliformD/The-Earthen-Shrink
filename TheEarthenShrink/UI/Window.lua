@@ -452,6 +452,7 @@ function UI.Update()
 end
 
 function UI.Show(id)
+    if ns.startNow then ns.startNow() end   -- opened during the quiet start? load now
     if not frame then build() end
     current = id or current or "weapon"
     for _, t in ipairs(TAB_ORDER) do

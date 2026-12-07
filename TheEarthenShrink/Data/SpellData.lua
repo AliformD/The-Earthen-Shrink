@@ -456,6 +456,7 @@ end
 
 local rebuildQueued = false
 local function queueRebuild()
+    if not ns.ready then return end   -- SD.Init rebuilds once startup is done
     if rebuildQueued then return end
     rebuildQueued = true
     C_Timer.After(0.5, function() rebuildQueued = false; SD.Rebuild() end)

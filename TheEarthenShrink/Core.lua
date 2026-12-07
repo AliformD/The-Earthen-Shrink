@@ -176,8 +176,42 @@ end)
 local listeners = {}
 function ns.onRefresh(fn) table.insert(listeners, fn) end
 function ns.refresh(reason)
+    if not ns.ready then return end   -- nothing to redraw until startup is done
     for _, fn in ipairs(listeners) do pcall(fn, reason) end
 end
+
+---------------------------------------------------------------------------
+-- Quiet start (v0.36.1): logging in or /reload is when every addon does its
+-- work at once, which causes a lag spike. So the heavy work here (reading
+-- every spell tooltip, the "what changed?" check) waits until things settle.
+-- Code that needs it calls ns.whenReady(fn). Opening /es starts it right away.
+---------------------------------------------------------------------------
+
+ns.STARTUP_DELAY = 12   -- seconds after you load in
+ns.ready = false
+local readyQueue = {}
+
+function ns.whenReady(fn)
+    if ns.ready then fn() else table.insert(readyQueue, fn) end
+end
+
+function ns.startNow()
+    if ns.ready then return end
+    ns.ready = true
+    for _, fn in ipairs(readyQueue) do
+        local ok, err = pcall(fn)
+        if not ok then ns.say("|cffff4a3astartup error:|r " .. tostring(err)) end
+    end
+    readyQueue = {}
+    ns.refresh("ready")
+end
+
+local startTimerSet = false
+ns.on("PLAYER_ENTERING_WORLD", function()
+    if startTimerSet then return end   -- only the first load, not every zone change
+    startTimerSet = true
+    C_Timer.After(ns.STARTUP_DELAY, ns.startNow)
+end)
 
 ns.on("ADDON_LOADED", function(name)
     if name ~= ADDON then return end
@@ -188,7 +222,9 @@ ns.on("ADDON_LOADED", function(name)
         db.tooltipIncludesSpellPower = true
         db.migratedSpTooltip07 = true
     end
-    if ns.SpellData then ns.SpellData.Init() end
+    ns.whenReady(function()
+        if ns.SpellData then ns.SpellData.Init() end
+    end)
     ns.say("loaded. Type |cffffd100/es|r to open.")
 end)
 
@@ -222,6 +258,7 @@ end)
 SLASH_THEEARTHENSHRINK1 = "/es"
 SLASH_THEEARTHENSHRINK2 = "/shrink"
 SlashCmdList.THEEARTHENSHRINK = function(msg)
+    ns.startNow()   -- if you open it during the quiet start, load now
     msg = (msg or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
     if msg == "" then
         ns.UI.Toggle()
