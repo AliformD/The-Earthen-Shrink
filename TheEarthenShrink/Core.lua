@@ -6,7 +6,7 @@
 -- Think of it like a static class in C# that every file can add methods to.
 
 local ADDON, ns = ...
-ns.VERSION = "0.36.0"
+ns.VERSION = "0.37.0"
 
 ---------------------------------------------------------------------------
 -- Small helpers
@@ -88,12 +88,11 @@ local DEFAULTS = {
     -- Enemies in the fight (Spells tab button, /es aoe 3). Fire Nova, Magma
     -- Totem and Chain Lightning use it.
     enemies = 1,
-    -- Weapon Buffs tab: count Stormstrike's weapon hit (on) and Searing
-    -- Totem (off: solo you often skip it). /es stormstrike, /es searing
+    -- Old Weapon Buffs switches. Not used since v0.37.0 (Stormstrike and
+    -- Maelstrom bolts always counted, Searing never); kept so old saved
+    -- settings still load the same.
     setupStrike = true,
     setupSearing = false,
-    -- Count the extra Maelstrom bolts Windfury's extra attacks give you
-    -- (on). /es maelstrom
     setupMaelstrom = true,
     -- Warn when Windfury Totem and Flametongue Totem are both down (one is
     -- wasted). Switch with /es wastedwarn.
@@ -277,6 +276,6 @@ SlashCmdList.THEEARTHENSHRINK = function(msg)
     elseif msg == "tuning" then
         ns.Tuning.Print()
     else
-        ns.say("commands: /es (open), /es spells, /es weapon, /es totems, /es tm (Totem mode), /es tm options, /es healing, /es sim, /es test, /es meter, /es changes, /es talents, /es tuning, /es buffs, /es inspect, /es check, /es minimap, /es minimap reset, /es sound, /es sound test, /es totemtest, /es totemtest clear, /es manatest, /es sptooltip on|off, /es swings 50, /es setup, /es searing, /es stormstrike, /es maelstrom, /es aoe 3, /es wastedwarn on|off, /es swing 1.7")
+        ns.say("commands: /es (open), /es spells, /es weapon, /es totems, /es tm (Totem mode), /es tm options, /es healing, /es sim, /es test, /es meter, /es changes, /es talents, /es tuning, /es buffs, /es inspect, /es check, /es minimap, /es minimap reset, /es sound, /es sound test, /es totemtest, /es totemtest clear, /es manatest, /es sptooltip on|off, /es swings 50, /es setup, /es aoe 3, /es wastedwarn on|off, /es swing 1.7")
     end
 end

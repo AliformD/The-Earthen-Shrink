@@ -36,7 +36,7 @@ The sections are the round icon buttons down the left side of the window (like t
 
 | Tab | What it shows |
 |-----|---------------|
-| **Weapon Buffs** | Rockbiter, Flametongue, Frostbrand and Windfury at the highest rank for your level. Each one is tested on 50 simulated main-hand swings with your real weapon, attack power and crit, and the one that adds the most damage is marked best. Shows extra damage per swing, over 50 swings, and DPS (hover a row for the math). Three number columns: **No totem**, **+WF Totem**, **+FT Totem**. Three tables: **Steady** (the DPS the buff and totem add on average), **Burst: a good swing** and **Burst: the best swing**. Only what the buff and totem change is counted (see "Weapon Buffs: only what the buff changes, plus burst" below). Two switches: Stormstrike's weapon hit (on) and Searing Totem (off). "Post to chat" puts a short summary in your chat box. |
+| **Weapon Buffs** | One row for each weapon buff (Rockbiter, Flametongue, Frostbrand, Windfury) at the highest rank for your level, best first and marked green. Two number columns: the DPS it adds with **+WF Totem** and with **+FT Totem**. Strength of Earth Totem is counted as down. Two more rows: whether a free earth slot (no Strength of Earth) changes the best setup, and how much attack power or spell power (more or less) would change the best buff. Hover a row for all the math: no totem, each totem, burst (one lucky swing), Flurry, Maelstrom bolts, the totem rules and the talents used. Your stats are on Sim Lab, Stats. "Post to chat" puts a short summary in your chat box. |
 | **Spell Efficiency** | Every damage spell and every rank (including Stormstrike and Lightning Shield): level, mana, % of your mana bar, damage, damage per mana and DPS. The best damage per mana is green. If two ranks are within 3% per mana, the one that does more damage per cast is picked (e.g. Flame Shock R4 over R3). Ranks with no upside left (another rank you know is as good on damage, per mana and cast time) say **never worth casting** in red. You can sort by spell or by damage per mana, and show ranks you can't learn yet. Click a spell's title to fold its ranks away (click again to open them); **Collapse all** / **Expand all** does every spell. Your choice is saved. |
 | **Healing** | Every heal and every rank (Healing Wave, Lesser Healing Wave, Chain Heal, Riptide): mana, % of your mana, healing, healing per mana and healing per second. The most efficient useful rank gets a tick. Click a spell's title to fold its ranks away (click again to open them); **Collapse all** / **Expand all** does every spell. Your choice is saved. |
 | **Totems** | Every totem at your level: cost, % of your mana, and its break-even: how many hits (Searing), enemies (Magma), or seconds (Healing Stream, Mana Spring) before it beats your best spell or heal. Also Fire Nova and Lightning Shield breakpoints, and Call of the Elements vs placing totems one by one. At the top: a **live timer bar** for each totem you have down, and your **Mana Spring log** (see below). |
@@ -87,6 +87,17 @@ The big window is too big to keep open in a fight. Totem mode shrinks the addon 
 - If the game hides your buffs in combat, that time isn't counted, and the tooltip says how long.
 - **Totemic Recall log:** every time you use it, the addon saves which totems came back, how much time they had left, and about how much mana you got back (25% of their cost). Every totem tooltip shows how often you used it and the totals. The log for each totem also says how many of its drops you picked up with Totemic Recall.
 - A totem doesn't vanish when you just walk out of its range. It only goes away if you go very far away, or it gets killed. Both show as "disappeared early" in the log.
+
+## Weapon Buffs tab, cleaned up (v0.37.0)
+
+Angel asked for a tab you can read at a glance.
+
+- **One row per weapon buff**, best first. Two columns: DPS added with Windfury Totem and with Flametongue Totem. The best one is green, and the grey line under each name says which totem goes with it and how far behind the best it is.
+- **Strength of Earth is counted as down** (it's your normal earth totem). One row, **Earth slot free**, says if the best changes when you use your earth slot for something else: green "same best setup", or orange "... wins". Its tooltip lists every buff with and without it.
+- **Attack power or spell power needed to change the best buff**: the addon runs the same comparison again with more and less attack power, and more and less spell power, and finds where a different weapon buff wins (to within 1 point). The row shows the amounts, the tooltip shows the new best setup and its DPS. It's worked out once and remembered until your stats change.
+- **Moved into the row tooltips:** the No totem numbers, the totem on its own, the two Burst tables (good and best swing), Flurry and Elemental Devastation, the totem rules, the talents used.
+- **Removed:** the Stormstrike, Searing Totem and Maelstrom switches (Stormstrike's weapon hit and the extra Maelstrom bolts are always counted; Searing Totem never is, it does the same damage with any buff), and the "Numbers used" list (Sim Lab, Stats shows all of it; your weapon is in the Main hand box at the top). The Inspect tab still shows another player's numbers.
+- "Post to chat" now says "SoE down" and uses those numbers.
 
 ## Tidier Sim Lab, wider and taller window (v0.36.0)
 
@@ -289,9 +300,7 @@ Hover a row to see the parts: a normal hit, a crit, the average for your crit ch
 | `/es totemtest clear` | Wipe the totem log |
 | `/es sptooltip on` / `off` | Tell the addon whether your spell tooltips already include spell power |
 | `/es swings 50` | How many swings the weapon buff test uses |
-| `/es setup` | Print the best weapon buff + totem setups in chat (steady DPS and burst) |
-| `/es searing` (or `on` / `off`) | Count Searing Totem on the Weapon Buffs tab (off by default) |
-| `/es stormstrike` (or `on` / `off`) | Count Stormstrike's weapon hit on the Weapon Buffs tab (on by default) |
+| `/es setup` | Print the best weapon buff + totem setups in chat (Strength of Earth down; steady DPS and burst) |
 | `/es aoe 3` | Enemies in the fight (same as the Enemies button on the Spells tab): Fire Nova, Magma Totem, Chain Lightning |
 | `/es wastedwarn on` / `off` | Warn when Windfury Totem and Flametongue Totem are both down |
 

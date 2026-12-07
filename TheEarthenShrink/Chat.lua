@@ -95,7 +95,9 @@ function C.EarthText(listWith, short)
 end
 
 -- listWith (optional) = the same list with Strength of Earth Totem down.
-function C.Build(p, list, listWith)
+-- tag (optional) goes after the level, e.g. "SoE down" when list already
+-- has Strength of Earth in it (Weapon Buffs tab, v0.37.0).
+function C.Build(p, list, listWith, tag)
     local parts = {}
     for _, e in ipairs(list) do
         if e.calc then
@@ -105,7 +107,7 @@ function C.Build(p, list, listWith)
         end
     end
     if #parts == 0 then return nil end
-    local head = ("[Earthen Shrink] %s (lvl %d): %s."):format(p.name or "?", p.level or 0, table.concat(parts, " > "))
+    local head = ("[Earthen Shrink] %s (lvl %d%s): %s."):format(p.name or "?", p.level or 0, tag and (", " .. tag) or "", table.concat(parts, " > "))
     local why, hint = C.Reason(p, list)
     local note = p.source == "inspect" and " (gear estimate)" or ""
     local talents, talentsMid, talentsShort = " " .. C.TalentText(p), " " .. C.TalentText(p, "mid"), " " .. C.TalentText(p, "short")

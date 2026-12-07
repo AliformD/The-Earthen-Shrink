@@ -1194,22 +1194,64 @@ for _, row in ipairs(rowsS) do
 end
 assert(wfRow.cells.WFT.burst.procs == 3, "2 weapon + 1 totem extra attacks")
 print("  best:", SU.Short(bestS))
--- Stormstrike off: smaller numbers, same burst.
+-- v0.37.0: the switches are gone. Old slash commands just say so.
 SlashCmdList.THEEARTHENSHRINK("stormstrike off")
-local rowsN = SU.Compare(ns.Profile.Player())
-assert(rowsN[2].cells.none.strike == 0 and rowsN[2].cells.none.dps < rowsS[2].cells.none.dps, "Stormstrike off")
-SlashCmdList.THEEARTHENSHRINK("stormstrike on")
--- Searing on: added to No totem and Windfury Totem, never to Flametongue Totem.
 SlashCmdList.THEEARTHENSHRINK("searing on")
+SlashCmdList.THEEARTHENSHRINK("maelstrom off")
+assert(SU.CountStrike() and not SU.CountSearing() and SU.CountMaelstrom(), "fixed: Stormstrike + Maelstrom on, Searing off")
 local rowsT, _, _, infoT = SU.Compare(ns.Profile.Player())
-assert(infoT.searing and infoT.searing.dps > 0, "Searing counted")
-for _, row in ipairs(rowsT) do
-  if row.cells.none then assert(row.cells.none.searing > 0) end
-  if row.cells.WFT then assert(row.cells.WFT.searing > 0) end
-  if row.cells.FTT then assert(row.cells.FTT.searing == 0, "Flametongue Totem takes the Fire spot") end
+assert(infoT.strike and not infoT.searing, "Searing never counted")
+assert(math.abs(rowsT[2].cells.none.dps - rowsS[2].cells.none.dps) < 1e-9, "same numbers as before the slash commands")
+-- v0.37.0: how much attack power / spell power changes the best buff.
+do
+  local q = ns.Profile.Player()
+  local t0 = os.clock()
+  local tip = SU.Tipping(q)
+  print(("  tipping: %.3f sec"):format(os.clock() - t0))
+  assert(tip and tip.best, "tipping works")
+  local buff = tip.best.row.buff
+  for _, stat in ipairs({ "ap", "sp" }) do
+    for _, dir in ipairs({ "up", "down" }) do
+      local x = tip[stat][dir]
+      if x then
+        print(("  tipping %s %s: %+d -> %s"):format(stat, dir, x.delta, SU.Short(x.best)))
+        assert(x.best.row.buff ~= buff, "a different buff wins")
+        local _, bAt = SU.Compare(SU.Shifted(q, stat, x.delta))
+        assert(bAt.row.buff ~= buff, "at the amount it has changed")
+        local back = x.delta > 0 and x.delta - 2 or x.delta + 2
+        local _, bBefore = SU.Compare(SU.Shifted(q, stat, back))
+        assert(bBefore.row.buff == buff, "2 less than the amount it hasn't changed yet")
+      end
+    end
+  end
+  assert(SU.Tipping(q) == tip, "same stats: remembered")
+  assert(SU.Shifted(q, "sp", -100000).sp.Fire == 0, "never below 0")
+  assert(not ns.ImbueMath.override, "override cleared after Tipping")
+  -- The earth slot row when a free earth slot DOES change the best (orange).
+  local realCE = SU.CompareEarth
+  SU.CompareEarth = function(qq)
+    local b = realCE(qq)
+    if b.with and b.without then
+      for i = 2, #b.without.rows do
+        local row = b.without.rows[i]
+        if row.buff ~= b.with.best.row.buff and row.cells.none then
+          b.without.best = { row = row, choice = SU.CHOICES[1], cell = row.cells.none }
+          break
+        end
+      end
+    end
+    return b
+  end
+  local flipRows = ns.SetupRows(q)
+  SU.CompareEarth = realCE
+  local sawFlip = false
+  local fakeTT2 = { AddLine = function() end, AddDoubleLine = function() end }
+  for _, r in ipairs(flipRows) do
+    if r.name and r.name:find("Earth slot free") and r.name:find("wins") then sawFlip = true end
+    if r.tooltip then r.tooltip(fakeTT2) end
+  end
+  assert(sawFlip, "orange earth row when the best changes")
 end
-SlashCmdList.THEEARTHENSHRINK("searing off")
-assert(not SU.CountSearing())
 SlashCmdList.THEEARTHENSHRINK("aoe 1")
 assert(not ns.ImbueMath.override, "override cleared")
 -- Weapon buff + one totem table
@@ -1791,9 +1833,7 @@ do
   assert(ns.db().swings == 75, "75 swings")
 
   SlashCmdList.THEEARTHENSHRINK("maelstrom off")
-  assert(not SU.CountMaelstrom() and not select(4, SU.Compare(qMW)).maelstrom, "switch off")
-  SlashCmdList.THEEARTHENSHRINK("maelstrom on")
-  assert(SU.CountMaelstrom())
+  assert(SU.CountMaelstrom() and select(4, SU.Compare(qMW)).maelstrom, "no switch: always counted")
 
   -- Stormstrike: dodge/parry resets make it more often, and +20% buff.
   local iss = run({ ["Improved Stormstrike"] = 2, ["Maelstrom Weapon"] = 5 })
@@ -1870,7 +1910,8 @@ do
   local text = {}
   for _, r in ipairs(rows) do text[#text + 1] = (r.header or "") .. " " .. (r.name or "") .. " " .. (r.sub or "") end
   local all = table.concat(text, " | ")
-  assert(all:find("WITHOUT Strength of Earth") and all:find("WITH Strength of Earth Totem down") and all:find("with the totem"), all)
+  assert(all:find("Strength of Earth down") and all:find("Earth slot free") and all:find("change the best buff"), all)
+  assert(not all:find("Burst") and not all:find("Searing") and not all:find("Numbers used"), all)
   local tt = { AddLine = function() end, AddDoubleLine = function() end }
   for _, r in ipairs(rows) do if r.tooltip then r.tooltip(tt) end end
   local list = ns.ImbueMath.Compare((SU.WithEarth(me, false)))

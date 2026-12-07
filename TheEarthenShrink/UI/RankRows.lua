@@ -79,10 +79,10 @@ local function rowsFor(groups, title, ncols, wordsFor, valueOf)
     return rows
 end
 
--- Weapon Buffs tab (3 columns).
+-- Weapon Buffs tab (2 columns).
 function ns.ImbueRankRows(p)
     if not RC() then return {} end
-    return rowsFor(RC().Imbues(p), "Older ranks you know that are never worth casting", 3,
+    return rowsFor(RC().Imbues(p), "Older ranks you know that are never worth casting", 2,
         function() return WORDS.imbue end,
         function(e) return e.c and e.c.dps end)
 end
