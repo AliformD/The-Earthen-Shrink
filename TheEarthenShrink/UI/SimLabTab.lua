@@ -1894,8 +1894,10 @@ function T.SimInputs(p, info, opts, style)
         local b = Ro.Total(qk, { style = style, fight = fight, setup = T.setup })
         first = first or { a = a, b = b }
         local till = ends[k + 1] and ends[k + 1].left or 1e9
-        nowSegs[#nowSegs + 1] = { till = till, dice = FS.PartsToDice(a, pk) }
-        trySegs[#trySegs + 1] = { till = till, dice = FS.PartsToDice(b, qk) }
+        -- Melee: the real-fight sim (v0.43.0) plays your opener and
+        -- rotation; the other styles use the plain dice.
+        nowSegs[#nowSegs + 1] = { till = till, dice = FS.PartsToDice(a, pk), kit = FS.LineKit(a, pk) }
+        trySegs[#trySegs + 1] = { till = till, dice = FS.PartsToDice(b, qk), kit = FS.LineKit(b, qk) }
     end
     return nowSegs, trySegs, fight, ends, first
 end
@@ -1907,8 +1909,8 @@ function T.SimSig(style, fight, a, b, ends)
     local bits = {}
     for _, e in ipairs(ends or {}) do bits[#bits + 1] = ("%s@%d"):format(e.name, math.floor(e.left)) end
     local setup = T.setup and (T.setup.buff .. "+" .. T.setup.totem) or "-"
-    return ("%s|%s|%d|%.3f|%.3f|%s|%s|%s"):format(style.id, ns.db().simTarget or "same", fight, a.total, b.total,
-        T.BuffMode(), table.concat(bits, ","), setup)
+    return ("%s|%s|%d|%.3f|%.3f|%s|%s|%s|%.1f"):format(style.id, ns.db().simTarget or "same", fight, a.total, b.total,
+        T.BuffMode(), table.concat(bits, ","), setup, ns.Rotation.RunIn())
 end
 
 -- Click: run 100 fights (a few each frame).
@@ -1922,8 +1924,8 @@ function T.RunSim()
     local opts = ns.SimMath.TalentOpts()
     opts.weapon = T.SetWeapon()
     local nowSegs, trySegs, fight, ends, first = T.SimInputs(p, info, opts, style)
-    local job = FS.NewJob(nowSegs, trySegs, fight, { seed = 1 })
-    T.sim = { job = job, sig = T.SimSig(style, fight, first.a, first.b, ends), fight = fight, ends = ends,
+    local job = FS.NewJob(nowSegs, trySegs, fight, { seed = 1, runIn = ns.Rotation.RunIn(p) })
+    T.sim = { job = job, names = nowSegs[1] and nowSegs[1].kit and nowSegs[1].kit.names, sig = T.SimSig(style, fight, first.a, first.b, ends), fight = fight, ends = ends,
         unit = style.unit, mathNow = first.a.total, mathTry = first.b.total, snapClock = T.snap and info.mode == "with" and T.snap.clock }
     local function redraw()
         if T.page and T.View() == "total" then T.Update(T.page) end
@@ -1977,7 +1979,12 @@ function T.SimRows(p, q, opts, style, info)
     local dice = "Interface\\Icons\\INV_Misc_Dice_01"
     local function tip(tt)
         tt:AddLine(("Simulated %s: %d fights"):format(unit, FS.FIGHTS), 1, 1, 1)
-        tt:AddLine("Plays out 100 fights and rolls the dice for every swing and cast: does it land, does it crit, how much (the damage range), and does Windfury go off. What you cast and how often is the same plan as the math below, so on average the two agree; the sim shows the luck.", 1, 0.82, 0, true)
+        if style.id == "enh" then
+            tt:AddLine(("Plays out 100 real fights, a tenth of a second at a time: Flame Shock from range starts the clock, %s sec to run in, then auto attack, Stormstrike when ready, Lightning Bolt at 5 Maelstrom stacks, and a shock when the shock cooldown is ready. Flame Shock again only if the fight has a whole burn left, otherwise Earth Shock."):format(f(ns.Rotation.RunIn(p), 1)), 1, 0.82, 0, true)
+            tt:AddLine("Every hit rolls the dice: does it land, does it crit, how much. The math below spreads everything over the whole fight, so the sim is lower on short fights.", 0.91, 0.89, 0.78, true)
+        else
+            tt:AddLine("Plays out 100 fights and rolls the dice for every swing and cast: does it land, does it crit, how much (the damage range), and does Windfury go off. What you cast and how often is the same plan as the math below, so on average the two agree; the sim shows the luck.", 1, 0.82, 0, true)
+        end
         tt:AddLine("Now and Try use the same dice in each fight, so the difference is your change, not luck. A run always uses the same 100 sets of dice.", 0.91, 0.89, 0.78, true)
         local job = sim and sim.job
         if job and job.done and not job.error then
@@ -1995,6 +2002,21 @@ function T.SimRows(p, q, opts, style, info)
                 tt:AddLine(("%s ran out %s sec into each fight: counted until then."):format(b.name, f(b.left)), 1, 0.5, 0, true)
             end
             if sim.snapClock then tt:AddLine(("Your stats as copied at %s."):format(sim.snapClock), 0.6, 0.6, 0.6, true) end
+            -- Damage per part in an average fight: lines up with the rows
+            -- of the game's damage meter (Now).
+            if sim.names and next(job.now.parts) then
+                tt:AddLine(" ")
+                tt:AddLine(("Damage in an average %s fight (Now), like the damage meter:"):format(T.FightText(sim.fight)), 1, 0.82, 0, true)
+                local list = {}
+                for key, v in pairs(job.now.parts) do list[#list + 1] = { key = key, v = v } end
+                table.sort(list, function(x, y) return x.v > y.v end)
+                local sum = 0
+                for _, e in ipairs(list) do sum = sum + e.v end
+                for _, e in ipairs(list) do
+                    tt:AddDoubleLine("   " .. (sim.names[e.key] or e.key), ("%s  (%s%%)"):format(f(e.v, 0), f(sum > 0 and e.v / sum * 100 or 0, 1)), 0.91, 0.89, 0.78, 1, 1, 1)
+                end
+                tt:AddDoubleLine("   Total", f(sum, 0), 1, 0.82, 0, 1, 1, 1)
+            end
         end
         W.AddNote(tt, "Mana works like the math: if you run out, every spell is cut down by the share your mana can't pay for. Nothing is worked out until you click.")
     end
@@ -2027,6 +2049,45 @@ function T.SimRows(p, q, opts, style, info)
         rows[#rows + 1] = { icon = dice, name = ("Run %d fights"):format(FS.FIGHTS), nameColor = W.GOLD,
             sub = "Rolls the dice for every swing and cast. Click to start.",
             cols = { "", "", "" }, onClick = function() T.RunSim() end, tooltip = tip }
+    end
+
+    -- Real fight settings (v0.43.0): run in and enemy armor. Click to
+    -- change (goes round).
+    local Ro = ns.Rotation
+    if style.id == "enh" and p.target ~= "boss" then
+        local runIn = Ro.RunIn(p)
+        rows[#rows + 1] = { icon = "Interface\\Icons\\Ability_Rogue_Sprint", name = ("Run in: %s sec"):format(f(runIn, 1)),
+            sub = "From your first Flame Shock until you can swing. Click to change.", cols = { "", "", "" },
+            onClick = function()
+                local v = runIn + Ro.RUN_IN.step
+                if v > Ro.RUN_IN.max + 1e-9 then v = Ro.RUN_IN.min end
+                Ro.SetRunIn(v)
+                if T.page then T.Update(T.page) end
+            end,
+            tooltip = function(tt)
+                tt:AddLine("Run in", 1, 1, 1)
+                tt:AddLine("Angel: \"I flame shock them from a distance and run up to them... maybe one to three seconds, because the mob runs towards me.\"", 1, 0.82, 0, true)
+                tt:AddLine("The fight's clock starts at that Flame Shock, like the damage meter. Until the mob reaches you there are no swings and no Stormstrike. Only the sim uses this; the math below doesn't.", 0.91, 0.89, 0.78, true)
+                tt:AddLine(("Click: +%s sec (%s to %s, then back to %s)."):format(f(Ro.RUN_IN.step, 1), f(Ro.RUN_IN.min), f(Ro.RUN_IN.max), f(Ro.RUN_IN.min)), 0.6, 0.6, 0.6, true)
+            end }
+    end
+    if style.id ~= "resto" then
+        local armor = Ro.ArmorCut(p)
+        rows[#rows + 1] = { icon = "Interface\\Icons\\INV_Shield_06", name = ("Enemy armor: -%s%% physical damage"):format(f(armor)),
+            sub = "A guess until the fight log measures it. Click to change.", cols = { "", "", "" },
+            onClick = function()
+                local v = armor + Ro.ARMOR.step
+                if v > Ro.ARMOR.max + 1e-9 then v = 0 end
+                Ro.SetArmorCut(v, p.target)
+                if T.page then T.Update(T.page) end
+            end,
+            tooltip = function(tt)
+                tt:AddLine("Enemy armor", 1, 1, 1)
+                tt:AddLine("Mobs wear armor. It takes a share off your PHYSICAL damage: weapon swings, Windfury and Rockbiter hits, Windfury Totem's extra attack and Stormstrike. Shocks, Lightning Bolt, Searing Totem, Flametongue fire and Lightning Shield go through untouched.", 1, 0.82, 0, true)
+                tt:AddLine("Counted in the math AND the sim. Start: same level 25%, raid boss 35%.", 0.91, 0.89, 0.78, true)
+                W.AddNote(tt, "Not measured in Forever yet. Your first meter screenshots had Stormstrikes about 15 to 25% under your character sheet damage. Turn on the fight log (/es log on) and kill some mobs, so we can measure it.")
+                tt:AddLine(("Click: +%s%% (up to %s%%, then back to 0)."):format(f(Ro.ARMOR.step), f(Ro.ARMOR.max)), 0.6, 0.6, 0.6, true)
+            end }
     end
 
     -- "On me now": the copy of your stats, and buffs about to run out.

@@ -88,6 +88,20 @@ The big window is too big to keep open in a fight. Totem mode shrinks the addon 
 - **Totemic Recall log:** every time you use it, the addon saves which totems came back, how much time they had left, and about how much mana you got back (25% of their cost). Every totem tooltip shows how often you used it and the totals. The log for each totem also says how many of its drops you picked up with Totemic Recall.
 - A totem doesn't vanish when you just walk out of its range. It only goes away if you go very far away, or it gets killed. Both show as "disappeared early" in the log.
 
+## Real fights in the sim, and a fight log (v0.43.0)
+
+Angel (2026-12-08): the Stat Lab's DPS was clearly higher than real DPS over ~20 sec solo kills. The damage per hit was about right; the addon didn't know how a fight plays out, and it didn't count mob armor.
+
+- **Enemy armor:** a new row on the DPS view. It takes a share off **physical** damage only (swings, Windfury and Rockbiter hits, Windfury Totem's extra attack, Stormstrike). Spells go through untouched. Starts at 25% for a same level mob and 35% for a raid boss. Click the row to change it. **This is a guess until the fight log measures it.** It counts in the math and the sim, so Spell Power and Intellect weigh a bit more than before.
+- **The sim plays real fights (Melee):** in steps of 0.1 sec. Flame Shock from range starts the clock, then you **run in** (new row, 2 sec to start, click to change). Then: auto attack, Stormstrike when ready, Lightning Bolt at 5 Maelstrom stacks, a shock when the shock cooldown is ready. Flame Shock is cast again only if the fight has a whole burn (12 sec) left, otherwise Earth Shock (Angel's rule: 20 sec fight = one Flame Shock, 25 sec = two). Stormstrike's +20% goes to the next bolt or Earth Shock. Burn ticks after the mob dies are lost. Maelstrom stacks left over carry into the next fight.
+- **Per part:** hover the Simulated DPS row to see the damage of each part in an average fight, laid out like the game's damage meter.
+- The math rows below still spread everything over the whole fight (no run in), so on short fights the sim is lower than the math. Caster and Healer use the old sim.
+- **Fight log** (`/es log on`): **off** until you turn it on. It's not a damage meter: no window. After each fight it reads the game's own damage meter (Forever lets addons read it once combat is over), works out what the sim expected for a fight that long, saves both, and says one line in chat. Kept: the last 100 fights, in `WTF\Account\<account>\SavedVariables\TheEarthenShrink.lua`.
+  - `/es log` = on or off, how many fights, real DPS vs what the sim expected.
+  - `/es log last` (or `last 5`) = real vs sim, part by part.
+  - `/es log off`, `/es log clear`.
+- Needs a **full game restart** (new file FightLog.lua).
+
 ## Stat Lab: test a whole set of gear (v0.42.0)
 
 Angel asked (2026-12-08) to try several items at once (weapon, helmet, belt, trinket...) instead of one.
@@ -349,6 +363,7 @@ Hover a row to see the parts: a normal hit, a crit, the average for your crit ch
 | `/es test` | Open the Spell Power Test |
 | `/es changes` | Checks the game values the addon watches (Stormstrike, Windfury, Rockbiter, the Mental Dexterity / Mental Quickness / Elemental Weapons / Spirit Weapons talent text if readable, and your points in talents that change tooltips) and lists any that changed since last time. This also runs by itself a few seconds after you log in, and only prints if something changed |
 | `/es meter` | Prints what the game's damage meter tells addons (send a screenshot so we can read hits from it later) |
+| `/es log on` / `off` / `last` / `clear` | Fight log: after each fight, saves your real damage from the game's meter next to what the sim expected (off until you turn it on) |
 | `/es inspect` | Inspect your target and open the Inspect tab |
 | `/es minimap` | Show or hide the minimap button |
 | `/es minimap reset` | Put the minimap button back in its first spot and unlock it |

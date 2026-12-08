@@ -2937,3 +2937,179 @@ do
   ns.Inspect.profile = nil
   print("v0.41 inspect other classes tests passed")
 end
+
+-- v0.43.0: enemy armor, the real-fight sim (opener, run in, Flame Shock
+-- rule) and the fight log.
+do
+  local Ro, FS, L, T = ns.Rotation, ns.FightSim, ns.FightLog, ns.Tabs.simlab
+  ns.db().simStyle = "enh"; ns.db().simTarget = "same"
+  local me = ns.Profile.Player(); me.target = "same"
+
+  -- Armor: only physical parts lose damage.
+  Ro.SetArmorCut(0)
+  local plain = Ro.Total(me, { fight = 20 })
+  Ro.SetArmorCut(25)
+  local armored = Ro.Total(me, { fight = 20 })
+  assert(armored.armor == 25 and Ro.ArmorCut(me) == 25)
+  local byKey = {}
+  for _, p in ipairs(plain.parts) do byKey[p.key] = p end
+  for _, p in ipairs(armored.parts) do
+    local before = byKey[p.key].dps
+    if Ro.IsPhysical(p) then
+      assert(math.abs(p.dps - before * 0.75) < 1e-6, "armor on " .. p.key)
+    else
+      assert(math.abs(p.dps - before) < 1e-6, "no armor on " .. p.key)
+    end
+  end
+  assert(armored.total < plain.total, "armor lowers the total")
+  assert(Ro.ArmorCut({ target = "boss" }) == 35 and Ro.RunIn({ target = "boss" }) == 0, "boss defaults")
+  print(("armor 25%%: math %.1f -> %.1f DPS"):format(plain.total, armored.total))
+
+  -- The real-fight sim.
+  local kit = FS.LineKit(armored, me)
+  assert(kit and kit.SS and kit.FlS and kit.ES, "melee mix has the buttons")
+  local segs = { { till = 1e9, kit = kit } }
+  local function avg(fight, runIn, n)
+    local sum, casts, parts = 0, {}, {}
+    for i = 1, n do
+      local dps, _, pt, _, c = FS.Line(segs, fight, i, runIn, 0)
+      sum = sum + dps
+      for k, v in pairs(c) do casts[k] = (casts[k] or 0) + v / n end
+      for k, v in pairs(pt) do parts[k] = (parts[k] or 0) + v / n end
+    end
+    return sum / n, casts, parts
+  end
+  -- Angel's Flame Shock rule: one in a 20 sec fight, two in 25 sec.
+  local d20, c20, p20 = avg(20, 2, 60)
+  local d25, c25 = avg(25, 2, 60)
+  assert(math.abs(c20.FlS - 1) < 1e-9, "20 sec: one Flame Shock " .. c20.FlS)
+  assert(c25.FlS > 1.8, "25 sec: two Flame Shocks (unless a bolt pushed the shock late) " .. c25.FlS)
+  -- Shock cooldown 6: 20 sec = shocks at 0, 6, 12, 18 = 1 Flame + 3 Earth.
+  assert(c20.ES > 2.7 and c20.ES <= 3 + 1e-9, "the other shocks are Earth Shock " .. c20.ES)
+  -- Stormstrike from 2 sec (run in), every 8: 2, 10, 18 = 3.
+  assert(c20.SS >= 3 - 1e-9, "Stormstrike on cooldown " .. c20.SS)
+  print(("real fight 20s run in 2: %.1f DPS (math %.1f), casts FS %.1f ES %.1f SS %.1f"):format(d20, armored.total, c20.FlS, c20.ES, c20.SS))
+  for k, v in pairs(p20) do print(("   %s %.0f"):format(kit.names[k] or k, v)) end
+  -- Short fights with a run in come out under the math; a long fight
+  -- with no run in comes close to it.
+  assert(d20 < armored.total, "20 sec with run in is under the math")
+  local long = Ro.Total(me, { fight = 300 })
+  local kitL = FS.LineKit(long, me)
+  segs = { { till = 1e9, kit = kitL } }
+  local d300 = avg(300, 0, 20)
+  local off = math.abs(d300 - long.total) / long.total
+  print(("real fight 300s no run in: %.1f DPS vs math %.1f (%.1f%% off)"):format(d300, long.total, off * 100))
+  assert(off < 0.10, "long fights come close to the math")
+  -- More run in = less damage.
+  segs = { { till = 1e9, kit = kit } }
+  assert(avg(20, 4, 60) < avg(20, 0, 60), "running in longer costs damage")
+  -- Same dice: the same fight twice gives the same answer.
+  local a1 = FS.Line(segs, 20, 7, 2, 0)
+  local a2 = FS.Line(segs, 20, 7, 2, 0)
+  assert(a1 == a2, "seeded")
+
+  -- A hand-made mix to check Maelstrom bolts and Stormstrike's buff: no
+  -- luck, a swing a sec that always gives a stack, Stormstrike 50, bolt 100.
+  local function die(base, every) return { chance = 1, land = 1, crit = 0, critX = 2, spread = 0, base = base, every = every } end
+  local hk = { dice = { melee = die(10, 1) }, periodic = { "melee" }, names = {}, gcd = 1.5, shockCd = 6, strikePct = 20,
+    SS = die(50, 8), MWLB = die(100, 5), mw = { chance = 1, stacks = 5, perSwing = 1 } }
+  hk.SS.cd = 8
+  local _, tot, pt, left, hc = FS.Line({ { till = 1e9, kit = hk } }, 10, 1, 0, 0)
+  -- 10 swings = 100; Stormstrike at 0 and 8 = 100; bolts at 3 and 9.5,
+  -- both with the +20% buff = 240.
+  assert(math.abs(pt.melee - 100) < 1e-6 and math.abs(pt.SS - 100) < 1e-6, "swings and Stormstrike")
+  assert(hc.MWLB == 2 and math.abs(pt.MWLB - 240) < 1e-6, "two bolts with the buff: " .. tostring(pt.MWLB))
+  assert(math.abs(tot - 440) < 1e-6 and left == 0, "total " .. tot)
+
+  -- The Stat Lab uses it for Melee, with the run in row and armor row.
+  T.SetView("total")
+  T.Update(T.page)
+  local runRow, armorRow
+  for _, x in ipairs(sim.list.rows) do
+    if x._shown and x.data.name and x.data.name:find("^Run in") then runRow = x end
+    if x._shown and x.data.name and x.data.name:find("^Enemy armor") then armorRow = x end
+  end
+  assert(runRow and runRow.data.name == "Run in: 2.0 sec", runRow and runRow.data.name)
+  assert(armorRow and armorRow.data.name:find("25%%"), armorRow and armorRow.data.name)
+  runRow.data.onClick(runRow.data)
+  assert(Ro.RunIn() == 2.5, "click: +0.5 sec")
+  Ro.SetRunIn(2)
+  tlines = {}; armorRow.data.tooltip(GameTooltip)
+  local simRow
+  for _, x in ipairs(sim.list.rows) do if x._shown and x.data.name == "Run 100 fights" then simRow = x end end
+  simRow._scripts.OnClick(simRow)
+  while FS.Running() do FS.frame._scripts.OnUpdate(FS.frame, 0.016) end
+  assert(T.sim.job.line, "real fights")
+  for _, x in ipairs(sim.list.rows) do if x._shown and x.data.name == "Simulated DPS" then simRow = x end end
+  tlines = {}; simRow.data.tooltip(GameTooltip)
+  local tt = table.concat(tlines, "\n")
+  assert(tt:find("Damage in an average") and tt:find("Stormstrike"), "per part damage in the tooltip")
+  print("sim row (real fights):", simRow.cols[1]._text, "math", T.sim.mathNow)
+
+  -- The fight log: off by default.
+  assert(not L.On(), "off by default")
+  fire("PLAYER_REGEN_DISABLED"); fire("PLAYER_REGEN_ENABLED"); runTimers()
+  assert(#L.Store().fights == 0, "nothing saved while off")
+  L.Slash("on")
+  assert(L.On())
+  -- A fake game meter (made-up numbers, like the Ember Worg screenshot).
+  issecretvalue = function(v) return v == "SECRET" end
+  local hiddenOnce = true
+  C_DamageMeter = {
+    GetAvailableCombatSessions = function() return { { sessionID = 7, name = "Ember Worg", durationSeconds = 13 } } end,
+    GetCombatSessionFromID = function(id, t)
+      assert(id == 7 and t == 0)
+      if hiddenOnce then hiddenOnce = false; return { durationSeconds = "SECRET", combatSources = { { isLocalPlayer = true, totalAmount = "SECRET" } } } end
+      return { durationSeconds = 13, combatSources = { { isLocalPlayer = false, totalAmount = 99 }, { isLocalPlayer = true, totalAmount = 4930, sourceGUID = "P-1" } } }
+    end,
+    GetCombatSessionSourceFromID = function(id, t, guid)
+      assert(guid == "P-1")
+      return { combatSpells = {
+        { spellID = 403, totalAmount = 1300, overkillAmount = 120 },
+        { spellID = 77001, totalAmount = 1200 },
+        { spellID = 6603, totalAmount = 943 },
+        { spellID = 8042, totalAmount = 584 },
+        { spellID = 8050, totalAmount = 465 },
+        { spellID = 8512, totalAmount = 269 },
+        { spellID = 3599, totalAmount = 156, combatSpellDetails = { unitName = "Searing Totem V", isPet = true } },
+      } }
+    end,
+  }
+  local NAMES = { [403] = "Lightning Bolt", [77001] = "Stormstrike", [6603] = "Attack", [8042] = "Earth Shock",
+    [8050] = "Flame Shock", [8512] = "Windfury Totem", [3599] = "Attack" }
+  C_Spell = C_Spell or {}
+  local oldName = C_Spell.GetSpellName
+  C_Spell.GetSpellName = function(id) return NAMES[id] end
+  UnitClassification = function() return "normal" end
+  UnitCreatureType = function() return "Beast" end
+  FAKE_TIME = 5000
+  fire("PLAYER_REGEN_DISABLED")
+  FAKE_TIME = 5013.4
+  fire("PLAYER_REGEN_ENABLED")
+  runTimers()   -- first try: hidden, asks again
+  assert(#L.Store().fights == 0, "waits while the numbers are hidden")
+  runTimers()
+  local rec = L.Store().fights[1]
+  assert(rec and rec.total == 4930 and rec.secs == 13 and math.abs(rec.ourSecs - 13.4) < 1e-6, "saved")
+  assert(rec.overkill == 120 and #rec.spells == 7 and rec.spells[1].name == "Lightning Bolt", "per spell")
+  assert(rec.spells[#rec.spells].name == "Attack (Searing Totem V)", rec.spells[#rec.spells].name)
+  assert(rec.sim and rec.sim.total > 0 and rec.sim.parts["Stormstrike"] and rec.sim.armor == 25 and rec.sim.runIn == 2, "what the sim expected")
+  assert(rec.sim.stats and rec.sim.stats.ap, "stats saved")
+  local cmp = L.Compare(rec)
+  local swings
+  for _, r in ipairs(cmp) do if r.name:find("^Swings") then swings = r end end
+  assert(swings and swings.real == 943 + 269 and swings.sim > 0, "Attack + Windfury Totem = swings")
+  L.Slash("last")
+  L.Slash("")
+  -- No meter at all: the fight is still saved, with why.
+  C_DamageMeter = nil
+  fire("PLAYER_REGEN_DISABLED"); fire("PLAYER_REGEN_ENABLED"); runTimers()
+  assert(#L.Store().fights == 2 and L.Store().fights[2].error, "saved with the reason")
+  L.Slash("clear"); L.Slash("off")
+  assert(#L.Store().fights == 0 and not L.On())
+  C_Spell.GetSpellName = oldName
+  issecretvalue = nil
+  ns.db().simStyle = nil; ns.db().simArmor = nil; ns.db().simRunIn = nil
+  T.sim = nil; T.SetView("stats")
+  print("v0.43 real fight sim + fight log tests passed")
+end
