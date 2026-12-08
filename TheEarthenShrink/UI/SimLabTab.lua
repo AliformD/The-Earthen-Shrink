@@ -1,19 +1,19 @@
 -- The Earthen Shrink: Stat Lab tab
 --
--- Try stats without wearing them. Move a slider ("+17 Strength") or put an
--- item in the box at the top, and see how hard each spell would hit next to
--- what it hits for now.
+-- Try stats without wearing them. Move a slider ("+17 Strength") or put
+-- items in the test set at the top (one per gear slot, v0.42.0), and see
+-- how hard each spell would hit next to what it hits for now.
 --
 -- Getting an item into the box (while the Stat Lab is open):
 --   * Shift-click any item: in your bags, on your character, a link in chat,
 --     or in a loot-list addon. (Shift-click is the same click that puts a
 --     link in chat, so it works anywhere the game lets you link an item.)
---   * Or pick the item up and drop it on the box.
--- The item's stats are compared with what you wear in that slot, and the
--- sliders are set to the difference.
+--   * Or pick the item up and drop it on a slot.
+-- Each item's stats are compared with what you wear in that slot, and the
+-- sliders are set to the whole set's difference.
 --
 -- Layout (simple on purpose):
---   Top:   the item box, then how you play (Melee / Caster / Healer), the
+--   Top:   the test set row, then how you play (Melee / Caster / Healer), the
 --          enemy, the buffs and the fight length.
 --   Left:  three modes: the stat sliders, every talent (with Real), or the
 --          buff kit.
@@ -38,7 +38,7 @@ ns.Tabs.simlab = T
 local f = function(...) return ns.fmt(...) end
 
 T.add = nil          -- the slider values, like { str = 17, int = 0, ... }
-T.item = nil         -- the item being tried on (see T.LoadItem)
+T.set = {}           -- the test set, one item per slot (see T.LoadItem)
 T.metric = 1         -- which number the list shows (see METRICS)
 
 local EMPTY_SLOT = "Interface\\PaperDoll\\UI-Backpack-EmptySlot"
@@ -149,7 +149,8 @@ local function lightSwitch(btns, id)
 end
 
 -- The top bar (Angel, 2026-12-07 mockup):
---   row 1 = the item: box, name, what it replaces, Other slot, Clear
+--   row 1 = the test set: one small button per gear slot, a summary,
+--           Clear set (v0.42.0; was one item box)
 --   row 2 = the fight: Melee / Caster / Healer, Same level / Raid boss,
 --           With buffs / Gear only, Fight length
 local function buildItemBox(page, width)
@@ -158,72 +159,87 @@ local function buildItemBox(page, width)
     box:SetPoint("TOPLEFT", 0, 0)
     page.itemBox = box
 
-    local btn = W.Create("Button", nil, box, { "BackdropTemplate" })
-    btn:SetSize(40, 40)
-    btn:SetPoint("LEFT", 6, 0)
-    btn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    btn.icon = btn:CreateTexture(nil, "ARTWORK")
-    btn.icon:SetAllPoints()
-    btn.icon:SetTexture(EMPTY_SLOT)
-    local hl = btn:CreateTexture(nil, "HIGHLIGHT")
-    hl:SetAllPoints()
-    hl:SetColorTexture(1, 1, 1, 0.15)
-    page.itemButton = btn
+    -- Row 1 (v0.42.0): the test set. One small button per gear slot, in
+    -- character-sheet order. Grey = what you wear, green frame = a test
+    -- item, orange = comes off (or can't be worn with the rest).
+    local label = W.Text(box, "GameFontNormalSmall", nil, "LEFT")
+    label:SetText("Test set")
+    label:SetPoint("TOPLEFT", 8, -10)
 
     -- Dropping an item: the game calls OnReceiveDrag, or OnClick if you
     -- click while holding it.
-    local function takeFromCursor()
+    local function takeFromCursor(slot)
         local kind, _, link = ns.try(GetCursorInfo)
         if kind == "item" and link then
             ClearCursor()
-            T.LoadItem(link)
+            T.LoadItem(link, nil, slot)
             return true
         end
     end
-    btn:SetScript("OnReceiveDrag", takeFromCursor)
-    btn:SetScript("OnClick", function(_, mouse)
-        if takeFromCursor() then return end
-        if mouse == "RightButton" then T.Clear() end
-    end)
-    btn:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        if T.item and T.item.link and GameTooltip.SetHyperlink then
-            pcall(GameTooltip.SetHyperlink, GameTooltip, T.item.link)
-            GameTooltip:AddLine(" ")
-            if page.itemSub:GetText() then GameTooltip:AddLine(page.itemSub:GetText(), 1, 0.82, 0, true) end
-            GameTooltip:AddLine("Right-click to take it out.", 0.6, 0.6, 0.6)
-        else
-            GameTooltip:AddLine("Try on an item", 1, 1, 1)
-            GameTooltip:AddLine("Shift-click any item while this page is open: in your bags, on your character, a link in chat, or in a loot-list addon. You can also drop an item here.", 1, 0.82, 0, true)
-        end
+    page.slotButtons = {}
+    local x = 58
+    for _, slot in ipairs(ns.SimMath.SET_ORDER) do
+        if ns.SimMath.SET_GAP[slot] then x = x + 6 end
+        local b = CreateFrame("Button", nil, box)
+        b:SetSize(22, 22)
+        b:SetPoint("TOPLEFT", x, -4)
+        x = x + 24
+        b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        b.border = b:CreateTexture(nil, "BACKGROUND")
+        b.border:SetAllPoints()
+        b.border:SetColorTexture(0.23, 0.25, 0.29, 1)
+        b.icon = b:CreateTexture(nil, "ARTWORK")
+        b.icon:SetPoint("TOPLEFT", 2, -2)
+        b.icon:SetPoint("BOTTOMRIGHT", -2, 2)
+        b.icon:SetTexture(EMPTY_SLOT)
+        -- Orange "?" = this item has an effect the addon can't count.
+        b.mark = W.Text(b, "GameFontNormalSmall", nil, "RIGHT")
+        b.mark:SetPoint("TOPRIGHT", 1, 2)
+        b.mark:SetText("?")
+        b.mark:SetTextColor(1, 0.54, 0.24)
+        -- Yellow dot = fits two slots (right-click moves it).
+        b.dot = b:CreateTexture(nil, "OVERLAY")
+        b.dot:SetSize(5, 5)
+        b.dot:SetPoint("BOTTOMRIGHT", -1, 1)
+        b.dot:SetColorTexture(1, 0.82, 0, 1)
+        local hl = b:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetAllPoints()
+        hl:SetColorTexture(1, 1, 1, 0.15)
+        b:SetScript("OnReceiveDrag", function() takeFromCursor(slot) end)
+        b:SetScript("OnClick", function(_, mouse)
+            if takeFromCursor(slot) then return end
+            if not T.set[slot] then return end
+            if mouse == "RightButton" then T.MoveSlot(slot) else T.RemoveSlot(slot) end
+        end)
+        b:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
+            T.SlotTooltip(GameTooltip, slot)
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        page.slotButtons[slot] = b
+    end
+
+    -- Row 1, right side: Clear set.
+    page.clear = W.Button(box, "Clear set", 64)
+    page.clear:SetHeight(20)
+    page.clear:SetPoint("TOPRIGHT", -8, -5)
+    page.clear:SetScript("OnClick", function() T.Clear() end)
+
+    -- Row 1: a short summary of the set (hover it for every number).
+    page.setSummary = W.OneLine(W.Text(box, "GameFontDisableSmall", nil, "LEFT"))
+    page.setSummary:SetPoint("LEFT", box, "TOPLEFT", x + 6, -15)
+    page.setSummary:SetPoint("RIGHT", page.clear, "LEFT", -6, 0)
+    local hot = CreateFrame("Frame", nil, box)
+    hot:SetPoint("TOPLEFT", x + 2, -3)
+    hot:SetPoint("BOTTOMRIGHT", page.clear, "BOTTOMLEFT", -4, -2)
+    hot:EnableMouse(true)
+    hot:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        T.SetTooltip(GameTooltip)
         GameTooltip:Show()
     end)
-    btn:SetScript("OnLeave", function() GameTooltip:Hide() end)
-
-    -- Row 1, right side: Clear and Other slot.
-    page.clear = W.Button(box, "Clear", 64)
-    page.clear:SetHeight(20)
-    page.clear:SetPoint("TOPRIGHT", -8, -4)
-    page.clear:SetScript("OnClick", function() T.Clear() end)
-    -- Rings, trinkets and one-hand weapons fit in two slots.
-    page.otherSlot = W.Button(box, "Other slot", 84)
-    page.otherSlot:SetHeight(20)
-    page.otherSlot:SetPoint("RIGHT", page.clear, "LEFT", -6, 0)
-    page.otherSlot:SetScript("OnClick", function()
-        local it = T.item
-        if it and it.slots and #it.slots > 1 then
-            it.which = it.which % #it.slots + 1
-            T.ApplyItem()
-        end
-    end)
-
-    -- Row 1: the item's name, then what it replaces (small, grey).
-    page.itemName = W.OneLine(W.Text(box, "GameFontNormal", nil, "LEFT"))
-    page.itemName:SetPoint("TOPLEFT", btn, "TOPRIGHT", 10, -3)
-    page.itemName:SetWidth(170)
-    page.itemSub = W.OneLine(W.Text(box, "GameFontDisableSmall", nil, "LEFT"))
-    page.itemSub:SetPoint("LEFT", page.itemName, "RIGHT", 8, 0)
-    page.itemSub:SetPoint("RIGHT", page.otherSlot, "LEFT", -8, 0)
+    hot:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
     -- Row 2: the fight. Left to right: how you play, enemy, buffs, length.
     page.styleButtons = buildStyleButtons(box, 48)
@@ -231,7 +247,7 @@ local function buildItemBox(page, width)
     for _, st in ipairs(ns.Rotation.STYLES) do
         local b = page.styleButtons[st.id]
         if prev then b:SetPoint("LEFT", prev, "RIGHT", 2, 0)
-        else b:SetPoint("BOTTOMLEFT", btn, "BOTTOMRIGHT", 10, -3) end
+        else b:SetPoint("BOTTOMLEFT", box, "BOTTOMLEFT", 8, 3) end
         prev = b
     end
     page.enemyButtons = buildSwitch(box, {
@@ -855,6 +871,8 @@ function T.Build(page)
     page.note = W.OneLine(W.Text(page, "GameFontDisableSmall", nil, "LEFT"))
     page.note:SetPoint("BOTTOMLEFT", page.list.frame, "BOTTOMLEFT", 0, -20)
     page.note:SetPoint("RIGHT", 0, 0)
+    -- The saved test set comes back a moment after the page is built.
+    C_Timer.After(1, function() T.RestoreSet() end)
 end
 
 -- The window got more room (right / bottom edge): the top bar and the
@@ -880,42 +898,267 @@ end
 -- Items
 ---------------------------------------------------------------------------
 
-function T.Clear()
-    T.item = nil
-    T.add = ns.SimMath.Empty()
-    if T.page then T.Update(T.page) end
+-- The test set (v0.42.0, Angel 2026-12-08): one test item per slot.
+-- T.set[slot] = { link, new (its stats), loc (where it's worn), slots
+-- (where it fits), notes (effects the addon can't count) }.
+-- T.setInfo = the set added up (see SimMath.SetDelta).
+
+-- Saved per character, so /reload and logging out keep it.
+local function savedSet()
+    local db = ns.db()
+    db.simTestSet = db.simTestSet or {}
+    local key = (UnitName and UnitName("player") or "?") .. "-" .. (GetRealmName and GetRealmName() or "?")
+    db.simTestSet[key] = db.simTestSet[key] or {}
+    return db.simTestSet[key]
 end
 
--- Reads an item link and puts it in the box. The game may not have the
--- item loaded yet (an item you've never seen), so it asks and tries again.
-function T.LoadItem(link, tries)
+local function saveSet()
+    local s = savedSet()
+    for k in pairs(s) do s[k] = nil end
+    for slot, e in pairs(T.set) do s[slot] = e.link end
+end
+
+local function itemId(link) return link and tonumber(link:match("item:(%d+)")) end
+
+-- What you wear in a slot: stats, link, and where it's worn.
+local function worn(slot)
+    local st, link = ns.Profile.ItemStats("player", slot)
+    local loc = link and select(2, ns.SimMath.SlotsFor(link))
+    return st or {}, link, loc
+end
+
+function T.Clear()
+    T.set = {}
+    T.setError = nil
+    saveSet()
+    T.ApplySet()
+end
+
+function T.RemoveSlot(slot)
+    T.set[slot] = nil
+    T.setError = nil
+    saveSet()
+    T.ApplySet()
+end
+
+-- Rings, trinkets and one-hand weapons: move to the other slot of the
+-- pair (swaps if the other one has a test item too).
+function T.MoveSlot(slot)
+    local e = T.set[slot]
+    if not (e and e.slots and #e.slots > 1) then return end
+    local other = e.slots[1] == slot and e.slots[2] or e.slots[1]
+    T.set[slot], T.set[other] = T.set[other], e
+    saveSet()
+    T.ApplySet()
+end
+
+-- Reads an item link and puts it in the test set. The game may not have
+-- the item loaded yet (an item you've never seen), so it asks and tries
+-- again. slot = where it was dropped (nil = pick the slot for you).
+function T.LoadItem(link, tries, slot)
     tries = tries or 6
     local new, loaded = ns.Profile.LinkStats(link)
     if not loaded and tries > 0 then
-        local id = tonumber(link:match("item:(%d+)"))
+        local id = itemId(link)
         if id and C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
-        C_Timer.After(0.3, function() T.LoadItem(link, tries - 1) end)
+        C_Timer.After(0.3, function() T.LoadItem(link, tries - 1, slot) end)
         return
     end
-    local slots = ns.SimMath.SlotsFor(link)
+    local S = ns.SimMath
+    local slots, loc = S.SlotsFor(link)
     new.name = link:match("%[(.-)%]")
-    T.item = { link = link, new = new, slots = slots, which = 1 }
+    T.setError = nil
     if not slots then
-        T.item.error = "This item can't be worn, so there's nothing to try on."
+        T.setError = (new.name or "That item") .. " can't be worn, so there's nothing to test."
         if T.page then T.Update(T.page) end
         return
     end
-    T.ApplyItem()
+    -- Which slot: where you dropped it if it fits there, else the first
+    -- slot of the pair with no test item yet, else the first one.
+    local pick
+    for _, s in ipairs(slots) do if s == slot then pick = s end end
+    if not pick then
+        for _, s in ipairs(slots) do
+            if not pick and not T.set[s] then pick = s end
+        end
+        pick = pick or slots[1]
+    end
+    -- You can't wear a two-hander and something in the off hand.
+    if pick == 16 and S.IsTwoHand(loc) and T.set[17] then
+        T.setError = "Two-hand weapon: the off hand test item came out."
+        T.set[17] = nil
+    elseif pick == 17 and T.set[16] and S.IsTwoHand(T.set[16].loc) then
+        T.setError = "Off hand: the two-hand test weapon came out."
+        T.set[16] = nil
+    end
+    local lines = ns.Profile.LinesOf and ns.Profile.LinesOf(C_TooltipInfo and C_TooltipInfo.GetHyperlink
+        and ns.try(C_TooltipInfo.GetHyperlink, link)) or {}
+    T.set[pick] = { link = link, new = new, loc = loc, slots = slots, notes = S.UncountedLines(lines) }
+    saveSet()
+    T.ApplySet()
 end
 
--- Compares the item with what you wear in its slot and sets the sliders.
-function T.ApplyItem()
-    local it = T.item
-    local slot = it.slots[it.which]
-    local old, oldLink = ns.Profile.ItemStats("player", slot)
-    it.slot, it.oldLink = slot, oldLink
-    T.add, it.weapon, it.other = ns.SimMath.ItemDelta(it.new, old, slot)
+-- Adds up the whole set and sets the sliders (like one item did before).
+function T.ApplySet()
+    T.set = T.set or {}
+    T.setInfo = ns.SimMath.SetDelta(T.set, worn)
+    T.add = T.setInfo.add
     if T.page then T.Update(T.page) end
+end
+
+-- The weapon the math uses: the test Main Hand weapon, or nil (yours).
+function T.SetWeapon() return T.setInfo and T.setInfo.weapon end
+
+function T.SetCount()
+    local n = 0
+    for _ in pairs(T.set or {}) do n = n + 1 end
+    return n
+end
+
+-- After a /reload: put the saved set back (the game may need a moment
+-- to load the items, LoadItem waits for them).
+function T.RestoreSet()
+    local saved = {}
+    for slot, link in pairs(savedSet()) do saved[slot] = link end
+    for slot, link in pairs(saved) do
+        if type(slot) == "number" and type(link) == "string" then T.LoadItem(link, nil, slot) end
+    end
+end
+
+-- Your own gear changed: what the test items replace changed too.
+ns.on("PLAYER_EQUIPMENT_CHANGED", function()
+    if T.set and next(T.set) then T.ApplySet() end
+end)
+
+local STAT_NAMES = {
+    { "str", "Strength" }, { "agi", "Agility" }, { "int", "Intellect" }, { "spi", "Spirit" },
+    { "ap", "Attack power" }, { "sp", "Spell power" }, { "heal", "Healing" },
+    { "crit", "Crit", "%" }, { "hit", "Hit", "%" },
+}
+
+-- Stat lines for one item (or the whole set): "+14 Strength".
+local function statLines(tt, add, other)
+    local any = false
+    for _, st in ipairs(STAT_NAMES) do
+        local v = add and add[st[1]] or 0
+        -- Spell power lines also move Healing: show Healing only if it's different.
+        if st[1] == "heal" and math.abs(v - (add.sp or 0)) < 0.005 then v = 0 end
+        if math.abs(v) >= 0.005 then
+            any = true
+            local col = v > 0 and W.GREEN or { 1, 0.29, 0.23 }
+            tt:AddDoubleLine("   " .. st[2], (v > 0 and "+" or "") .. f(v, st[3] and 1 or 0) .. (st[3] or ""),
+                0.91, 0.89, 0.78, col[1], col[2], col[3])
+        end
+    end
+    for _, o in ipairs(other or {}) do any = true; tt:AddLine("   " .. o, 0.91, 0.89, 0.78) end
+    if not any then tt:AddLine("   No stat changes.", 0.6, 0.6, 0.6) end
+end
+
+local UNCOUNTED_WHY = "The addon reads plain stats from the tooltip. It can't tell how often a proc happens, how big it is, or how you'd use a Use: effect, and it doesn't go online or keep an item database. So this item may be worth more than the numbers show."
+
+local function uncountedLines(tt, notes)
+    if not notes or #notes == 0 then return end
+    tt:AddLine(" ")
+    tt:AddLine("Not counted (the addon can't work these out):", 1, 0.54, 0.24)
+    for _, n in ipairs(notes) do
+        tt:AddLine("   " .. n.text .. (n.kind == "set" and " (set bonus)" or ""), 0.91, 0.89, 0.78, true)
+    end
+    tt:AddLine(UNCOUNTED_WHY, 0.6, 0.6, 0.6, true)
+end
+
+-- Hovering one slot button in the test set row.
+function T.SlotTooltip(tt, slot)
+    local S = ns.SimMath
+    local name = S.SLOT_NAMES[slot] or "?"
+    local e = T.set and T.set[slot]
+    local info = T.setInfo or { per = {}, off = {}, blocked = {} }
+    local _, wornLink = worn(slot)
+    if e then
+        if tt.SetHyperlink then pcall(tt.SetHyperlink, tt, e.link) end
+        tt:AddLine(" ")
+        tt:AddLine("Instead of your " .. name .. ": " .. (wornLink or "(empty)"), 1, 0.82, 0, true)
+        if itemId(e.link) and itemId(e.link) == itemId(wornLink) then
+            tt:AddLine("You already wear this item, so nothing changes.", 0.6, 0.6, 0.6, true)
+        elseif info.blocked[slot] then
+            tt:AddLine("Not counted: you wear a two-hand weapon. A shield or off hand item needs a one-hand weapon, so put one in the test set's Main Hand too.", 1, 0.54, 0.24, true)
+        else
+            local per = info.per[slot]
+            statLines(tt, per and per.add, per and per.other)
+            if slot == 16 and info.weapon then
+                tt:AddDoubleLine("   Weapon", ("%s - %s @ %s"):format(f(info.weapon.min), f(info.weapon.max), f(info.weapon.speed or 0, 2)),
+                    0.91, 0.89, 0.78, 1, 1, 1)
+            end
+        end
+        uncountedLines(tt, e.notes)
+        tt:AddLine(" ")
+        tt:AddLine("Click: take it out of the test set.", 0.6, 0.6, 0.6)
+        if e.slots and #e.slots > 1 then
+            local other = e.slots[1] == slot and e.slots[2] or e.slots[1]
+            tt:AddLine("Right-click: move it to " .. (S.SLOT_NAMES[other] or "the other slot") .. ".", 0.6, 0.6, 0.6)
+        end
+    elseif info.off[slot] then
+        tt:AddLine(name .. ": comes off", 1, 0.54, 0.24)
+        tt:AddLine("The two-hand test weapon takes " .. (wornLink or "it") .. " off, so its stats leave the test numbers.", 0.91, 0.89, 0.78, true)
+        local per = info.per[slot]
+        if per then statLines(tt, per.add, per.other) end
+    else
+        tt:AddLine(name, 1, 1, 1)
+        tt:AddLine("You wear: " .. (wornLink or "(empty)"), 0.91, 0.89, 0.78, true)
+        tt:AddLine("Shift-click an item (bags, chat, loot lists), or drop one here, to test it in this slot.", 1, 0.82, 0, true)
+    end
+end
+
+-- Hovering the summary: the whole set added up.
+function T.SetTooltip(tt)
+    local n = T.SetCount()
+    tt:AddLine("Test set", 1, 1, 1)
+    if n == 0 then
+        tt:AddLine("Shift-click items while the Stat Lab is open (bags, chat, loot lists), or drop them on a slot. You can test a whole set at once: every view and the 100-fight sim use all of it.", 1, 0.82, 0, true)
+        return
+    end
+    tt:AddLine(("%d test item%s instead of what you wear:"):format(n, n == 1 and "" or "s"), 1, 0.82, 0)
+    local info = T.setInfo or {}
+    statLines(tt, info.add or {}, info.other)
+    if info.weapon then
+        tt:AddDoubleLine("   Main hand weapon", ("%s - %s @ %s"):format(f(info.weapon.min), f(info.weapon.max), f(info.weapon.speed or 0, 2)),
+            0.91, 0.89, 0.78, 1, 1, 1)
+    end
+    local notes = {}
+    for _, slot in ipairs(ns.SimMath.SET_ORDER) do
+        local e = T.set[slot]
+        for _, nt in ipairs(e and e.notes or {}) do notes[#notes + 1] = nt end
+    end
+    uncountedLines(tt, notes)
+    tt:AddLine(" ")
+    tt:AddLine("The sliders show the set added up. You can still move them on top.", 0.6, 0.6, 0.6, true)
+end
+
+-- In a stat row's tooltip: which test items move this stat.
+local SOURCE_KEY = { str = "str", agi = "agi", int = "int", spi = "spi", ap = "ap", sp = "sp", heal = "heal",
+                     crit = "crit", hit = "hit", mana = "int" }
+function T.TestSources(tt, src)
+    local k = SOURCE_KEY[src]
+    local info = T.setInfo
+    if not (k and info and T.SetCount() > 0) then return end
+    local lines, sum = {}, 0
+    for _, slot in ipairs(ns.SimMath.SET_ORDER) do
+        local per = info.per[slot]
+        local v = per and per.add[k] or 0
+        if math.abs(v) >= 0.005 then
+            local e = T.set[slot]
+            local nm = e and (e.new.name or "?") or ((ns.SimMath.SLOT_NAMES[slot] or "?") .. " (comes off)")
+            lines[#lines + 1] = { nm, v }
+            sum = sum + v
+        end
+    end
+    if #lines == 0 then return end
+    tt:AddLine(" ")
+    tt:AddLine(src == "mana" and "Test set (Intellect)" or "Test set", 0.12, 1, 0)
+    for _, l in ipairs(lines) do
+        local col = l[2] > 0 and W.GREEN or { 1, 0.29, 0.23 }
+        tt:AddDoubleLine("   " .. l[1], (l[2] > 0 and "+" or "") .. f(l[2], (k == "crit" or k == "hit") and 1 or 0), 0.91, 0.89, 0.78, col[1], col[2], col[3])
+    end
+    if #lines > 1 then tt:AddDoubleLine("   Total", (sum > 0 and "+" or "") .. f(sum, (k == "crit" or k == "hit") and 1 or 0), 1, 0.82, 0, 1, 1, 1) end
 end
 
 -- Shift-clicking an item anywhere in the game while the Stat Lab is open.
@@ -1143,27 +1386,45 @@ local function addWhy(tt, why)
 end
 
 local function updateItemBox(page)
-    local it = T.item
-    page.otherSlot:SetShown(it and it.slots and #it.slots > 1 or false)
-    if not it then
-        page.itemButton.icon:SetTexture(EMPTY_SLOT)
-        page.itemName:SetText("Try on any item")
-        page.itemName:SetTextColor(1, 0.82, 0)
-        page.itemSub:SetText("Shift-click an item (bags, chat, loot lists) or drop it on the box.")
-        return
+    local info = T.setInfo or { per = {}, off = {}, blocked = {} }
+    local noteCount = 0
+    for slot, b in pairs(page.slotButtons) do
+        local e = T.set[slot]
+        local icon, border, alpha, grey = nil, { 0.23, 0.25, 0.29 }, 0.55, true
+        if e then
+            local id = itemId(e.link)
+            icon = id and C_Item and C_Item.GetItemIconByID and ns.try(C_Item.GetItemIconByID, id) or 134400
+            border, alpha, grey = info.blocked[slot] and { 1, 0.54, 0.24 } or { 0.24, 0.86, 0.35 }, 1, false
+            noteCount = noteCount + #(e.notes or {})
+        else
+            icon = ns.try(GetInventoryItemTexture, "player", slot)
+            if info.off[slot] then border, alpha = { 1, 0.54, 0.24 }, 0.35 end
+        end
+        b.icon:SetTexture(icon or EMPTY_SLOT)
+        if b.icon.SetDesaturated then b.icon:SetDesaturated(grey) end
+        b.icon:SetAlpha(alpha)
+        b.border:SetColorTexture(border[1], border[2], border[3], 1)
+        b.mark:SetShown(e ~= nil and #(e.notes or {}) > 0)
+        b.dot:SetShown(e ~= nil and e.slots ~= nil and #e.slots > 1)
     end
-    local id = tonumber(it.link:match("item:(%d+)"))
-    local icon = id and C_Item and C_Item.GetItemIconByID and ns.try(C_Item.GetItemIconByID, id)
-    page.itemButton.icon:SetTexture(icon or 134400)
-    page.itemName:SetText(it.link)
-    if it.error then
-        page.itemSub:SetText("|cffff4a3a" .. it.error .. "|r")
-        return
+    local n = T.SetCount()
+    local txt
+    if T.setError then
+        txt = "|cffff8a3d" .. T.setError .. "|r"
+    elseif n == 0 then
+        txt = "Shift-click items (bags, chat, loot lists) or drop them on a slot."
+    else
+        local bits = {}
+        for _, st in ipairs({ { "str", "Str" }, { "agi", "Agi" }, { "int", "Int" }, { "sp", "SP" }, { "ap", "AP" } }) do
+            local v = info.add and info.add[st[1]] or 0
+            if math.abs(v) >= 0.5 then bits[#bits + 1] = st[2] .. " " .. (v > 0 and "+" or "") .. f(v) end
+        end
+        if info.weapon then bits[#bits + 1] = "new weapon" end
+        txt = ("|cff3ddc5a%d test item%s|r"):format(n, n == 1 and "" or "s")
+        if #bits > 0 then txt = txt .. ": " .. table.concat(bits, ", ") end
+        if noteCount > 0 then txt = txt .. (" |cffff8a3d(%d not counted)|r"):format(noteCount) end
     end
-    local slotName = ns.SimMath.SLOT_NAMES[it.slot] or "?"
-    local sub = "Instead of your " .. slotName .. ": " .. (it.oldLink or "(empty)")
-    if it.other and #it.other > 0 then sub = sub .. " · " .. table.concat(it.other, ", ") end
-    page.itemSub:SetText(sub)
+    page.setSummary:SetText(txt)
 end
 
 ---------------------------------------------------------------------------
@@ -1216,7 +1477,7 @@ local function spellRows(p, q, why, metric)
         local weaponIcon = ns.try(GetInventoryItemTexture, "player", 16)
         rows[#rows + 1] = {
             icon = weaponIcon, name = "Melee swing",
-            sub = (T.item and T.item.weapon) and "With the weapon you're trying" or "Main hand, no weapon buff",
+            sub = T.SetWeapon() and "With the test set's weapon" or "Main hand, no weapon buff",
             cols = { va and f(va, dec) or "-", vb and f(vb, dec) or "-", field and ch or "" },
             colColors = { W.GREY, W.WHITE, chCol },
             tooltip = function(tt)
@@ -1659,7 +1920,7 @@ function T.RunSim()
     local style = ns.Rotation.Style()
     T.setup, T.bestSetup = T.SetupFor(style)
     local opts = ns.SimMath.TalentOpts()
-    opts.weapon = T.item and T.item.weapon
+    opts.weapon = T.SetWeapon()
     local nowSegs, trySegs, fight, ends, first = T.SimInputs(p, info, opts, style)
     local job = FS.NewJob(nowSegs, trySegs, fight, { seed = 1 })
     T.sim = { job = job, sig = T.SimSig(style, fight, first.a, first.b, ends), fight = fight, ends = ends,
@@ -2566,7 +2827,7 @@ local function statRows(p, q, why)
                     }
                 end
             elseif s[2] == "weapon" then
-                local w, wt = p.weapon, (T.item and T.item.weapon) or q.weapon or p.weapon
+                local w, wt = p.weapon, T.SetWeapon() or q.weapon or p.weapon
                 if w then
                     local a, b = weaponText(w), weaponText(wt)
                     groupRows[#groupRows + 1] = {
@@ -2576,7 +2837,7 @@ local function statRows(p, q, why)
                         tooltip = function(tt)
                             tt:AddLine(s[1], 1, 1, 1)
                             tt:AddDoubleLine("Now", a, 1, 0.82, 0, 1, 1, 1)
-                            if a ~= b then tt:AddDoubleLine("Try (the item in the box)", b, 1, 0.82, 0, 0.12, 1, 0) end
+                            if a ~= b then tt:AddDoubleLine("Test set", b, 1, 0.82, 0, 0.12, 1, 0) end
                             tt:AddLine("Damage per swing (lowest - highest) and seconds per swing, read from the game. Windfury, Stormstrike and every swing use it.", 0.91, 0.89, 0.78, true)
                         end,
                     }
@@ -2597,6 +2858,7 @@ local function statRows(p, q, why)
                             tt:AddDoubleLine(T.BuffMode() == "kit" and "Now (gear + buff kit)" or T.GearOnly() and "Now (gear only, buffs taken out)" or "Now (from the game, with your buffs)",
                                 f(va, s[3]) .. unit, 1, 0.82, 0, 1, 1, 1)
                             T.StatSources(tt, s[6], p, va)
+                            T.TestSources(tt, s[6])
                             addWhy(tt, why)
                         end,
                     }
@@ -2650,7 +2912,10 @@ function T.Update(page)
         if id == viewId then b:LockHighlight() else b:UnlockHighlight() end
     end
     page.list:SetNameTitle(view.title)
-    page.list:SetColumnTitles(view.cols)
+    local cols = view.cols
+    -- With a test set, "Try" is the set (Angel's mockup, 2026-12-08).
+    if T.SetCount() > 0 and cols[2] == "Try" then cols = { cols[1], "Test set", cols[3] } end
+    page.list:SetColumnTitles(cols)
     page.metric:SetShown(viewId == "spells")
     page.metric:SetText("Show: " .. metric.name)
     -- The DPS view has the mix bar under the list (the list gets shorter).
@@ -2744,7 +3009,7 @@ function T.Update(page)
     lightSwitch(page.buffButtons, buffInfo.mode or (buffInfo.gear and "gear" or "with"))
     lightSwitch(page.enemyButtons, p.target == "boss" and "boss" or "same")
     local opts = S.TalentOpts()
-    opts.weapon = T.item and T.item.weapon
+    opts.weapon = T.SetWeapon()
     local q, why = S.Apply(p, T.add, opts)
     T.lastQ = q
     if mixShown then T.UpdateMix(page, q, style) end

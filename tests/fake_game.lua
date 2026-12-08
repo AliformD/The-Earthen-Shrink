@@ -133,6 +133,11 @@ local ITEMS = {
   ["4"] = { loc = "INVTYPE_2HWEAPON", lines = { {leftText="Big Hammer"}, {leftText="80 - 120 Damage", rightText="Speed 3.40"}, {leftText="+10 Strength"} } },
   ["5"] = { loc = "INVTYPE_FINGER", lines = { {leftText="Ring"}, {leftText="+5 Intellect"} } },
   ["6"] = { loc = "INVTYPE_BAG", lines = { {leftText="Bag"} } },
+  ["7"] = { loc = "INVTYPE_SHIELD", lines = { {leftText="Shield"}, {leftText="+3 Strength"}, {leftText="+5 Stamina"} } },
+  ["8"] = { loc = "INVTYPE_TRINKET", lines = { {leftText="Odd Charm"}, {leftText="+6 Agility"},
+            {leftText="Use: Increases attack power by 200 for 20 sec."},
+            {leftText="Chance on hit: Blasts the enemy for 74 Frost damage."},
+            {leftText="Equip: Your attacks sometimes hum."} } },
 }
 C_Item.GetItemInfoInstant = function(link) local id = link:match("item:(%d+)"); return tonumber(id), "Armor", "Misc", ITEMS[id] and ITEMS[id].loc end
 C_Item.GetItemIconByID = function() return 133000 end
@@ -277,7 +282,7 @@ SlashCmdList.THEEARTHENSHRINK("sim")
 local sim = TheEarthenShrinkFrame.pages.simlab
 local function dumpSim(title)
   print("=== simlab: " .. title)
-  print("item:", sim.itemName._text, "|", sim.itemSub._text)
+  print("set:", sim.setSummary._text)
   local adds = {}
   for _, st in ipairs(ns.SimMath.STATS) do adds[#adds+1] = st.key .. "=" .. tostring(sim.sliders[st.key].value._text) end
   print("sliders:", table.concat(adds, " "))
@@ -305,16 +310,74 @@ for _, fn in ipairs(HOOKS.HandleModifiedItemClick) do fn("|cffffffff|Hitem:3::|h
 for _, fn in ipairs(HOOKS.ChatEdit_InsertLink) do fn("|cffffffff|Hitem:3::|h[Thinking Cap]|h|r") end
 dumpSim("shift-clicked a hat: +17 Str vs the worn hat (+10 Int, 12 spell power)")
 assert(ns.Tabs.simlab.add.str == 17 and ns.Tabs.simlab.add.int == -10 and ns.Tabs.simlab.add.sp == -12)
--- drop a weapon on the box
+-- drop a weapon on the Main Hand slot: the hat stays in the test set
 CURSOR = "|cffffffff|Hitem:4::|h[Big Hammer]|h|r"
-sim.itemButton._scripts.OnReceiveDrag()
+sim.slotButtons[16]._scripts.OnReceiveDrag()
 sim.metric._scripts.OnClick()
-dumpSim("dropped a 2-hander, per second")
-assert(ns.Tabs.simlab.item.weapon and ns.Tabs.simlab.item.weapon.speed == 3.4)
-assert(ns.Tabs.simlab.add.str == 2, "hammer +10 Str vs axe +8 Str")
+dumpSim("dropped a 2-hander, per second (hat still in the set)")
+assert(ns.Tabs.simlab.SetWeapon() and ns.Tabs.simlab.SetWeapon().speed == 3.4)
+assert(ns.Tabs.simlab.add.str == 19, "hat +17 Str, plus hammer +10 Str vs axe +8 Str")
+assert(ns.Tabs.simlab.add.int == -10 and ns.Tabs.simlab.SetCount() == 2)
 for _, fn in ipairs(HOOKS.ChatEdit_InsertLink) do fn("|Hitem:5|h[Ring]|h") end
-sim.otherSlot._scripts.OnClick()
+assert(ns.Tabs.simlab.set[11] and not ns.Tabs.simlab.set[12], "ring goes in Ring 1")
+sim.slotButtons[11]._scripts.OnClick(nil, "RightButton")
+assert(ns.Tabs.simlab.set[12] and not ns.Tabs.simlab.set[11], "right-click moves it to Ring 2")
 dumpSim("ring, other slot")
+-- a second ring fills the empty Ring 1 (another link: the same link twice
+-- in a row is one click)
+for _, fn in ipairs(HOOKS.ChatEdit_InsertLink) do fn("|Hitem:5:1|h[Ring]|h") end
+assert(ns.Tabs.simlab.set[11] and ns.Tabs.simlab.set[12])
+assert(ns.Tabs.simlab.add.int == 0, "hat -10 Int, two rings +5 Int each")
+-- click a slot: that one item comes out
+sim.slotButtons[1]._scripts.OnClick(nil, "LeftButton")
+assert(not ns.Tabs.simlab.set[1] and ns.Tabs.simlab.add.str == 2, "hat out, hammer stays")
+-- a trinket with effects the addon can't count (Angel 2026-12-08)
+for _, fn in ipairs(HOOKS.ChatEdit_InsertLink) do fn("|Hitem:8|h[Odd Charm]|h") end
+local charm = ns.Tabs.simlab.set[13]
+assert(charm and #charm.notes == 3, "Use:, Chance on hit: and the odd Equip: line are listed")
+assert(ns.Tabs.simlab.add.ap == 0 and ns.Tabs.simlab.add.agi == 6, "Use: attack power is NOT added, +6 Agility is")
+tlines = {}; ns.Tabs.simlab.SlotTooltip(GameTooltip, 13); for _, l in ipairs(tlines) do print("     slot tt: " .. l) end
+tlines = {}; ns.Tabs.simlab.SetTooltip(GameTooltip); for _, l in ipairs(tlines) do print("     set tt: " .. l) end
+dumpSim("charm with a proc")
+assert(sim.setSummary._text:find("not counted"))
+-- a shield while the 2-hander is in: the 2-hander comes out
+for _, fn in ipairs(HOOKS.ChatEdit_InsertLink) do fn("|Hitem:7|h[Shield]|h") end
+assert(ns.Tabs.simlab.set[17] and not ns.Tabs.simlab.set[16] and not ns.Tabs.simlab.SetWeapon())
+-- the 2-hander again: the shield comes out
+for _, fn in ipairs(HOOKS.ChatEdit_InsertLink) do fn("|Hitem:4|h[Big Hammer]|h") end
+assert(ns.Tabs.simlab.set[16] and not ns.Tabs.simlab.set[17])
+-- saved per character
+local savedN = 0
+for _ in pairs(ns.db().simTestSet["Angel-?"] or ns.db().simTestSet["Angel-Forever"] or {}) do savedN = savedN + 1 end
+assert(savedN == ns.Tabs.simlab.SetCount(), "set is saved")
+-- stat tooltip lists the test items
+ns.Tabs.simlab.SetView("stats")
+for _, r in ipairs(sim.list.rows) do
+  if r._shown and r.data.name == "Max mana" then
+    tlines = {}; r.data.tooltip(GameTooltip); for _, l in ipairs(tlines) do print("     mana tt: " .. l) end
+    local found = false
+    for _, l in ipairs(tlines) do if l:find("Test set") then found = true end end
+    assert(found, "stat tooltip lists the test items")
+  end
+end
+ns.Tabs.simlab.SetView("spells")
+-- a two-hander while you wear something in the off hand: it comes off
+do
+  local oldLink, oldTT = GetInventoryItemLink, C_TooltipInfo.GetInventoryItem
+  GetInventoryItemLink = function(u, slot) if slot == 17 then return "|Hitem:7|h[Shield]|h" end return oldLink(u, slot) end
+  C_TooltipInfo.GetInventoryItem = function(u, slot)
+    if slot == 17 then return { lines = { {leftText="Shield"}, {leftText="+3 Strength"}, {leftText="+5 Stamina"} } } end
+    return oldTT(u, slot)
+  end
+  ns.Tabs.simlab.ApplySet()
+  assert(ns.Tabs.simlab.setInfo.off[17], "shield comes off")
+  local strNow = ns.Tabs.simlab.add.str
+  print("str with the shield coming off:", strNow)
+  tlines = {}; ns.Tabs.simlab.SlotTooltip(GameTooltip, 17); for _, l in ipairs(tlines) do print("     off tt: " .. l) end
+  GetInventoryItemLink, C_TooltipInfo.GetInventoryItem = oldLink, oldTT
+  ns.Tabs.simlab.ApplySet()
+  assert(ns.Tabs.simlab.add.str - strNow == 3, "the worn shield's 3 Str left the numbers")
+end
 for _, fn in ipairs(HOOKS.ChatEdit_InsertLink) do fn("|Hitem:6|h[Bag]|h") end
 dumpSim("a bag")
 ns.SimMath.SetTalentPoints("MD", 3)
@@ -452,7 +515,7 @@ ns.db().simStyle = "enh"
 -- Window closed: shift-clicks are ignored
 TheEarthenShrinkFrame:Hide()
 for _, fn in ipairs(HOOKS.ChatEdit_InsertLink) do fn("|Hitem:3|h[Thinking Cap]|h") end
-assert(ns.Tabs.simlab.item == nil, "ignored while closed")
+assert(ns.Tabs.simlab.SetCount() == 0, "ignored while closed")
 
 -- Windfury sound test (the events here are FAKE; the real client is untested)
 SOUNDS = 0
