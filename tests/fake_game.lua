@@ -1317,7 +1317,7 @@ do
   local sawFlip = false
   local fakeTT2 = { AddLine = function() end, AddDoubleLine = function() end }
   for _, r in ipairs(flipRows) do
-    if r.name and r.name:find("Earth slot free") and r.name:find("wins") then sawFlip = true end
+    if r.name and r.name:find("Earth Totem buff adjusts best weapon buff") then sawFlip = true end
     if r.tooltip then r.tooltip(fakeTT2) end
   end
   assert(sawFlip, "orange earth row when the best changes")
@@ -2000,7 +2000,7 @@ do
   local text = {}
   for _, r in ipairs(rows) do text[#text + 1] = (r.header or "") .. " " .. (r.name or "") .. " " .. (r.sub or "") end
   local all = table.concat(text, " | ")
-  assert(all:find("Strength of Earth down") and all:find("Earth slot free") and all:find("change the best buff"), all)
+  assert(all:find("Strength of Earth down") and all:find("Earth Totem buff does not adjust best weapon buff") and all:find("change the best buff"), all)
   assert(not all:find("Burst") and not all:find("Searing") and not all:find("Numbers used"), all)
   local tt = { AddLine = function() end, AddDoubleLine = function() end }
   for _, r in ipairs(rows) do if r.tooltip then r.tooltip(tt) end end

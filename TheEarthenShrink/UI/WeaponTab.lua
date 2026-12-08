@@ -250,20 +250,27 @@ local function earthRow(both)
     if not (w1 and w1.best and w0 and w0.best) then return nil end
     local b0, b1 = w0.best, w1.best
     local sameBuff = b0.row.buff == b1.row.buff
-    local same = sameBuff and b0.choice.key == b1.choice.key
+    local same = sameBuff and b0.choice.key == b1.choice.key   -- same buff AND totem
+    -- Angel (2026-12-08): the row just says it plainly; the why and the
+    -- numbers are in the tooltip.
     local name, sub, color
-    if same then
-        name = "Earth slot free (no Strength of Earth): same best setup"
-        sub = ("%s is still best: +%s DPS (%s less)"):format(SU.Short(b0), f(b0.cell.dps, 1), f(b1.cell.dps - b0.cell.dps, 1))
+    if sameBuff then
+        name = "Earth Totem buff does not adjust best weapon buff"
         color = W.GREEN
     else
-        name = ("|cffff8000Earth slot free (no Strength of Earth): %s wins|r"):format(SU.Short(b0))
-        sub = ("+%s DPS, vs +%s for %s with it"):format(f(b0.cell.dps, 1), f(b1.cell.dps, 1), SU.Short(b1))
+        name = ("|cffff8000Earth Totem buff adjusts best weapon buff: %s without it|r"):format(b0.row.buffName)
     end
     return {
         icon = icon, name = name, nameColor = color, sub = sub, cols = { "", "" },
         tooltip = function(tt)
             tt:AddLine("Strength of Earth Totem", 1, 1, 1)
+            if sameBuff then
+                tt:AddLine(("Its attack power isn't enough to change which buff wins: %s is best with it (+%s DPS) and without it (+%s DPS)."):format(
+                    b1.row.buffName, f(b1.cell.dps, 1), f(b0.cell.dps, 1)), 1, 1, 1, true)
+            else
+                tt:AddLine(("Its attack power changes which buff wins: %s with it (+%s DPS), %s without it (+%s DPS)."):format(
+                    b1.row.buffName, f(b1.cell.dps, 1), b0.row.buffName, f(b0.cell.dps, 1)), 1, 0.5, 0, true)
+            end
             tt:AddLine(("The numbers above count it as down: +%s Strength, which is +%s attack power for a Shaman."):format(f(e.str), f(e.ap)), 1, 0.82, 0, true)
             tt:AddLine("This row shows the best if you use your earth slot for something else. Rockbiter's bonus stays the same, but Windfury's extra attacks grow with your attack power, so Strength of Earth helps Windfury a bit more.", 1, 0.82, 0, true)
             tt:AddLine(" ")
