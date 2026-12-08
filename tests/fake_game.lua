@@ -2760,3 +2760,117 @@ do
   T.Clear(); T.SetView("stats")
   print("v0.40 kit / fight stepper / dodge and parry / racials tests passed")
 end
+
+-- v0.41: Inspect a player who isn't a Shaman (Angel, 2026-12-08): totem
+-- tips, buffs they can give you, their stats, and "Ask for buffs".
+do
+  local IT = ns.Tabs.inspect
+  local page = TheEarthenShrinkFrame.pages.inspect
+  SPELLS[8512] = { name = "Windfury Totem", rank = 1, mana = 95, cast = 0, desc = "x", lvl = 32 }
+  SPELLS[8835] = { name = "Grace of Air Totem", rank = 1, mana = 95, cast = 0, desc = "x", lvl = 42 }
+  SPELLS[5675] = { name = "Mana Spring Totem", rank = 1, mana = 40, cast = 0, desc = "x", lvl = 26 }
+  local oldLine, oldInfo = C_SpellBook.GetSpellBookSkillLineInfo, C_SpellBook.GetSpellBookItemInfo
+  local book = { 77001, 77002, 8512, 8835, 5675 }
+  C_SpellBook.GetSpellBookSkillLineInfo = function() return { itemIndexOffset = 0, numSpellBookItems = #book, name = "Shaman" } end
+  C_SpellBook.GetSpellBookItemInfo = function(i) local id = book[i]; return { spellID = id, name = SPELLS[id].name, subName = "" } end
+  local oldAura = C_UnitAuras.GetAuraDataByIndex
+  C_UnitAuras.GetAuraDataByIndex = function(u, i) if i == 1 then return { name = "Power Word: Fortitude", icon = 1, auraInstanceID = 1 } end end
+  local oldHealth, oldPT = UnitHealthMax, UnitPowerType
+  UnitHealthMax = function() return 3412 end
+  UnitPowerType = function(u) return 0 end
+  local sent
+  C_ChatInfo = C_ChatInfo or {}
+  local oldSend = C_ChatInfo.SendChatMessage
+  C_ChatInfo.SendChatMessage = function(msg, kind, lang, who) sent = { msg, kind, who } end
+
+  local function rowsText()
+    local out = {}
+    for _, r in ipairs(page.list.rows) do
+      if r._shown then out[#out + 1] = r.data.header and ("-- " .. r.data.header) or (r.data.name .. " | " .. tostring(r.cols[2] and r.cols[2]._text)) end
+    end
+    return table.concat(out, "\n")
+  end
+  local function find(name)
+    for _, r in ipairs(page.list.rows) do if r._shown and r.data.name == name then return r end end
+  end
+
+  -- A Mage. Arcane Intellect is ticked; Power Word: Fortitude is mine already but they can't give it anyway.
+  ns.Inspect.profile = ns.Profile.FromGear("target", { name = "Jaina", realm = "Other", level = 50, classFile = "MAGE", className = "Mage" })
+  assert(not ns.Inspect.profile.isShaman)
+  IT.Update(page)
+  dump("inspect")
+  local txt = rowsText()
+  assert(txt:find("Totems that help a Mage"), "mage header")
+  assert(txt:find("Mana Spring Totem"), "mana spring tip")
+  assert(not txt:find("Rockbiter") and not txt:find("Windfury Weapon"), "no weapon buff rows for a Mage")
+  assert(find("Mana Tide Totem").data.dim, "not learned = dim")
+  assert(find("Arcane Intellect").cols[2]._text == "ask", "AI ticked")
+  assert(page.post._text == "Ask for buffs (1)", "button text " .. tostring(page.post._text))
+  assert(page.chips[2].value._text == "Mana Spring Totem", "best totem chip")
+  page.post._scripts.OnClick()
+  assert(sent and sent[2] == "WHISPER" and sent[3] == "Jaina-Other", "whisper sent")
+  assert(sent[1] == "Hi! Could I get Arcane Intellect please? Thank you!", sent[1])
+  -- Untick it: nothing to ask.
+  find("Arcane Intellect").data.onClick(find("Arcane Intellect").data)
+  assert(page.post._text == "Nothing to ask", "unticked")
+  find("Arcane Intellect").data.onClick(find("Arcane Intellect").data)
+  assert(page.post._text == "Ask for buffs (1)", "ticked again")
+
+  -- A Priest: Fortitude I have already, Divine Spirit is asked for.
+  ns.Inspect.profile = ns.Profile.FromGear("target", { name = "Anduin", level = 40, classFile = "PRIEST", className = "Priest" })
+  IT.Update(page)
+  assert(find("Power Word: Fortitude").cols[2]._text == "you have it", "have it")
+  assert(find("Divine Spirit").cols[2]._text == "ask", "DS ask")
+  page.post._scripts.OnClick()
+  assert(sent[1] == "Hi! Could I get Divine Spirit please? Thank you!", sent[1])
+  assert(IT.AskMessage({ "A", "B", "C" }) == "Hi! Could I get A, B and C please? Thank you!")
+
+  -- A level 20 Priest has no Divine Spirit yet.
+  ns.Inspect.profile = ns.Profile.FromGear("target", { name = "Low", level = 20, classFile = "PRIEST", className = "Priest" })
+  IT.Update(page)
+  assert(find("Divine Spirit").cols[2]._text == "needs 30", "level 30")
+
+  -- A Warrior: Windfury first, Battle Shout passive, no mana row, nothing to ask.
+  UnitPowerType = function() return 1 end
+  ns.Inspect.profile = ns.Profile.FromGear("target", { name = "Garrosh", level = 50, classFile = "WARRIOR", className = "Warrior" })
+  IT.Update(page)
+  dump("inspect")
+  assert(page.chips[2].value._text == "Windfury Totem", "warrior best = WF")
+  assert(find("Battle Shout").cols[2]._text == "passive", "shout passive")
+  assert(not find("Mana"), "no mana row for a Warrior")
+  assert(find("Health").cols[2]._text == "3,412", "health")
+  assert(page.post._text == "Nothing to ask")
+
+  -- A Paladin as Melee: only Might is ticked (one Blessing per Paladin).
+  UnitPowerType = function() return 0 end
+  ns.db().simStyle = "enh"
+  ns.Inspect.profile = ns.Profile.FromGear("target", { name = "Uther", level = 50, classFile = "PALADIN", className = "Paladin" })
+  IT.Update(page)
+  assert(find("Blessing of Might").cols[2]._text == "ask" and find("Blessing of Wisdom").cols[2]._text == "-", "might only")
+  ns.db().simStyle = "ele"
+  ns.Inspect.profile = ns.Profile.FromGear("target", { name = "Uther2", level = 50, classFile = "PALADIN", className = "Paladin" })
+  IT.Update(page)
+  assert(find("Blessing of Wisdom").cols[2]._text == "ask" and find("Blessing of Might").cols[2]._text == "-", "wisdom for caster")
+  ns.db().simStyle = nil
+
+  -- The game won't send it: the whisper goes to your chat box.
+  C_ChatInfo.SendChatMessage = function() error("blocked") end
+  local opened
+  local oldOpen = ns.Chat.OpenInChatBox
+  ns.Chat.OpenInChatBox = function(m) opened = m end
+  page.post._scripts.OnClick()
+  assert(opened == "/w Uther2 Hi! Could I get Blessing of Wisdom please? Thank you!", tostring(opened))
+  ns.Chat.OpenInChatBox = oldOpen
+
+  -- Back to a Shaman: weapon buffs and Post to chat as before.
+  ns.Inspect.profile = ns.Profile.FromGear("target", { name = "Kaz", level = 28, classFile = "SHAMAN" })
+  IT.Update(page)
+  assert(page.post._text == "Post to chat" and not page.askMode, "shaman unchanged")
+
+  C_SpellBook.GetSpellBookSkillLineInfo, C_SpellBook.GetSpellBookItemInfo = oldLine, oldInfo
+  C_UnitAuras.GetAuraDataByIndex = oldAura
+  UnitHealthMax, UnitPowerType = oldHealth, oldPT
+  C_ChatInfo.SendChatMessage = oldSend
+  ns.Inspect.profile = nil
+  print("v0.41 inspect other classes tests passed")
+end
