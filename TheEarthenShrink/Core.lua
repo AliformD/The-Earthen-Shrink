@@ -6,7 +6,7 @@
 -- Think of it like a static class in C# that every file can add methods to.
 
 local ADDON, ns = ...
-ns.VERSION = "0.42.0"
+ns.VERSION = "0.43.0"
 
 ---------------------------------------------------------------------------
 -- Small helpers
@@ -298,6 +298,8 @@ SlashCmdList.THEEARTHENSHRINK = function(msg)
         ns.GameCheck.Print()
     elseif msg == "meter" then
         ns.CoefTest.DumpMeter()
+    elseif msg == "log" or msg:match("^log%s") then
+        ns.FightLog.Slash(msg:match("^log%s+(.*)$"))
     elseif msg == "spells" or msg == "weapon" or msg == "inspect" or msg == "totems" or msg == "healing" then
         ns.UI.Show(msg)
         if msg == "inspect" then ns.Inspect.Start("target") end
@@ -338,6 +340,6 @@ SlashCmdList.THEEARTHENSHRINK = function(msg)
     elseif msg == "tuning" then
         ns.Tuning.Print()
     else
-        ns.say("commands: /es (open), /es spells, /es weapon, /es totems, /es tm (Totem mode), /es tm options, /es healing, /es sim, /es test, /es meter, /es changes, /es talents, /es tuning, /es buffs, /es inspect, /es check, /es minimap, /es minimap reset, /es sound, /es sound test, /es totemtest, /es totemtest clear, /es manatest, /es sptooltip on|off, /es swings 50, /es setup, /es aoe 3, /es wastedwarn on|off, /es swing 1.7")
+        ns.say("commands: /es (open), /es spells, /es weapon, /es totems, /es tm (Totem mode), /es tm options, /es healing, /es sim, /es test, /es meter, /es log on|off|last, /es changes, /es talents, /es tuning, /es buffs, /es inspect, /es check, /es minimap, /es minimap reset, /es sound, /es sound test, /es totemtest, /es totemtest clear, /es manatest, /es sptooltip on|off, /es swings 50, /es setup, /es aoe 3, /es wastedwarn on|off, /es swing 1.7")
     end
 end

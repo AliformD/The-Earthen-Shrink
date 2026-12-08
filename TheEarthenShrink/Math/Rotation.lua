@@ -113,6 +113,54 @@ function R.SetHitsPerMin(v, enemy)
     ns.db()[boss and "simHitsBoss" or "simHits"] = math.max(0, math.min(R.HITS_MAX, tonumber(v) or 0))
 end
 
+-- Enemy armor (v0.43.0, Angel 2026-12-08: "the addon's DPS is higher than
+-- my real DPS"). Mobs wear armor, and armor takes a share off PHYSICAL
+-- damage: your weapon swings, Windfury and Rockbiter hits, Windfury Totem's
+-- extra attack and Stormstrike. Spells (shocks, Lightning Bolt, Searing
+-- Totem, Flametongue fire, Lightning Shield) go through untouched.
+-- The number is the share taken off, in %.
+-- A GUESS until measured in
+-- Forever: same level 25%, raid boss 35%. Angel's first meter screenshots
+-- (2026-12-08) had Stormstrikes about 15 to 25% under the character sheet
+-- damage. The fight log (/es log) is there to measure it properly.
+-- db.simArmor = same level, db.simArmorBoss = raid boss.
+R.ARMOR = {
+    same = { default = 25, key = "simArmor" },
+    boss = { default = 35, key = "simArmorBoss" },
+    max = 60, step = 5,
+}
+function R.ArmorCut(q)
+    local boss = (q and q.target or R.Enemy()) == "boss"
+    local a = boss and R.ARMOR.boss or R.ARMOR.same
+    local v = tonumber(ns.db()[a.key]) or a.default
+    return math.max(0, math.min(R.ARMOR.max, v))
+end
+function R.SetArmorCut(v, enemy)
+    local a = (enemy or R.Enemy()) == "boss" and R.ARMOR.boss or R.ARMOR.same
+    ns.db()[a.key] = math.max(0, math.min(R.ARMOR.max, tonumber(v) or a.default))
+end
+-- Is this part physical damage (so armor counts)?
+function R.IsPhysical(p)
+    if p.kind ~= "melee" then return false end
+    if p.key == "imbue" then return p.imbueKey == "WF" or p.imbueKey == "RB" end
+    return true
+end
+
+-- Run in (v0.43.0, Angel 2026-12-08): "I flame shock them from a
+-- distance and run up to them ... maybe one to three seconds, because the
+-- mob runs towards me." Seconds from your first Flame Shock (the fight's
+-- clock starts there) until you can swing. Only the fight sim uses it.
+-- Same level mob: 2 sec to start (0 to 5). Raid boss: 0 (you're already there).
+R.RUN_IN = { default = 2, min = 0, max = 5, step = 0.5, key = "simRunIn" }
+function R.RunIn(q)
+    if (q and q.target or R.Enemy()) == "boss" then return 0 end
+    local v = tonumber(ns.db()[R.RUN_IN.key]) or R.RUN_IN.default
+    return math.max(R.RUN_IN.min, math.min(R.RUN_IN.max, v))
+end
+function R.SetRunIn(v)
+    ns.db()[R.RUN_IN.key] = math.max(R.RUN_IN.min, math.min(R.RUN_IN.max, tonumber(v) or R.RUN_IN.default))
+end
+
 -- Racials that add damage vs one creature type (read from your spell
 -- book): Dwarf Big Game Hunter and Troll Beast Slaying (+5% vs Beasts),
 -- Windshaper Skyborne Elemental Insight (+5% vs Elementals). Counts when the
@@ -439,6 +487,7 @@ local function strikePart(q, out, strike)
         key = "SS", name = "Stormstrike", kind = "melee", icon = rank.icon,
         roll = { land = melee.land, spread = q.weapon.max and (q.weapon.max - q.weapon.min) / 2 / math.max(1, c.normal) or 0 },
         dps = per / every, mana = rank.mana / every, usesMana = true, every = every, gcd = true,
+        cd = cd, resetRate = strike and strike.rate or 0,
         sub = every < cd - 0.05 and ("every %s sec (cooldown resets)"):format(f(every, 1)) or nil,
         lines = {
             ("%s%% weapon damage, %s%% land = %s per use"):format(f(c.pct * 100), f(melee.land * 100), f(per, 1)),
@@ -602,6 +651,10 @@ local function shockParts(q, out)
         out[#out + 1] = {
             key = "FlS", name = "Flame Shock", kind = "spell", icon = fsRank.icon,
             dps = fsc.expected / fsEvery, mana = fsRank.mana / fsEvery, usesMana = true, every = fsEvery, gcd = true,
+            -- For the fight sim: the shared cooldown, how long the burn
+            -- lasts, and the share of the damage that lands right away.
+            cd = cd, dotSec = (fsRank.dmg and fsRank.dmg.dotSec) or 12,
+            instShare = ((fsc.instant or 0) + (fsc.overTime or 0)) > 0 and (fsc.instant or 0) / ((fsc.instant or 0) + (fsc.overTime or 0)) or 1,
             sub = ("once every %s sec (hit + over time)"):format(f(fsEvery)),
             lines = {
                 ("Hit + over time = %s per cast (crits and misses counted)"):format(f(fsc.expected, 1)),
@@ -620,7 +673,7 @@ local function shockParts(q, out)
             out[#out + 1] = {
                 key = "ES", name = "Earth Shock", kind = "spell", icon = esRank.icon,
                 dps = esc.expected * rate, mana = esRank.mana * rate, usesMana = true, every = 1 / rate, gcd = true,
-                per = esc.expected,
+                per = esc.expected, cd = cd,
                 sub = ("every %s sec (the shock cooldown%s)"):format(f(1 / rate, 1), fsEvery and " not used by Flame Shock" or ""),
                 lines = {
                     ("%s per cast (crits and misses counted)"):format(f(esc.expected, 1)),
@@ -1082,8 +1135,22 @@ function totalInner(q, opts)
     -- "+10% damage" buffs (Sayge's Dark Fortune, from the buff kit).
     local dmgPct = q.dmgPct or 0
     res.dmgPct = dmgPct
+    -- Enemy armor on physical damage (v0.43.0).
+    local armor = style.id ~= "resto" and R.ArmorCut(q) or 0
+    res.armor = armor
     local total = 0
     for _, p in ipairs(parts) do
+        -- Everything that multiplies this part after its own math, so the
+        -- fight sim can work back to one cast (p.mult).
+        p.mult = 1
+        if armor > 0 and R.IsPhysical(p) then
+            p.dps = p.dps * (1 - armor / 100)
+            p.mult = p.mult * (1 - armor / 100)
+            if p.lines then table.insert(p.lines, #p.lines, ("Enemy armor: -%s%% (physical damage) |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t guess"):format(f(armor))) end
+        end
+        if beast > 0 and p.kind ~= "heal" then p.mult = p.mult * (1 + beast / 100) end
+        if dmgPct ~= 0 and p.kind ~= "heal" then p.mult = p.mult * (1 + dmgPct / 100) end
+        if p.usesMana then p.mult = p.mult * res.manaFactor end
         if beast > 0 and p.kind ~= "heal" then
             p.dps = p.dps * (1 + beast / 100)
             if p.lines then table.insert(p.lines, #p.lines, ("%s: +%s%% vs %ss"):format(vs and vs.name or "Racial", f(beast), vs and vs.kind or "Beast")) end
