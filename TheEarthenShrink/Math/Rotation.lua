@@ -113,13 +113,18 @@ function R.SetHitsPerMin(v, enemy)
     ns.db()[boss and "simHitsBoss" or "simHits"] = math.max(0, math.min(R.HITS_MAX, tonumber(v) or 0))
 end
 
--- Dwarf racial Big Game Hunter (+5% damage vs Beasts, read from your
--- spell book). Counts when the "Beast" switch is on and the enemy isn't
--- a raid boss. Returns the % (0 = nothing).
+-- Racials that add damage vs one creature type (read from your spell
+-- book): Dwarf Big Game Hunter and Troll Beast Slaying (+5% vs Beasts),
+-- Windshaper Skyborne Elemental Insight (+5% vs Elementals). Counts when the
+-- enemy type switch under the DPS view is on (db.simBeast, its old name)
+-- and the enemy isn't a raid boss. Returns the % (0 = nothing) and the
+-- racial ({ pct, kind, name }).
 function R.BeastBonus(q)
     if not ns.db().simBeast then return 0 end
     if (q and q.target or R.Enemy()) == "boss" then return 0 end
-    return ns.HitCrit and ns.HitCrit.BeastBonus and ns.HitCrit.BeastBonus() or 0
+    if q and q.source == "inspect" then return 0 end   -- your racial, not theirs
+    local v = ns.HitCrit and ns.HitCrit.VsBonus and ns.HitCrit.VsBonus()
+    return v and v.pct or 0, v
 end
 
 ---------------------------------------------------------------------------
@@ -177,7 +182,8 @@ function R.CooldownsOn() return ns.db().simCooldowns == true end
 -- Rage of the Farseer: "Increases your attack speed by 30% for 25 sec."
 -- 3 min cooldown. Returns nil, or { pct, dur, uptime, factor } where
 -- factor = how much faster you swing on average over the whole fight.
--- 🔶 We assume it multiplies with Flurry (30% x 30%). Not tested in game.
+-- ✅ Angel (in game, 2026-12-07): it stacks with Flurry, so the two
+-- multiply.
 function R.Farseer(q, fight)
     if not R.CooldownsOn() then return nil end
     local n = pts(q, "Rage of the Farseer")
@@ -211,6 +217,74 @@ function R.LightningMastery(q, fight)
     return { sec = sec, dur = dur, cd = cd, uptime = math.min(1, up / math.max(1, fight)) }
 end
 
+-- Racial cooldowns (Cooldowns switch on), v0.40.0. From your spell book,
+-- or web guides if it doesn't list them (🔶 not checked in Forever):
+--   Blood Fury (Orc): "+10% attack power and spell power for 15 sec",
+--     2 min cooldown.
+--   Berserking (Troll): "+10% attack and casting speed for 10 sec",
+--     3 min cooldown.
+-- Pressed at the start of the fight and each time they come back, like
+-- the talents above. Returns nil, or { power = { name, pct, spell, dur,
+-- cd, uptime, line }, speed = { name, pct, dur, cd, uptime, factor, line } }.
+local WEB_CD = { ["Blood Fury"] = 120, ["Berserking"] = 180 }
+function R.RacialCooldowns(q, fight)
+    if not R.CooldownsOn() then return nil end
+    if q and q.source == "inspect" then return nil end   -- your racials, not theirs
+    local H = ns.HitCrit
+    local rc = H and H.RacialCooldowns and H.RacialCooldowns() or {}
+    if not (rc.power or rc.speed) then return nil end
+    fight = math.max(1, fight or R.FightSeconds())
+    local T = ns.Tuning
+    local out = {}
+    local function upOf(fx, name)
+        local dur = fx.dur or 10
+        local cd = fx.cd or WEB_CD[name] or 180
+        local up = math.min(1, (T and T.UpSeconds(dur, cd, fight) or dur) / fight)
+        return dur, cd, up
+    end
+    if rc.power then
+        local fx = rc.power.fx
+        local dur, cd, up = upOf(fx, rc.power.name)
+        out.power = { name = rc.power.name, pct = fx.cdPower, spell = fx.cdSpell, dur = dur, cd = cd, uptime = up,
+            web = rc.power.source == "web",
+            line = ("%s: +%s%% attack power%s for %s of the %s sec fight"):format(rc.power.name, f(fx.cdPower),
+                fx.cdSpell and " and spell power" or "", f(math.min(dur, fight)), f(fight)) }
+    end
+    if rc.speed then
+        local fx = rc.speed.fx
+        local dur, cd, up = upOf(fx, rc.speed.name)
+        out.speed = { name = rc.speed.name, pct = fx.cdSpeed, dur = dur, cd = cd, uptime = up, factor = 1 + fx.cdSpeed / 100 * up,
+            web = rc.speed.source == "web",
+            line = ("%s: +%s%% attack and casting speed for %s of the %s sec fight"):format(rc.speed.name, f(fx.cdSpeed),
+                f(math.min(dur, fight)), f(fight)) }
+    end
+    return out
+end
+
+-- Blood Fury on average over the fight: a copy of q with that much more
+-- attack power (and spell power). Damage goes up in a straight line with
+-- attack power, so the average is the same as working out both halves.
+function R.WithPowerCooldown(q, power)
+    if not (power and power.pct and power.uptime > 0) then return q end
+    local share = power.pct / 100 * power.uptime
+    local c = setmetatable({ ap = (q.ap or 0) * (1 + share) }, { __index = q })
+    if power.spell then
+        local sp = {}
+        for school, v in pairs(q.sp or {}) do sp[school] = (tonumber(v) or 0) * (1 + power.spell / 100 * power.uptime) end
+        c.sp = sp
+    end
+    return c
+end
+
+-- Everything that makes you swing faster for a while (Rage of the
+-- Farseer, Berserking), multiplied together. nil if nothing.
+local function speedUpOf(farseer, racial)
+    local sp = racial and racial.speed
+    if not (farseer or sp) then return nil end
+    return { factor = (farseer and farseer.factor or 1) * (sp and sp.factor or 1),
+        lines = { farseer and farseer.line or (sp and sp.line) or "", (farseer and sp) and sp.line or "" } }
+end
+
 ---------------------------------------------------------------------------
 -- How often you Stormstrike
 ---------------------------------------------------------------------------
@@ -241,10 +315,14 @@ function R.StrikeEvery(q)
         - rankNum("Anticipation", realPts(q, "Anticipation"), pat)
     -- Parry: a Shaman only parries with Spirit Weapons. Taken away in the
     -- Stat Lab = no parry. Added in the Stat Lab = 🔶 5% (Classic's base).
-    local parry = q.parry or 0
+    -- parryAdd = parry added in the Stat Lab (the stat weights): it only
+    -- counts if you can parry (v0.40.0).
+    local parryAdd = q.parryAdd or 0
+    local parry = (q.parry or 0) - parryAdd
     local swNow, swReal = pts(q, "Spirit Weapons"), realPts(q, "Spirit Weapons")
     if swNow <= 0 and swReal > 0 then parry = 0 end
     if swNow > 0 and swReal <= 0 and parry <= 0 then parry = 5 end
+    if parry > 0 or swNow > 0 then parry = parry + parryAdd end
     dodge, parry = math.max(0, dodge), math.max(0, parry)
     local hitsPerSec = R.HitsPerMin(q) / 60
     local swing = hitsPerSec > 0 and 1 / hitsPerSec or nil
@@ -263,19 +341,44 @@ end
 --              every = seconds between uses, lines = math for the tooltip,
 --              kind = "melee" / "spell" / "heal" }
 
+-- The weapon buff the mix uses: opts.imbueKey, or (not given) the one
+-- that adds the most on its own.
+local function pickImbue(list, opts)
+    local pick
+    for _, e in ipairs(list) do
+        if e.calc and (e.key == opts.imbueKey or (not opts.imbueKey and not pick)) then pick = e end
+    end
+    return pick
+end
+
+-- Flurry (if you have it): crits make your next swings faster, so crit
+-- also means MORE swings. Windfury's extra attacks (the weapon buff and
+-- Windfury Totem) can crit too, and start Flurry like a swing: the same
+-- rule as the Weapon Buffs tab (v0.40.0). Returns the speed factor (1 =
+-- no Flurry) and the Flurry info (uptime filled in).
+local function flurryWith(q, ctx, pick)
+    local procs = {}
+    if ctx.totem and ctx.totem.chance then procs[#procs + 1] = ctx.totem end
+    local im = pick and pick.key == "WF" and pick.rank and pick.rank.imbue
+    if im and im.chance then procs[#procs + 1] = { chance = im.chance, attacks = im.attacks or 2 } end
+    local factor, fl, up = ns.HitCrit.FlurryFactorWith(q, q.meleeCrit or 0, procs, ctx.land)
+    if fl then fl.uptime = up end
+    return factor, fl, #procs > 0
+end
+
 -- Weapon swings and the weapon buff. imbueKey = the buff to use (so a
 -- stat that changes which buff is best doesn't jump the numbers).
-local function meleeParts(q, opts, out, farseer)
+-- speedUp = { factor, lines }: big cooldowns that make you swing faster
+-- (Rage of the Farseer, Berserking), when the Cooldowns switch is on.
+local function meleeParts(q, opts, out, speedUp)
     local IM = ns.ImbueMath
     if not (q.weapon and q.weapon.min and q.weapon.speed and q.weapon.speed > 0) then return end
     local list = IM.Compare(q)
     local ctx = IM.lastCtx
     if not ctx then return end
-    -- Flurry (if you have it): crits make your next swings faster, so crit
-    -- also means MORE swings. 1 = no Flurry. Rage of the Farseer (when the
-    -- Cooldowns switch is on) makes them faster again.
-    local flurry, fl = ns.HitCrit.FlurryFactor(q)
-    flurry = flurry * (farseer and farseer.factor or 1)
+    local pick = pickImbue(list, opts)
+    local flurry0, fl, withExtra = flurryWith(q, ctx, pick)
+    local flurry = flurry0 * (speedUp and speedUp.factor or 1)
     local swingDps = ctx.base / q.weapon.speed * flurry
     -- For the fight sim (Math/FightSim.lua): a real swing comes every
     -- speed ÷ Flurry sec, and its damage moves around in the weapon's range.
@@ -292,16 +395,14 @@ local function meleeParts(q, opts, out, farseer)
             ("One swing every %s sec, %s%% land, crits counted"):format(f(q.weapon.speed, 2), f(ctx.land * 100)),
             ctx.totem and "Includes Windfury Totem" or "",
             ctx.ftTotem and "Includes Flametongue Totem fire on each hit" or "",
-            fl and ("Flurry %d: +%s%% speed, on %s%% of the time = %s× swings%s"):format(fl.points, f(fl.pct),
-                f(fl.uptime * 100), f(ns.HitCrit.FlurryFactor(q), 3), fl.fromText and "" or " |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t") or "",
-            farseer and farseer.line or "",
+            fl and ("Flurry %d: +%s%% speed, on %s%% of the time = %s× swings%s%s"):format(fl.points, f(fl.pct),
+                f(fl.uptime * 100), f(flurry0, 3), withExtra and " (Windfury extra attacks can crit too)" or "",
+                fl.fromText and "" or " |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t") or "",
+            speedUp and speedUp.lines[1] or "",
+            speedUp and speedUp.lines[2] or "",
             { "DPS", f(swingDps, 1) },
         },
     }
-    local pick
-    for _, e in ipairs(list) do
-        if e.calc and (e.key == opts.imbueKey or (not opts.imbueKey and not pick)) then pick = e end
-    end
     if pick then
         -- Sim: Windfury only goes off on some swings (its chance); the
         -- others add to every swing. Flametongue's fire crits like a spell.
@@ -366,22 +467,19 @@ end
 -- buff lasts 30 sec), so over many fights it averages out to this.
 -- 🔶 "based on weapon speed": we use the % as the chance per hit. Not
 -- tested in game yet (count your stacks in one minute of fighting).
-local function meleeHitsPerSec(q, opts, farseer, strike)
+local function meleeHitsPerSec(q, opts, speedUp, strike)
     local w = q.weapon
     if not (w and w.min and w.speed and w.speed > 0) then return 0 end
     local IM = ns.ImbueMath
     local list = IM.Compare(q)
     local ctx = IM.lastCtx
     if not ctx then return 0 end
-    local speed = ns.HitCrit.FlurryFactor(q) * (farseer and farseer.factor or 1)
+    local pick = pickImbue(list, opts)
+    local speed = flurryWith(q, ctx, pick) * (speedUp and speedUp.factor or 1)
     local swings = speed / w.speed
     -- Extra attacks per swing (Windfury Totem, Windfury Weapon).
     local extra = 0
     if ctx.totem and ctx.totem.chance then extra = extra + ctx.land * ctx.totem.chance / 100 * (ctx.totem.attacks or 1) end
-    local pick
-    for _, e in ipairs(list) do
-        if e.calc and (e.key == opts.imbueKey or (not opts.imbueKey and not pick)) then pick = e end
-    end
     local im = pick and pick.key == "WF" and pick.rank and pick.rank.imbue
     if im and im.chance then extra = extra + ctx.land * im.chance / 100 * (im.attacks or 2) end
     local hits = swings * ctx.land * (1 + extra)
@@ -412,12 +510,12 @@ function R.MaelstromBolt(q)
         bonus = bonus, dmgPerStack = dmgPerStack, rank = rank, calc = c }
 end
 
-local function maelstromPart(q, out, opts, farseer, strike)
+local function maelstromPart(q, out, opts, speedUp, strike)
     local mw = R.MaelstromBolt(q)
     if not mw then return nil end
     local n, chance, perStack, stacks, rank, c = mw.points, mw.chance, mw.perStack, mw.stacks, mw.rank, mw.calc
     local per = mw.per
-    local hits, swings, extra = meleeHitsPerSec(q, opts, farseer, strike)
+    local hits, swings, extra = meleeHitsPerSec(q, opts, speedUp, strike)
     if hits <= 0 then return nil end
     local stackRate = hits * chance / 100
     local every = stacks / stackRate
@@ -694,7 +792,7 @@ end
 
 -- Lightning Bolt in all the time the other spells leave free (and Chain
 -- Lightning every time its cooldown is up, see above).
-local function boltPart(q, out, opts)
+local function boltPart(q, out, opts, castUp)
     local spell, rank = ns.RANKS_BY_KEY.LB, best("LB", q)
     local c = rank and ns.SpellMath.Calc(spell, rank, q)
     if not c then return end
@@ -721,6 +819,12 @@ local function boltPart(q, out, opts)
     local lbLM = math.max(0, free - clLM * (cl and cl.time or 0)) / lbFast
     local rate = (1 - u) * lbNormal + u * lbLM
     local avgTime = rate > 0 and ((1 - u) * lbNormal * c.time + u * lbLM * lbFast) / rate or c.time
+    -- Berserking (Troll, Cooldowns switch): faster casts while it's up, so
+    -- more bolts in the same free time.
+    if castUp and castUp.factor then
+        rate = rate * castUp.factor
+        avgTime = avgTime / castUp.factor
+    end
     local lmLine = ""
     if lm then
         lmLine = ("Lightning Mastery: %s sec faster casts for %s%% of the fight = %s sec on average"):format(f(lm.sec, 1), f(lm.uptime * 100), f(avgTime, 2))
@@ -755,6 +859,7 @@ local function boltPart(q, out, opts)
         lines = {
             ("%s per cast, %s sec cast"):format(f(c.expected, 1), f(c.time, 1)),
             lmLine,
+            castUp and castUp.line or "",
             ("Cast in %s%% of your time"):format(f(shareLB * 100)),
             { "DPS", f(c.expected * rate, 1) },
         },
@@ -865,18 +970,49 @@ end
 ---------------------------------------------------------------------------
 
 -- q = a profile (your real one, or one with the Stat Lab changes).
--- opts.imbueKey = which weapon buff to count (nil = the best one).
+-- opts.imbueKey = which weapon buff to count (nil = the best one on its own).
+-- opts.setup = { buff = "WF", totem = "WFT" / "FTT" / "none" }: the weapon
+--   buff AND its Air/Fire buff totem (v0.40.0, the Stat Lab: the Weapon
+--   Buffs tab's best setup, or the one you picked). The totem is counted in
+--   your swings (Windfury Totem's extra attacks, Flametongue Totem's fire).
+--   Flametongue Totem is a Fire totem, so it takes Searing Totem's place.
 -- Returns { total, parts, unit, manaNeed, manaHave, manaFactor, style }.
+local TOTEM_FLAG = { WFT = "wfTotem", FTT = "ftTotem" }
+local totalInner
 function R.Total(q, opts)
     opts = opts or {}
+    local setup = opts.setup
+    if not setup then return totalInner(q, opts) end
+    -- A copy, so the caller's opts don't change.
+    local o = {}
+    for k, v in pairs(opts) do o[k] = v end
+    if setup.buff and setup.buff ~= "none" then o.imbueKey = setup.buff end
+    if setup.totem == "FTT" and not o.fireTotem then o.fireTotem = "FTT" end
+    local IM = ns.ImbueMath
+    local prev = IM.override
+    local flag = TOTEM_FLAG[setup.totem]
+    IM.override = flag and { [flag] = true } or nil
+    local ok, res = pcall(totalInner, q, o)
+    IM.override = prev
+    if not ok then error(res, 0) end
+    res.setup = setup
+    return res
+end
+
+function totalInner(q, opts)
     local style = opts.style or R.Style()
     local parts = {}
     local dev, farseer, strike, maelstrom, strikeBuff
+    -- Racial cooldowns (Cooldowns switch): Blood Fury = more attack and
+    -- spell power for the whole mix, Berserking = faster swings and casts.
+    local racialCd = style.id ~= "resto" and R.RacialCooldowns(q, opts.fight or R.FightSeconds()) or nil
+    if racialCd and racialCd.power then q = R.WithPowerCooldown(q, racialCd.power) end
     if style.id == "enh" then
         -- Spells first: Elemental Devastation turns their crits into melee
         -- crit, so the swings need to know how often you crit with spells.
         local fightLen = opts.fight or R.FightSeconds()
         farseer = R.Farseer(q, fightLen)
+        local speedUp = speedUpOf(farseer, racialCd)
         strike = R.StrikeEvery(q)
         local spells = {}
         shockParts(q, spells)
@@ -884,10 +1020,10 @@ function R.Total(q, opts)
         totemPart(q, spells, opts)
         -- Free Lightning Bolts from Maelstrom Weapon (needs your melee
         -- speed, so it's worked out with your crit before Devastation).
-        maelstrom = maelstromPart(q, spells, opts, farseer, strike)
+        maelstrom = maelstromPart(q, spells, opts, speedUp, strike)
         local qm
         qm, dev = R.Devastation(q, spells)
-        meleeParts(qm, opts, parts, farseer)
+        meleeParts(qm, opts, parts, speedUp)
         strikePart(qm, parts, strike)
         for _, p in ipairs(spells) do parts[#parts + 1] = p end
         if dev and parts[1] and parts[1].key == "melee" then
@@ -898,7 +1034,7 @@ function R.Total(q, opts)
         shockParts(q, parts)
         if R.ShieldChoice(q, style) == "lightning" then shieldPart(q, parts, opts) end
         totemPart(q, parts, opts)
-        boltPart(q, parts, opts)
+        boltPart(q, parts, opts, racialCd and racialCd.speed)
     else
         healPart(q, parts)
     end
@@ -914,7 +1050,7 @@ function R.Total(q, opts)
     local perSec = 0
     for _, p in ipairs(parts) do perSec = perSec + (p.mana or 0) end
     local res = { parts = parts, unit = style.unit, style = style, fight = fight, devastation = dev, focus = focus, water = water,
-        farseer = farseer, strike = strike, maelstrom = maelstrom, strikeBuff = strikeBuff }
+        farseer = farseer, strike = strike, maelstrom = maelstrom, strikeBuff = strikeBuff, racialCd = racialCd }
     local regen = ns.SimMath and ns.SimMath.CombatRegen(q) or { share = 0, from = {} }
     res.regenInfo = regen
     res.regen = regen.perSec or 0
@@ -939,9 +1075,10 @@ function R.Total(q, opts)
     if net > 1e-9 then
         res.oom = (res.manaBar + (res.tide and res.tide.net or 0)) / net
     end
-    -- Big Game Hunter (Dwarf): more damage vs Beasts, on every damage part.
-    local beast = R.BeastBonus(q)
-    res.beast = beast
+    -- Big Game Hunter (Dwarf), Beast Slaying (Troll), Elemental Insight
+    -- (Skyborne): more damage vs one creature type, on every damage part.
+    local beast, vs = R.BeastBonus(q)
+    res.beast, res.vs = beast, vs
     -- "+10% damage" buffs (Sayge's Dark Fortune, from the buff kit).
     local dmgPct = q.dmgPct or 0
     res.dmgPct = dmgPct
@@ -949,7 +1086,7 @@ function R.Total(q, opts)
     for _, p in ipairs(parts) do
         if beast > 0 and p.kind ~= "heal" then
             p.dps = p.dps * (1 + beast / 100)
-            if p.lines then table.insert(p.lines, #p.lines, ("Big Game Hunter: +%s%% vs Beasts"):format(f(beast))) end
+            if p.lines then table.insert(p.lines, #p.lines, ("%s: +%s%% vs %ss"):format(vs and vs.name or "Racial", f(beast), vs and vs.kind or "Beast")) end
         end
         if dmgPct ~= 0 and p.kind ~= "heal" then
             p.dps = p.dps * (1 + dmgPct / 100)
@@ -989,6 +1126,14 @@ R.WEIGHTS = {
       icon = "Interface\\Icons\\Ability_Marksmanship" },
     { key = "wdps", label = "Weapon DPS",      step = 2,  pawn = "Dps",
       icon = "Interface\\Icons\\INV_Sword_04" },
+    -- Dodge and parry (v0.40.0, Angel): damage stats for a Shaman with
+    -- Improved Stormstrike, because each one can reset Stormstrike. Only
+    -- when something hits you (the Hits on you slider). 🔶 Pawn names from
+    -- its Classic-era format, not checked in Forever.
+    { key = "dodge", label = "Dodge (per 1%)", step = 1, pawn = "DodgeRating", percent = true,
+      icon = "Interface\\Icons\\Ability_Rogue_Feint" },
+    { key = "parry", label = "Parry (per 1%)", step = 1, pawn = "ParryRating", percent = true,
+      icon = "Interface\\Icons\\Ability_Parry" },
     -- Spirit: only counts when mana runs short in a fight, and then only
     -- the part of your regen that keeps going while you fight.
     { key = "spi",  label = "Spirit",          step = 10, pawn = "Spirit",
@@ -1009,17 +1154,19 @@ end
 -- "main stat" units (Strength for melee, Spell Power for casters, Healing
 -- for healers).
 -- p = your real profile, add = the Stat Lab sliders (weights are measured
--- WITH your changes), opts = Stat Lab options (talents, tried weapon).
+-- WITH your changes), opts = Stat Lab options (talents, tried weapon),
+-- setup = the weapon buff + totem to use (see R.Total), nil = the best
+-- weapon buff on its own.
 -- Returns { rows = { [key] = { gain, weight, ... } }, base, style, total }.
-function R.Weights(p, add, opts)
+function R.Weights(p, add, opts, setup)
     local style = R.Style()
     local q = ns.SimMath.Apply(p, add or {}, opts)
-    local now = R.Total(q, { style = style })
+    local now = R.Total(q, { style = style, setup = setup })
     -- Keep the same weapon buff for every test, so a buff switch doesn't
     -- make one stat look huge.
     local imbueKey
     for _, part in ipairs(now.parts) do if part.imbueKey then imbueKey = part.imbueKey end end
-    local topts = { style = style, imbueKey = imbueKey }
+    local topts = { style = style, imbueKey = imbueKey, setup = setup }
     local base = R.Total(q, topts).total
 
     local out = { rows = {}, style = style, total = base, now = now }

@@ -452,6 +452,86 @@ end
 -- The slider starts at 0 (= your real stats). Left of the middle line takes
 -- stats away, right adds them. The coloured bar shows how far from 0 you are.
 
+-- A small "Label [-] value [+]" stepper with no slider bar (v0.40.0,
+-- Angel: the Fight length bar was too small to use; its knob was wider
+-- than the bar, so it seemed to move the wrong way). The mouse wheel works
+-- anywhere on it. Same calls as StatSlider: Set(v, notify), Get(),
+-- SetRange(lo, hi), and opts.step can change later.
+-- opts: label, min, max, step, format = fn(v), onChange = fn(v),
+-- tooltip = fn(tt), labelWidth, valueWidth.
+function W.Stepper(parent, opts)
+    local row = CreateFrame("Frame", nil, parent)
+    local lw, vw = opts.labelWidth or 30, opts.valueWidth or 46
+    row:SetSize(lw + 2 + 20 + 2 + vw + 2 + 20, 22)
+    row.label = W.OneLine(W.Text(row, "GameFontNormalSmall", nil, "LEFT"))
+    row.label:SetText(opts.label)
+    row.label:SetPoint("LEFT", 0, 0)
+    row.label:SetWidth(lw)
+    local function stepButton(text)
+        local b = W.Create("Button", nil, row, { "UIPanelButtonTemplate" })
+        b:SetSize(20, 18)
+        b:SetText(text)
+        return b
+    end
+    row.minus = stepButton("-")
+    row.minus:SetPoint("LEFT", row.label, "RIGHT", 2, 0)
+    row.value = W.OneLine(W.Text(row, "GameFontHighlight", nil, "CENTER"))
+    row.value:SetPoint("LEFT", row.minus, "RIGHT", 2, 0)
+    row.value:SetWidth(vw)
+    row.plus = stepButton("+")
+    row.plus:SetPoint("LEFT", row.value, "RIGHT", 2, 0)
+
+    local value = opts.min
+    local function show(v)
+        row.value:SetText(opts.format and opts.format(v) or ns.fmt(v))
+        if v <= opts.min then row.minus:Disable() else row.minus:Enable() end
+        if v >= opts.max then row.plus:Disable() else row.plus:Enable() end
+    end
+    function row:Get() return value end
+    -- notify = true runs onChange (a click); false is for code setting it.
+    local function clamp(v)
+        local step = opts.step or 1
+        v = math.floor((tonumber(v) or opts.min) / step + 0.5) * step
+        return math.max(opts.min, math.min(opts.max, v))
+    end
+    function row:Set(v, notify)
+        value = clamp(v)
+        show(value)
+        if notify and opts.onChange then opts.onChange(value) end
+    end
+    function row:SetRange(lo, hi)
+        opts.min, opts.max = lo, hi
+        row:Set(value, false)
+    end
+    -- One step up or down (nothing happens at the ends).
+    local function nudge(d)
+        local v = clamp(value + d * (opts.step or 1))
+        if v ~= value then row:Set(v, true) end
+    end
+    row.minus:SetScript("OnClick", function() nudge(-1) end)
+    row.plus:SetScript("OnClick", function() nudge(1) end)
+    row:EnableMouse(true)
+    row:EnableMouseWheel(true)
+    row:SetScript("OnMouseWheel", function(_, delta) nudge(delta > 0 and 1 or -1) end)
+    if opts.tooltip then
+        local function enter(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            opts.tooltip(GameTooltip)
+            GameTooltip:AddLine("Click - and + or use the mouse wheel.", 0.6, 0.6, 0.6, true)
+            GameTooltip:Show()
+        end
+        row:SetScript("OnEnter", enter)
+        row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        for _, b in ipairs({ row.minus, row.plus }) do
+            if b.SetMotionScriptsWhileDisabled then b:SetMotionScriptsWhileDisabled(true) end
+            b:SetScript("OnEnter", enter)
+            b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        end
+    end
+    show(value)
+    return row
+end
+
 function W.StatSlider(parent, width, opts)
     local row = CreateFrame("Frame", nil, parent)
     local compact = opts.compact

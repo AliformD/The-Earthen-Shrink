@@ -320,26 +320,74 @@ dumpSim("a bag")
 ns.SimMath.SetTalentPoints("MD", 3)
 sim.clear._scripts.OnClick()
 dumpSim("cleared")
--- Weapon buff view: does a lot of spell power make Flametongue the best?
-ns.Tabs.simlab.SetView("weapon")
-ns.ImbueMath.RULES.ftCoef = 0.5
-dumpSim("weapon view, ftcoef 0.5")
-local function bestRow()
-  for _, r in ipairs(sim.list.rows) do if r._shown and r.data.name and (r.data.name:find("^New best: ") or r.data.name:find("^Best: ")) then return r.data.name end end
+-- v0.40.0: the Stat Lab's weapon buff is the Weapon Buffs tab's best
+-- setup (buff + totem, Strength of Earth down), and the picker under the
+-- DPS view goes Windfury, Rockbiter, Flametongue, Frostbrand, best.
+do
+  local T, SU, Ro = ns.Tabs.simlab, ns.Setup, ns.Rotation
+  ns.db().simStyle = "enh"
+  ns.db().simView = "weapon"   -- saved from v0.39: the Buffs view is gone
+  assert(T.View() == "stats", "no more Buffs view")
+  for _, b in pairs(sim.viewButtons) do assert(b ~= nil) end
+  local nViews = 0
+  for _ in pairs(sim.viewButtons) do nViews = nViews + 1 end
+  assert(nViews == 5, "five views")
+  T.SetView("total")
+  local both = SU.CompareEarth(ns.Profile.Player())
+  local set = both.with or both.without
+  assert(T.setup and set.best and T.setup.buff == set.best.row.buff and T.setup.totem == set.best.choice.key,
+    "Stat Lab uses the Weapon Buffs tab's best: " .. tostring(T.setup and T.setup.short))
+  print("best setup:", T.setup.short, "+" .. T.setup.dps)
+  dumpSim("DPS view, the Weapon Buffs tab's best setup")
+  -- The DPS view counts that buff (and its totem) in the swings.
+  local res = Ro.Total(T.lastQ, { style = Ro.Style(), setup = T.setup })
+  local imbue
+  for _, part in ipairs(res.parts) do if part.key == "imbue" then imbue = part end end
+  assert(imbue and imbue.imbueKey == T.setup.buff, "the picked buff is in the mix")
+  assert(ns.ImbueMath.override == nil, "totem switch put back")
+  -- The button under the DPS view.
+  local wbtn = sim.mixButtons[1]
+  assert(wbtn.entry and wbtn.entry.weapon and wbtn._text:find("^Best: "), tostring(wbtn._text))
+  local seen = {}
+  for i = 1, 4 do
+    wbtn._scripts.OnClick(wbtn)
+    local pick = ns.db().weaponPick
+    seen[#seen + 1] = pick
+    assert(T.setup.buff == pick and T.setup.picked, "picked " .. tostring(pick))
+    tlines = {}; wbtn.entry.tip(GameTooltip)
+  end
+  assert(table.concat(seen, ",") == "WF,RB,FT,FB", table.concat(seen, ","))
+  for _, l in ipairs(tlines) do print("     tt: " .. l) end
+  wbtn._scripts.OnClick(wbtn)
+  assert(ns.db().weaponPick == nil and not T.setup.picked, "back to the best")
+  -- A picked buff is used by the Weights and Stats views too.
+  ns.db().weaponPick = "RB"
+  T.SetView("weights")
+  assert(T.setup.buff == "RB" and T.lastWeights.now.setup and T.lastWeights.now.setup.buff == "RB", "weights use the pick")
+  T.SetView("stats")
+  local wrow
+  for _, r in ipairs(sim.list.rows) do if r._shown and r.data.name == "Weapon buff" then wrow = r end end
+  assert(wrow and wrow.sub._text:find("Rockbiter"), "stats view shows the weapon buff")
+  ns.db().weaponPick = nil
+  T.Update(T.page)
+  -- Flametongue Totem is a Fire totem: no Searing Totem with it.
+  local me = ns.Profile.Player()
+  local function has(r, key) for _, part in ipairs(r.parts) do if part.key == key then return part end end end
+  local plain = Ro.Total(me, { style = Ro.STYLE_BY_ID.enh })
+  local withFTT = Ro.Total(me, { style = Ro.STYLE_BY_ID.enh, setup = { buff = "WF", totem = "FTT" } })
+  local withWFT = Ro.Total(me, { style = Ro.STYLE_BY_ID.enh, setup = { buff = "WF", totem = "WFT" } })
+  assert(has(plain, "ST") and not has(withFTT, "ST") and has(withWFT, "ST"), "FT Totem replaces Searing")
+  local m1, m2 = has(plain, "melee"), has(withWFT, "melee")
+  assert(m2.dps > m1.dps, "Windfury Totem's extra attacks are in the swings")
+  local found
+  for _, l in ipairs(m2.lines) do if l == "Includes Windfury Totem" then found = true end end
+  assert(found, "says it")
+  assert(ns.ImbueMath.override == nil)
+  print("v0.40 weapon setup tests passed")
 end
-print("best:", bestRow())
-local need
-for _, r in ipairs(sim.list.rows) do
-  if r._shown and r.data.name == "Flametongue Weapon" and r.sub._text:find("Beats") then need = tonumber((r.cols[3]._text:gsub("[+,]", ""))) end
-end
-print("Flametongue needs +", need, "spell power")
-assert(need and need > 0, "should say how much spell power Flametongue needs")
-sim.sliders.sp:Set(math.min(150, need + 1), true)
-dumpSim("weapon view, + spell power")
-if need + 1 <= 150 then assert(bestRow():find("Flametongue"), "Flametongue should be best now") end
 -- Flametongue Totem in group: Windfury's extra attacks get the totem fire
 ns.ImbueMath.override = { ftTotem = true }
-dumpSim("weapon view, Flametongue Totem on")
+dumpSim("Flametongue Totem on")
 ns.ImbueMath.override = nil
 ns.ImbueMath.RULES.ftCoef = 0.1
 sim.clear._scripts.OnClick()
@@ -643,14 +691,31 @@ assert(math.abs(q0.sp.Nature - p0.sp.Nature - 15) < 1e-9 and math.abs(q0.healing
 -- Mental Dexterity: 100% split over 3 points (patch rule) -> 2 points = 0.667 AP per Int
 local q1 = ns.SimMath.Apply(p0, { int = 30 }, { mentalDex = 2 })
 assert(math.abs(q1.ap - p0.ap - 20) < 1e-9, "2 points of MD: 30 Int = 20 AP")
--- Test another build with the slider, then go back to real (Melee rows: 1 = MD, 2 = MQ)
+-- Test another build with the slider, then go back to real. v0.40.0:
+-- the 4 rows under the sliders are gone; the Talents list (left box,
+-- Talents) has every talent and the Real button.
+function TalentListRow(name)
+  local S = ns.SimMath
+  ns.db().simLeftMode = "talents"
+  local idx
+  for i, n in ipairs(S.SpecTalents()) do if n == name then idx = i end end
+  assert(idx, "talent in the list: " .. name)
+  sim.talentOffset = idx - 1
+  ns.Tabs.simlab.Update(sim)
+  local row = sim.talentList[idx - sim.talentOffset]
+  assert(row and row._shown and row.label._text == name, "row for " .. name)
+  return row
+end
 ns.UI.Update()
-sim.talents[2]:Set(2, true)  -- (the fake slider has no memory, so set it directly)
+assert(sim.talents == nil and sim.talentReset == nil, "no talent rows under the sliders")
+TalentListRow("Mental Quickness"):Set(2, true)  -- (the fake slider has no memory, so set it directly)
 assert(ns.SimMath.Talent("MQ").points == 2 and ns.SimMath.Talent("MQ").changed)
-assert(sim.talents[2].value._text:find("2/2"), "shows 2/2")
-sim.talents[1].check:SetChecked(false); sim.talents[1].check._scripts.OnClick(sim.talents[1].check)
+assert(TalentListRow("Mental Quickness").value._text:find("2/2"), "shows 2/2")
+local mdRow = TalentListRow("Mental Dexterity")
+mdRow.check:SetChecked(false); mdRow.check._scripts.OnClick(mdRow.check)
 assert(ns.SimMath.Talent("MD").points == 0)
-sim.talentReset._scripts.OnClick()
+sim.talentListReal._scripts.OnClick()
+ns.db().simLeftMode, sim.talentOffset = "stats", 0
 assert(ns.SimMath.Talent("MQ").points == 1 and ns.SimMath.Talent("MD").points == 2, "Real = back to your talents")
 dumpSim("talents read from the game")
 print("mental quickness tests passed")
@@ -2081,22 +2146,24 @@ do
     print("(fake character has no Chain Lightning rank; skipped)")
   end
 
-  -- The left talent rows follow the play style.
+  -- The Talents list follows the play style.
   local T = ns.Tabs.simlab
   ns.db().simStyle = "ele"
   ns.UI.Update()
   T.Update(T.page)
-  assert(sim.talents[1].label._text == "Concussion" and sim.talents[4].label._text == "Elemental Fury", sim.talents[1].label._text)
-  sim.talents[2]:Set(1, true)
+  local cot = TalentListRow("Call of Thunder")
+  cot:Set(1, true)
   assert(S.AnyTalent("Call of Thunder").points == 1 and S.AnyTalentChanged(), "try Call of Thunder")
-  sim.talents[2].check:SetChecked(false); sim.talents[2].check._scripts.OnClick(sim.talents[2].check)
+  cot = TalentListRow("Call of Thunder")
+  cot.check:SetChecked(false); cot.check._scripts.OnClick(cot.check)
   assert(S.AnyTalent("Call of Thunder").points == 0)
-  sim.talentReset._scripts.OnClick()
+  sim.talentListReal._scripts.OnClick()
   assert(not S.AnyTalentChanged(), "Real")
   ns.db().simStyle = "resto"
   ns.UI.Update()
   T.Update(T.page)
-  assert(sim.talents[4].label._text == "Water Shield")
+  assert(TalentListRow("Water Shield"), "Water Shield in the Healer list")
+  ns.db().simLeftMode, sim.talentOffset = "stats", 0
   T.SetView("total")
   ns.db().simStyle = "ele"
   ns.UI.Update()
@@ -2504,3 +2571,192 @@ do
   print("v0.39 fight sim / buff kit tests passed")
 end
 
+
+-- v0.40.0: kit presets and Clear, fight stepper, dodge and parry as damage
+-- stats, racials for every Shaman race, the Cooldowns tooltip.
+do
+  local T, S, Ro, H, B = ns.Tabs.simlab, ns.SimMath, ns.Rotation, ns.HitCrit, ns.BuffMath
+  local function kitIds()
+    local ids = {}
+    for id in pairs(ns.db().kit) do ids[#ids + 1] = id end
+    table.sort(ids)
+    return table.concat(ids, ",")
+  end
+  -- Solo: only your own Strength of Earth (level 30 has it), no food.
+  B.KitPreset("solo", "enh"); assert(kitIds() == "soe", "solo melee: " .. kitIds())
+  -- Caster: Grace of Air instead, once your level has it (level 42).
+  B.KitPreset("solo", "ele")
+  local goaAt30 = ns.SpellData.Best("GOA", 30) ~= nil
+  assert(kitIds() == (goaAt30 and "goa" or ""), "solo caster at 30: " .. kitIds())
+  local oldLevel = UnitLevel
+  SPELLS[8835] = { name = "Grace of Air Totem", rank = 1, mana = 155, cast = 0, desc = "Summons a Grace of Air Totem that increases the agility of party members within 20 yards by 43. Lasts 2 min.", lvl = 42 }
+  ns.SpellData.Rebuild()
+  UnitLevel = function(u) return 50 end
+  B.KitPreset("solo", "ele"); assert(kitIds() == "goa", "solo caster at 50: " .. kitIds())
+  SPELLS[8835] = nil
+  ns.SpellData.Rebuild()
+  UnitLevel = function(u) return 12 end
+  B.KitPreset("solo", "enh"); assert(kitIds() == "", "no Strength of Earth before you learn it: " .. kitIds())
+  UnitLevel = oldLevel
+  -- Dungeon: no elixirs, no food.
+  B.KitPreset("dungeon", "enh")
+  assert(kitIds() == "ai,bom,motw,shout,soe", "dungeon melee: " .. kitIds())
+  B.KitPreset("dungeon", "ele")
+  assert(kitIds() == "ai,motw", "dungeon caster: " .. kitIds())
+  -- A kit set with an old preset is set again with the new rules once;
+  -- one changed by hand stays as it is.
+  ns.db().kit, ns.db().kitPreset, ns.db().kitRules = { giants = true, foodstr = true, soe = true }, "dungeon", nil
+  B.KitState("enh"); assert(not ns.db().kit.giants and not ns.db().kit.foodstr and ns.db().kit.soe, "old dungeon kit updated")
+  ns.db().kit, ns.db().kitPreset, ns.db().kitRules = { giants = true }, nil, nil
+  B.KitState("enh"); assert(ns.db().kit.giants, "hand-made kit kept")
+  -- Clear: every buff off, Strength of Earth too.
+  ns.db().simStyle = "enh"
+  T.SetBuffs("kit")
+  assert(sim.kitPresets.clear, "Clear button")
+  sim.kitPresets.solo._scripts.OnClick()
+  sim.kitPresets.clear._scripts.OnClick()
+  assert(kitIds() == "" and ns.db().kitPreset == "clear" and ns.db().simBuffs == "kit", "Clear")
+  tlines = {}; sim.kitPresets.clear._scripts.OnEnter(sim.kitPresets.clear)
+  assert(table.concat(tlines, "\n"):find("Strength of Earth too"), "Clear tooltip")
+  ns.db().simBuffs, ns.db().simLeftMode, ns.db().kit, ns.db().kitPreset = "with", "stats", nil, nil
+
+  -- Fight length: Fight [-] 2:00 [+], no slider bar.
+  T.SetTarget("same")
+  assert(sim.fight.slider == nil and sim.fight.minus and sim.fight.plus, "a stepper, not a slider")
+  sim.fight:Set(30, true); assert(Ro.FightSeconds() == 30)
+  sim.fight.plus._scripts.OnClick(); assert(Ro.FightSeconds() == 35, "+ is one step (5 sec)")
+  sim.fight.minus._scripts.OnClick(); sim.fight.minus._scripts.OnClick(); assert(Ro.FightSeconds() == 25, "- twice")
+  sim.fight._scripts.OnMouseWheel(sim.fight, 1); assert(Ro.FightSeconds() == 30, "mouse wheel up")
+  sim.fight:Set(60, true); sim.fight.plus._scripts.OnClick(); assert(Ro.FightSeconds() == 60, "stops at 1 min")
+  assert(sim.fight.value._text == "1 min", sim.fight.value._text)
+  T.SetTarget("boss"); assert(sim.fight.fightOpts.step == 15 and sim.fight:Get() == Ro.FightSeconds(), "boss range")
+  sim.fight.plus._scripts.OnClick(); assert(Ro.FightSeconds() % 15 == 0)
+  T.SetTarget("same")
+  sim.fight:Set(20, true)
+
+  -- Dodge and parry: damage with Improved Stormstrike, when you get hit.
+  T.Clear()
+  local me = ns.Profile.Player(); me.target = "same"
+  local q = S.Apply(me, { dodge = 1, parry = 2, agi = 20 }, {})
+  local conv = H.Conversions(me.level)
+  assert(math.abs(q.dodge - (me.dodge + 1 + 20 / conv.agi)) < 1e-9 and math.abs(q.parry - (me.parry + 2)) < 1e-9, "dodge / parry adds")
+  T.SetView("weights")
+  local function weightRow(label)
+    for _, r in ipairs(sim.list.rows) do if r._shown and r.data.name == label then return r end end
+  end
+  S.SetAnyTalent("Improved Stormstrike", 0)
+  T.Update(T.page)
+  local dr = weightRow("Dodge (per 1%)")
+  assert(dr and dr.sub._text:find("needs the Improved Stormstrike talent"), "no talent: says why " .. tostring(dr and dr.sub._text))
+  assert(math.abs(T.lastWeights.rows.dodge.gain) < 1e-9, "no talent, no damage")
+  S.SetAnyTalent("Improved Stormstrike", 2)
+  T.Update(T.page)
+  local w = T.lastWeights
+  assert(w.rows.dodge.gain > 0 and w.rows.parry.gain > 0, ("dodge %.4f parry %.4f"):format(w.rows.dodge.gain, w.rows.parry.gain))
+  dr = weightRow("Dodge (per 1%)")
+  assert(dr.sub._text:find("resets Stormstrike"), dr.sub._text)
+  print(("dodge weight %.2f, parry weight %.2f"):format(w.rows.dodge.weight, w.rows.parry.weight))
+  assert(Ro.PawnString(w):find("DodgeRating="), "dodge in the Pawn scale")
+  tlines = {}; dr.data.tooltip(GameTooltip)
+  assert(table.concat(tlines, "\n"):find("Hits on you a minute"), "dodge weight tooltip")
+  -- No Spirit Weapons and no parry of your own: extra parry does nothing,
+  -- and the row says why (the number and the words agree).
+  local realParry = me.parry
+  local oldPlayer = ns.Profile.Player
+  ns.Profile.Player = function() local p = oldPlayer(); p.parry = 0; return p end
+  S.SetAnyTalent("Spirit Weapons", 0)
+  T.Update(T.page)
+  local pr = weightRow("Parry (per 1%)")
+  assert(math.abs(T.lastWeights.rows.parry.gain) < 1e-9, ("no parry skill, no damage: %.4f"):format(T.lastWeights.rows.parry.gain))
+  assert(pr and pr.sub._text:find("needs Spirit Weapons"), "says why " .. tostring(pr and pr.sub._text))
+  -- Trying Spirit Weapons in the Stat Lab: parry counts again.
+  S.SetAnyTalent("Spirit Weapons", 1)
+  T.Update(T.page)
+  assert(T.lastWeights.rows.parry.gain > 0, "tried Spirit Weapons: parry counts")
+  ns.Profile.Player = oldPlayer
+  S.SetAnyTalent("Spirit Weapons", nil)
+  T.Update(T.page)
+  assert(me.parry == realParry and T.lastWeights.rows.parry.gain > 0, "back to normal")
+  -- No hits on you: nothing.
+  Ro.SetHitsPerMin(0)
+  T.Update(T.page)
+  assert(math.abs(T.lastWeights.rows.dodge.gain) < 1e-9, "no hits, no resets")
+  ns.db().simHits = nil
+  -- Stats view: the group is "Dodge and parry", with the math on hover.
+  T.SetView("stats")
+  local heads, drow = {}, nil
+  for _, r in ipairs(sim.list.rows) do
+    if r._shown and r.data.header then heads[#heads + 1] = r.data.header end
+    if r._shown and r.data.name == "Dodge" then drow = r end
+  end
+  local hs = table.concat(heads, " | ")
+  assert(hs:find("Dodge and parry") and not hs:find("tank"), hs)
+  assert(drow and drow.sub._text:find("reset Stormstrike"), drow and drow.sub._text)
+  tlines = {}; drow.data.tooltip(GameTooltip)
+  local tt = table.concat(tlines, "\n")
+  assert(tt:find("Extra Stormstrikes a minute") and tt:find("Your dodge adds"), tt)
+  for _, l in ipairs(tlines) do print("     tt: " .. l) end
+  S.ResetTalents()
+
+  -- Racials for every Shaman race (spell book without racials = web).
+  local function race(name, file)
+    UnitRace = function() return name, file end
+    H.ResetRacials()
+  end
+  race("Troll", "Troll")
+  local rac = H.Racials()
+  assert(#rac == 2 and rac[1].name == "Berserking" and rac[1].source == "web" and rac[2].fx.vs.kind == "Beast", "troll")
+  assert(H.VsBonus().kind == "Beast" and H.BeastBonus() == 5)
+  local rc = H.RacialCooldowns()
+  assert(rc.speed and rc.speed.name == "Berserking" and not rc.power, "Berserking is a cooldown")
+  local enh = Ro.STYLE_BY_ID.enh
+  local off = Ro.Total(me, { style = enh }).total
+  ns.db().simCooldowns = true
+  local on = Ro.Total(me, { style = enh })
+  assert(on.racialCd and on.racialCd.speed and on.total > off, "Berserking adds damage")
+  local ele = Ro.Total(me, { style = Ro.STYLE_BY_ID.ele })
+  ns.db().simCooldowns = false
+  assert(ele.total > Ro.Total(me, { style = Ro.STYLE_BY_ID.ele }).total, "Berserking: faster casts")
+  race("Orc", "Orc")
+  rc = H.RacialCooldowns()
+  assert(rc.power and rc.power.fx.cdPower == 10 and rc.power.fx.cdSpell == 10, "Blood Fury")
+  off = Ro.Total(me, { style = enh }).total
+  ns.db().simCooldowns = true
+  on = Ro.Total(me, { style = enh })
+  assert(on.total > off and on.racialCd.power.uptime > 0, "Blood Fury adds damage")
+  T.SetView("total")
+  local cdBtn
+  for _, b in ipairs(sim.mixButtons) do if b._shown and b.entry and b.entry.label == "Cooldowns" then cdBtn = b end end
+  tlines = {}; cdBtn.entry.tip(GameTooltip)
+  tt = table.concat(tlines, "\n")
+  assert(tt:find("Blood Fury") and tt:find("stacks with Flurry") and not tt:find("Not tested"), tt)
+  ns.db().simCooldowns = false
+  race("Windshaper Skyborne", "WindshaperSkyborne")
+  assert(H.RaceKey() == "Skyborne" and H.VsBonus().kind == "Elemental", "Skyborne: Elementals")
+  T.Update(T.page)
+  local vsBtn
+  for _, b in ipairs(sim.mixButtons) do if b._shown and b.entry and b.entry.label == "Elemental" then vsBtn = b end end
+  assert(vsBtn, "Elemental switch for Skyborne")
+  vsBtn._scripts.OnClick(vsBtn)
+  local plain = Ro.Total(me, { style = enh })
+  assert(plain.beast == 5 and plain.vs.kind == "Elemental", "+5% vs Elementals")
+  ns.db().simBeast = false
+  race("Tauren", "Tauren")
+  assert(H.Racials()[1].fx.health == 5 and not H.VsBonus(), "Tauren: health only")
+  -- The spell book's own text wins, and is read the same way.
+  local _, fx = H.RacialEffect("Increases your attack and casting speed by 10% to 30%, depending on health, for 10 sec.")
+  assert(fx.cdSpeed == 10 and fx.dur == 10, "Berserking text")
+  _, fx = H.RacialEffect("Increases your attack power and spell power by 10% for 15 sec.")
+  assert(fx.cdPower == 10 and fx.cdSpell == 10 and fx.dur == 15, "Blood Fury text")
+  local what
+  what, fx = H.RacialEffect("Damage dealt versus Elementals increased by 5%.")
+  assert(fx.vs.kind == "Elemental" and what == "+5% damage vs Elementals", what)
+  what, fx = H.RacialEffect("Increases your haste by 2%.")
+  assert(fx.haste == 2 and not fx.cdSpeed, "passive haste")
+  UnitRace = nil
+  H.ResetRacials()
+
+  ns.db().simStyle = nil
+  T.Clear(); T.SetView("stats")
+  print("v0.40 kit / fight stepper / dodge and parry / racials tests passed")
+end

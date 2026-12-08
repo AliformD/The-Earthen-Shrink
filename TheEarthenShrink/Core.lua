@@ -6,7 +6,7 @@
 -- Think of it like a static class in C# that every file can add methods to.
 
 local ADDON, ns = ...
-ns.VERSION = "0.39.0"
+ns.VERSION = "0.40.0"
 
 ---------------------------------------------------------------------------
 -- Small helpers
@@ -78,8 +78,13 @@ local DEFAULTS = {
     -- Hits on you per minute (Lightning Shield balls, Water Shield globes,
     -- Stormstrike resets): simHits (same level, nil = the mob's swing speed)
     -- and simHitsBoss (nil = 0). Set with the slider under the DPS view.
-    -- simBeast = the enemy is a Beast (Dwarf racial Big Game Hunter).
+    -- simBeast = the enemy is the creature type your racial hits harder:
+    -- Beast (Dwarf Big Game Hunter, Troll Beast Slaying) or Elemental
+    -- (Windshaper Skyborne). The name is from when it was only Beasts.
     simBeast = false,
+    -- weaponPick = the weapon buff the Stat Lab uses (v0.40.0): nil = the
+    -- Weapon Buffs tab's best setup, or "WF", "RB", "FT", "FB" (each with
+    -- its own best totem). One setting for the whole Stat Lab.
     -- Who the Stat Lab fights: "same" (a mob your level) or "boss" (+3 levels).
     simTarget = "same",
     -- Stat Lab "Now": "with" = your stats as the game shows them (buffs
@@ -87,6 +92,9 @@ local DEFAULTS = {
     -- gear only plus the buff kit (v0.39.0). The kit's switches are saved
     -- in kit = { [id] = true } (nil = start from the Dungeon preset), and
     -- numbers read from kit buffs seen on you in kitSeen (Math/Buffs.lua).
+    -- kitPreset = the preset button last used ("solo", "dungeon", "raid",
+    -- "clear"; nil = changed by hand), kitRules = the preset rules it was
+    -- made with (Buffs.KIT_RULES).
     simBuffs = "with",
     simUseFlameShock = true,
     simUseEarthShock = true,
@@ -133,7 +141,8 @@ local DEFAULTS = {
     -- collapsed.spells.LB = true.
     collapsed = {},
     -- Stat Lab: which view is open ("stats", "total" = DPS, "weights",
-    -- "spells", "weapon", "talents"). Opens on Stats (v0.38.0).
+    -- "spells", "talents"). Opens on Stats (v0.38.0). "weapon" (Buffs) is
+    -- gone since v0.40.0: a saved "weapon" opens Stats.
     simView = "stats",
     -- Totem timer log: totemLog.MST = the last 50 Mana Spring drops (how long
     -- each stayed down, ticks seen, mana back). Clear with /es totemtest clear.

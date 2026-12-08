@@ -244,7 +244,15 @@ end
 -- names = buff names it can have in game; match = a stat its tooltip must
 -- have ("Well Fed" is every food). only = "melee" or "caster" (who it's for
 -- in the presets); one = a group where only one can be on (one food).
--- presets: which of Solo / Dungeon / Raid start with it on.
+-- presets: which of Solo / Dungeon / Raid start with it on: true = for
+-- everyone it's for (only), "melee" / "caster" = only for that style there.
+-- need = a spell key: the presets only switch it on if your level has
+-- that spell (your own totem).
+-- Angel (2026-12-07): "be careful of what buffs we're defaulting to", so
+-- people don't simulate with buffs they didn't mean to have:
+--   Solo    = only your Strength of Earth Totem (Grace of Air for a
+--             Caster), if your level has it. No food.
+--   Dungeon = no elixirs and no food.
 B.KIT_GROUPS = {
     { id = "class", name = "Class buffs" },
     { id = "totem", name = "Totems (yours or another shaman's)" },
@@ -273,14 +281,14 @@ B.KIT = {
       icon = I .. "Ability_TrueShot", only = "melee", presets = { raid = true } },
 
     { id = "soe", group = "totem", name = "Strength of Earth", web = { str = 77 }, from = "Shaman totem",
-      icon = I .. "Spell_Nature_EarthBindTotem", only = "melee", presets = { solo = true, dungeon = true, raid = true } },
+      icon = I .. "Spell_Nature_EarthBindTotem", only = "melee", need = "SOE", presets = { solo = true, dungeon = true, raid = true } },
     { id = "goa", group = "totem", name = "Grace of Air", web = { agi = 77 }, from = "Shaman totem",
-      icon = I .. "Spell_Nature_InvisibilityTotem", only = "melee", presets = { raid = true } },
+      icon = I .. "Spell_Nature_InvisibilityTotem", need = "GOA", presets = { solo = "caster", raid = true } },
 
     { id = "mongoose", group = "use", name = "Elixir of the Mongoose", web = { agi = 25, mcrit = 2 }, from = "Elixir",
       icon = I .. "INV_Potion_32", only = "melee", presets = { raid = true } },
     { id = "giants", group = "use", name = "Elixir of the Giants", web = { str = 25 }, from = "Elixir",
-      icon = I .. "INV_Potion_61", only = "melee", presets = { dungeon = true } },
+      icon = I .. "INV_Potion_61", only = "melee" },
     { id = "jujupower", group = "use", name = "Juju Power", web = { str = 30 }, from = "Consumable",
       icon = I .. "INV_Misc_MonsterScales_11", only = "melee", presets = { raid = true } },
     { id = "jujumight", group = "use", name = "Juju Might", web = { ap = 40 }, from = "Consumable",
@@ -288,15 +296,15 @@ B.KIT = {
     { id = "firewater", group = "use", name = "Winterfall Firewater", web = { ap = 35 }, from = "Consumable",
       icon = I .. "INV_Potion_92", only = "melee" },
     { id = "gae", group = "use", name = "Greater Arcane Elixir", web = { sp = 35 }, from = "Elixir",
-      icon = I .. "INV_Potion_25", only = "caster", presets = { dungeon = true, raid = true } },
+      icon = I .. "INV_Potion_25", only = "caster", presets = { raid = true } },
     { id = "fsp", group = "use", name = "Flask of Supreme Power", names = { "Supreme Power", "Flask of Supreme Power" },
       web = { sp = 150 }, from = "Flask", icon = I .. "INV_Potion_41", only = "caster", presets = { raid = true } },
     { id = "foodstr", group = "use", name = "Food: Strength", names = { "Well Fed" }, match = "str", one = "food",
-      web = { str = 20 }, from = "Food (Smoked Desert Dumplings)", icon = I .. "INV_Misc_Food_64", only = "melee", presets = { dungeon = true, raid = true } },
+      web = { str = 20 }, from = "Food (Smoked Desert Dumplings)", icon = I .. "INV_Misc_Food_64", only = "melee", presets = { raid = true } },
     { id = "foodagi", group = "use", name = "Food: Agility", names = { "Well Fed" }, match = "agi", one = "food",
-      web = { agi = 10 }, from = "Food (Grilled Squid)", icon = I .. "INV_Misc_Fish_13", only = "melee", presets = { solo = true } },
+      web = { agi = 10 }, from = "Food (Grilled Squid)", icon = I .. "INV_Misc_Fish_13", only = "melee" },
     { id = "foodint", group = "use", name = "Food: Intellect", names = { "Well Fed" }, match = "int", one = "food",
-      web = { int = 10 }, from = "Food (Runn Tum Tuber Surprise)", icon = I .. "INV_Misc_Food_63", only = "caster", presets = { solo = true, dungeon = true, raid = true } },
+      web = { int = 10 }, from = "Food (Runn Tum Tuber Surprise)", icon = I .. "INV_Misc_Food_63", only = "caster", presets = { raid = true } },
 
     { id = "rallying", group = "world", name = "Rallying Cry of the Dragonslayer", web = { ap = 140, mcrit = 5, scrit = 10 },
       from = "World buff (Onyxia / Nefarian head)", icon = I .. "INV_Misc_Head_Dragon_01" },
@@ -315,9 +323,10 @@ B.KIT_BY_ID = {}
 for _, e in ipairs(B.KIT) do B.KIT_BY_ID[e.id] = e end
 
 B.PRESETS = {
-    { id = "solo", name = "Solo", tip = "Questing on your own: your own totem and food." },
-    { id = "dungeon", name = "Dungeon", tip = "A 5-player group: the common class buffs, one elixir and food." },
+    { id = "solo", name = "Solo", tip = "Questing on your own: only your own Strength of Earth Totem (Grace of Air for Caster and Healer), once your level has it. No food: switch on what you use." },
+    { id = "dungeon", name = "Dungeon", tip = "A 5-player group: the common class buffs and your totem. No elixirs or food: switch on what you use." },
     { id = "raid", name = "Raid", tip = "A full raid: every class buff, totems, elixirs, flask and food. World buffs stay off: switch on the ones you get." },
+    { id = "clear", name = "Clear", tip = "Every buff off, Strength of Earth too. Then switch on only the ones you want." },
 }
 
 local function lower(s) return type(s) == "string" and s:lower() or "" end
@@ -352,10 +361,25 @@ end
 function B.KitFor(styleId) return styleId == "enh" and "melee" or "caster" end
 
 -- Which kit buffs are on. First time: the Dungeon preset for your style.
+-- B.KIT_RULES goes up when the presets change (v0.40.0: Solo and Dungeon
+-- lost their elixir and food). A kit you last set with a preset button
+-- (not changed by hand) is set again with the new rules.
+B.KIT_RULES = 2
 function B.KitState(styleId)
     local db = ns.db()
     if not db.kit then B.KitPreset("dungeon", styleId) end
+    if (db.kitRules or 1) < B.KIT_RULES then
+        if db.kitPreset then B.KitPreset(db.kitPreset, styleId) end
+        db.kitRules = B.KIT_RULES
+    end
     return db.kit
+end
+
+-- Your level has this spell (your own totems in the presets).
+local function learned(key)
+    if not (key and ns.SpellData and ns.SpellData.Best) then return true end
+    local level = UnitLevel and ns.try(UnitLevel, "player") or 60
+    return ns.SpellData.Best(key, level or 60) ~= nil
 end
 
 function B.KitPreset(id, styleId)
@@ -363,9 +387,14 @@ function B.KitPreset(id, styleId)
     local who = B.KitFor(styleId)
     db.kit = {}
     for _, e in ipairs(B.KIT) do
-        if e.presets and e.presets[id] and (not e.only or e.only == who) then db.kit[e.id] = true end
+        local p = e.presets and e.presets[id]
+        local forYou = (p == true and (not e.only or e.only == who)) or p == who
+        -- Your own totem (Solo, Dungeon): only once your level has it. In
+        -- a raid another Shaman can bring it.
+        if forYou and (id == "raid" or learned(e.need)) then db.kit[e.id] = true end
     end
     db.kitPreset = id
+    db.kitRules = B.KIT_RULES
 end
 
 -- Switch one on or off. Only one of a "one" group (one food).
