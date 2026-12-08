@@ -826,3 +826,87 @@ function S.ItemDelta(new, old, slot)
     if dSta ~= 0 then other[#other + 1] = (dSta > 0 and "+" or "") .. dSta .. " Stamina" end
     return add, weapon, other
 end
+
+---------------------------------------------------------------------------
+-- Test set (v0.42.0, Angel 2026-12-08): many test items at once, one per
+-- slot. Like a C# Dictionary<int slot, Item>.
+---------------------------------------------------------------------------
+
+-- The slots in the Stat Lab's slot row, in character-sheet order (the
+-- shirt is left out: it has no stats). A small gap goes before SET_GAP.
+S.SET_ORDER = { 1, 2, 3, 15, 5, 9, 10, 6, 7, 8, 11, 12, 13, 14, 16, 17, 18 }
+S.SET_GAP = { [10] = true, [16] = true }
+
+function S.IsTwoHand(loc) return loc == "INVTYPE_2HWEAPON" end
+
+-- Lines of an item the math can't turn into numbers (Angel, 2026-12-08):
+-- "Use:" effects, "Chance on hit:" procs, set bonuses, and "Equip:" lines
+-- that aren't a plain stat. The addon doesn't go online or keep an item
+-- database, so it can't know how often a proc happens. It just says so.
+-- Returns a list like { { text = "Chance on hit: ...", kind = "proc" } }.
+function S.UncountedLines(lines)
+    local out = {}
+    for _, l in ipairs(lines or {}) do
+        local low = l:lower()
+        local kind
+        if low:find("^use:") then kind = "use"
+        elseif low:find("^chance on hit:") then kind = "proc"
+        elseif low:find("^%(%d+%) set:") then kind = "set"
+        elseif low:find("^equip:") then
+            local got = ns.Profile.ReadItemLines({ l })
+            if next(got) == nil then kind = "equip" end
+        end
+        if kind then out[#out + 1] = { text = l, kind = kind } end
+    end
+    return out
+end
+
+local function addInto(t, s)
+    for k, v in pairs(s or {}) do
+        if type(v) == "number" then t[k] = (t[k] or 0) + v end
+    end
+end
+
+-- set  = { [slot] = { new = item stats, loc = "INVTYPE_..." } }
+-- worn = function(slot) -> stats of what you wear there, link, loc
+-- Returns one table:
+--   add     = slider values for the whole set (same as one item today)
+--   weapon  = the test Main Hand weapon, if it has damage
+--   other   = notes like "+12 Stamina"
+--   per     = per[slot] = { add = ..., other = ... } (for tooltips)
+--   off     = off[17] = true when a two-hand test weapon takes your
+--             off hand off (its stats leave the numbers)
+--   blocked = blocked[17] = true when you wear a two-hander and test a
+--             shield with no one-hand weapon (can't wear both: not counted)
+function S.SetDelta(set, worn)
+    local newSum, oldSum = {}, {}
+    local r = { per = {}, off = {}, blocked = {} }
+    local mh = set[16]
+    if set[17] and not mh then
+        local _, _, wornLoc = worn(16)
+        if S.IsTwoHand(wornLoc) then r.blocked[17] = true end
+    end
+    for slot, e in pairs(set) do
+        if not r.blocked[slot] then
+            local old = worn(slot)
+            addInto(newSum, e.new)
+            addInto(oldSum, old)
+            local add, _, other = S.ItemDelta(e.new, old, slot)
+            r.per[slot] = { add = add, other = other }
+        end
+    end
+    if mh and S.IsTwoHand(mh.loc) and not set[17] then
+        local old = worn(17)
+        if old and next(old) then
+            r.off[17] = true
+            addInto(oldSum, old)
+            local add, _, other = S.ItemDelta({}, old, 17)
+            r.per[17] = { add = add, other = other }
+        end
+    end
+    r.add, r.weapon, r.other = S.ItemDelta(newSum, oldSum, nil)
+    if mh and mh.new.wMin then
+        r.weapon = { min = mh.new.wMin, max = mh.new.wMax, speed = mh.new.wSpeed, name = mh.new.name }
+    end
+    return r
+end

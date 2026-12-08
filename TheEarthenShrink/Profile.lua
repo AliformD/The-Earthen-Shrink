@@ -33,6 +33,8 @@ local function linesOf(data)
     return out
 end
 
+P.LinesOf = linesOf
+
 local function itemLines(unit, slot, link)
     if not C_TooltipInfo then return {} end
     local data
@@ -50,8 +52,21 @@ local IMBUE_NAMES = { { "Rockbiter", "RB" }, { "Flametongue", "FT" }, { "Frostbr
 local PRIMARY = { Strength = "str", Agility = "agi", Stamina = "sta", Intellect = "int", Spirit = "spi" }
 
 -- Adds up the stats on one item. Returns a table like { str = 5, sp = 12 }.
+-- Lines whose numbers are NOT on you all the time: "Use:" (a button you
+-- press), "Chance on hit:" (a proc) and set bonuses ("(3) Set: ...",
+-- only with the whole set on). Their stats are not added (v0.42.0).
+function P.NotAStatLine(l)
+    local low = l:lower()
+    return low:find("^use:") or low:find("^chance on hit:") or low:find("^%(%d+%) set:") or false
+end
+
 function P.ReadItemLines(lines, into)
     into = into or {}
+    local kept = {}
+    for _, l in ipairs(lines) do
+        if not P.NotAStatLine(l) then kept[#kept + 1] = l end
+    end
+    lines = kept
     local function add(k, v) if v then into[k] = (into[k] or 0) + tonumber(v) end end
     for _, l in ipairs(lines) do
         local low = l:lower()
