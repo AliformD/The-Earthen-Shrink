@@ -130,8 +130,8 @@ end
 ---------------------------------------------------------------------------
 -- Any talent (the Stat Lab "Talents" view)
 ---------------------------------------------------------------------------
--- The four talents with their own rows on the left (MD, MQ, EW, SW) keep
--- their settings there. Every other talent: db.simTalentPts[name] = points
+-- The four talents in S.TALENTS (MD, MQ, EW, SW) keep their own settings
+-- (db.simTalents). Every other talent: db.simTalentPts[name] = points
 -- you picked to try (nil = your real points).
 local KEY_BY_NAME = {}
 for _, t in ipairs(S.TALENTS) do KEY_BY_NAME[t.name] = t.key end
@@ -162,18 +162,13 @@ function S.SetAnyTalent(name, n)
 end
 
 ---------------------------------------------------------------------------
--- The talent rows on the left follow your play style
+-- Talent rows (the Talents list on the left)
 ---------------------------------------------------------------------------
--- Angel (2026-12-05): the left box only had Enhancement talents, so a
--- Caster or Healer couldn't try their own. Each style now gets the 4
--- talents that move ITS numbers the most (see docs/talent-map.md). Every
--- other talent is still in the "Talents" view on the right.
--- A short key ("MD") = one of the 4 old rows; a name = any other talent.
-S.STYLE_TALENTS = {
-    enh   = { "MD", "MQ", "EW", "SW" },
-    ele   = { "Concussion", "Call of Thunder", "Lightning Overload", "Elemental Fury" },
-    resto = { "Purification", "Healing Way", "Tidal Mastery", "Water Shield" },
-}
+-- A row shows one talent: a short key ("MD") = one of the 4 talents with
+-- their own settings (S.TALENTS), a name = any other talent. (Until
+-- v0.40.0 the Stats box also had 4 rows per style under the sliders;
+-- Angel, 2026-12-07: the Talents list has them all, so they went.)
+-- Short "what it does" for some talents (shown when hovering a row).
 S.TALENT_WHAT = {
     ["Concussion"] = "Lightning Bolt, Chain Lightning and Earth Shock hit harder",
     ["Call of Thunder"] = "More crit on Lightning Bolt and Chain Lightning, and they cost half the mana",
@@ -185,14 +180,8 @@ S.TALENT_WHAT = {
     ["Water Shield"] = "Mana back when you're hit or a spell crits",
 }
 
--- The talents for the left box, for play style id (default: yours).
-function S.StyleTalents(styleId)
-    styleId = styleId or (ns.Rotation and ns.Rotation.Style().id) or "enh"
-    return S.STYLE_TALENTS[styleId] or S.STYLE_TALENTS.enh
-end
-
--- One row of the left box. Same fields as S.Talent: name, what, real, max,
--- set, on, points, changed, plus key (only for the 4 old rows).
+-- One talent row. Same fields as S.Talent: name, what, real, max,
+-- set, on, points, changed, plus key (only for the 4 in S.TALENTS).
 function S.SlotTalent(entry)
     if S.TALENT_BY_KEY[entry] then return S.Talent(entry) end
     local a = S.AnyTalent(entry)
@@ -679,6 +668,19 @@ function S.Apply(p, add, opts)
     -- add.mcrit / add.scrit = melee-only / spell-only crit (used by the stat weights)
     q.meleeCrit = math.max(0, (p.meleeCrit or 0) + critFromAgi + (add.crit or 0) + (add.mcrit or 0))
     if critFromAgi ~= 0 then note(("%s Agility ÷ %s = %s%% melee crit"):format(f(add.agi), f(conv.agi, 1), f(critFromAgi, 2))) end
+
+    -- Dodge and parry (v0.40.0): with Improved Stormstrike each dodge or
+    -- parry can reset Stormstrike, so they add damage. add.dodge and
+    -- add.parry are percentage points (the stat weights use them).
+    -- Agility gives dodge too: 🔶 Classic rule (a Shaman gets the same
+    -- Agility per 1% dodge as per 1% melee crit). Not checked in Forever.
+    local dodgeFromAgi = (add.agi or 0) / conv.agi
+    q.dodge = math.max(0, (p.dodge or 0) + dodgeFromAgi + (add.dodge or 0))
+    q.parry = math.max(0, (p.parry or 0) + (add.parry or 0))
+    q.parryAdd = add.parry or 0   -- only counts if you can parry (Rotation.StrikeEvery)
+    if dodgeFromAgi ~= 0 then
+        note(("%s Agility ÷ %s = %s%% dodge |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t"):format(f(add.agi), f(conv.agi, 1), f(dodgeFromAgi, 2)))
+    end
 
     local intPerCrit = conv.int
     local critFromInt = (add.int or 0) / intPerCrit

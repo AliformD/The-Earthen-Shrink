@@ -227,14 +227,51 @@ end
 --   Big Game Hunter: "Damage dealt versus Beasts increased by 5%."
 --   Stoneform: 10% less physical damage taken for 8 sec (no damage change)
 -- If the spell book gives nothing, RACE_BACKUP names what web guides say
--- (marked "web") so the row isn't empty. 🔶 Not checked in game.
+-- (marked "web"). 🔶 Not checked in game: the spell book's own text wins.
+-- Every race a Shaman can be in Forever (web, 2026-12): Dwarf, Orc,
+-- Tauren, Troll and Windshaper Skyborne. Only racials that change damage
+-- (or that people ask about) are listed.
+--   fx.vs      = { kind, pct }: more damage vs one creature type (the
+--                Stat Lab's enemy type switch under the DPS view)
+--   fx.cdPower = % attack power (fx.cdSpell = % spell power) for fx.dur sec,
+--   fx.cdSpeed = % attack and casting speed for fx.dur sec: both pressed
+--                with the Cooldowns switch, every fx.cd sec
+--   fx.haste   = passive speed (already in the game's swing speed)
+--   fx.hit     = passive hit (already in the game's hit number)
 H.RACE_BACKUP = {
-    Dwarf = { { name = "Artisan's Precision", what = "+1% hit, spells and attacks" },
-              { name = "Big Game Hunter", what = "+5% damage vs Beasts" } },
-    Orc = { { name = "Blood Fury", what = "+10% attack and spell power for 15 sec (2 min cooldown)" } },
-    Troll = { { name = "Berserking", what = "+10% attack and casting speed for 15 sec (3 min cooldown)" } },
-    Tauren = { { name = "Endurance", what = "+5% health" } },
+    Dwarf = { { name = "Artisan's Precision", what = "+1% hit, spells and attacks", fx = { hit = 1 } },
+              { name = "Big Game Hunter", what = "+5% damage vs Beasts", fx = { vs = { kind = "Beast", pct = 5 }, beast = 5 } } },
+    Orc = { { name = "Blood Fury", what = "+10% attack power and spell power for 15 sec (2 min cooldown)",
+              fx = { cdPower = 10, cdSpell = 10, dur = 15, cd = 120 } } },
+    Troll = { { name = "Berserking", what = "+10% attack and casting speed for 10 sec (3 min cooldown)",
+                fx = { cdSpeed = 10, dur = 10, cd = 180 } },
+              { name = "Beast Slaying", what = "+5% damage vs Beasts", fx = { vs = { kind = "Beast", pct = 5 }, beast = 5 } } },
+    Tauren = { { name = "Endurance", what = "+5% health", fx = { health = 5 } } },
+    Skyborne = { { name = "Wind Blessed", what = "+1 to 2% speed (web guides differ)", fx = { haste = 2 } },
+                 { name = "Elemental Insight", what = "+5% damage vs Elementals", fx = { vs = { kind = "Elemental", pct = 5 }, elemental = 5 } } },
 }
+
+-- Your race's key in RACE_BACKUP (the game's race name, or a close match:
+-- Windshaper Skyborne's internal name isn't known yet).
+function H.RaceKey()
+    local name, file = nil, nil
+    if UnitRace then name, file = ns.try(UnitRace, "player") end
+    for _, k in ipairs({ file, name }) do
+        if type(k) == "string" then
+            if H.RACE_BACKUP[k] then return k end
+            local low = k:lower()
+            if low:find("skyborne") or low:find("windshaper") then return "Skyborne" end
+            for key in pairs(H.RACE_BACKUP) do if low == key:lower() then return key end end
+        end
+    end
+    return file or name
+end
+
+-- "beasts" -> "Beast", "elementals" -> "Elemental".
+local function creature(word)
+    word = (word or ""):gsub("s$", "")
+    return word:sub(1, 1):upper() .. word:sub(2)
+end
 
 -- What a racial does, in a few words, from its text.
 function H.RacialEffect(text)
@@ -242,11 +279,31 @@ function H.RacialEffect(text)
     local low = text:lower()
     local hit = hitPct(text)
     if hit and hit > 0 then return ("+%s%% hit"):format(ns.fmt(hit)), { hit = hit } end
-    local beast = tonumber(low:match("versus beasts increased by (%d+%.?%d*)%%") or low:match("against beasts by (%d+%.?%d*)%%"))
-    if beast then return ("+%s%% damage vs Beasts"):format(ns.fmt(beast)), { beast = beast } end
-    local haste = tonumber(low:match("speed by (%d+%.?%d*)%%"))
-    if haste then return ("+%s%% speed"):format(ns.fmt(haste)), { haste = haste } end
+    -- "Damage dealt versus Beasts increased by 5%." (Big Game Hunter,
+    -- Beast Slaying), and the same for Elementals (Elemental Insight).
+    local kind, vs = low:match("versus (%a+) increased by (%d+%.?%d*)%%")
+    if not kind then kind, vs = low:match("against (%a+) by (%d+%.?%d*)%%") end
+    if not kind then kind, vs = low:match("damage dealt to (%a+) increased by (%d+%.?%d*)%%") end
+    if kind and tonumber(vs) then
+        local k, pct = creature(kind), tonumber(vs)
+        local fx = { vs = { kind = k, pct = pct } }
+        if k == "Beast" then fx.beast = pct end
+        if k == "Elemental" then fx.elemental = pct end
+        return ("+%s%% damage vs %ss"):format(ns.fmt(pct), k), fx
+    end
+    -- Pressed for a while ("... for 15 sec") or always on?
+    local dur = tonumber(low:match("for (%d+%.?%d*) sec"))
+    local speed = tonumber(low:match("speed by (%d+%.?%d*)%%") or low:match("haste by (%d+%.?%d*)%%"))
     local power = tonumber(low:match("attack power[^%d]-by (%d+%.?%d*)%%"))
+    if dur and power then
+        local spell = (low:find("spell power") or low:find("spell damage")) and power or nil
+        return ("+%s%% attack power%s for %s sec"):format(ns.fmt(power), spell and " and spell power" or "", ns.fmt(dur)),
+            { cdPower = power, cdSpell = spell, dur = dur, power = power }
+    end
+    if dur and speed then
+        return ("+%s%% speed for %s sec"):format(ns.fmt(speed), ns.fmt(dur)), { cdSpeed = speed, dur = dur }
+    end
+    if speed then return ("+%s%% speed"):format(ns.fmt(speed)), { haste = speed } end
     if power then return ("+%s%% attack power"):format(ns.fmt(power)), { power = power } end
     local hp = tonumber(low:match("health by (%d+%.?%d*)%%"))
     if hp then return ("+%s%% health"):format(ns.fmt(hp)), { health = hp } end
@@ -254,7 +311,7 @@ function H.RacialEffect(text)
 end
 
 local racialCache, racialTime
--- Returns a list of { name, text, what, fx, source = "game" or "web" }.
+-- Returns a list of { name, id, text, what, fx, source = "game" or "web" }.
 function H.Racials()
     local now = GetTime and ns.try(GetTime) or 0
     if racialCache and racialTime and now - racialTime < 30 then return racialCache end
@@ -263,13 +320,20 @@ function H.Racials()
         if type(s.sub) == "string" and s.sub:lower():find("racial") then
             local text = spellDesc(s.id)
             local what, fx = H.RacialEffect(text)
-            out[#out + 1] = { name = s.name, text = text, what = what or "?", fx = fx or {}, source = "game" }
+            fx = fx or {}
+            -- A cooldown: the game's own number if it gives one.
+            if fx.dur and s.id and GetSpellBaseCooldown then
+                local ms = ns.clean(ns.try(GetSpellBaseCooldown, s.id))
+                if ms and ms > 1000 then fx.cd = ms / 1000 end
+            end
+            out[#out + 1] = { name = s.name, id = s.id, text = text, what = what or "?", fx = fx, source = "game" }
         end
     end
     if #out == 0 then
-        local race = UnitRace and select(2, ns.try(UnitRace, "player"))
-        for _, r in ipairs(H.RACE_BACKUP[race or ""] or {}) do
-            out[#out + 1] = { name = r.name, what = r.what, fx = {}, source = "web" }
+        for _, r in ipairs(H.RACE_BACKUP[H.RaceKey() or ""] or {}) do
+            local fx = {}
+            for k, v in pairs(r.fx or {}) do fx[k] = v end
+            out[#out + 1] = { name = r.name, what = r.what, fx = fx, source = "web" }
         end
     end
     racialCache, racialTime = out, now
@@ -280,12 +344,34 @@ end
 function H.ResetRacials() racialCache = nil end
 if ns.on then ns.on("SPELLS_CHANGED", function() racialCache = nil end) end
 
--- Big Game Hunter's % (read from your spell book), or 0.
-function H.BeastBonus()
+-- Your racial that adds damage vs one creature type: { pct, kind, name,
+-- source } or nil. (Dwarf and Troll: Beasts. Windshaper Skyborne:
+-- Elementals.)
+function H.VsBonus()
     for _, r in ipairs(H.Racials()) do
-        if r.fx and r.fx.beast then return r.fx.beast end
+        if r.fx and r.fx.vs and (r.fx.vs.pct or 0) > 0 then
+            return { pct = r.fx.vs.pct, kind = r.fx.vs.kind, name = r.name, source = r.source }
+        end
     end
-    return 0
+    return nil
+end
+
+-- That racial's % (0 = none). Old name: it was only Big Game Hunter.
+function H.BeastBonus()
+    local v = H.VsBonus()
+    return v and v.pct or 0
+end
+
+-- Your racial cooldowns for the Cooldowns switch:
+-- { power = racial, speed = racial } (each may be nil).
+function H.RacialCooldowns()
+    local out = {}
+    for _, r in ipairs(H.Racials()) do
+        local fx = r.fx or {}
+        if fx.cdPower and not out.power then out.power = r end
+        if fx.cdSpeed and not out.speed then out.speed = r end
+    end
+    return out
 end
 
 ---------------------------------------------------------------------------

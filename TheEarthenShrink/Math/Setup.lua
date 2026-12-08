@@ -454,6 +454,58 @@ function SU.Tipping(q)
     return out
 end
 
+-- The Weapon Buffs tab's answer, for the Stat Lab (Angel, 2026-12-07:
+-- "they should always agree"). Same math as the tab: your real stats, every
+-- weapon buff with every Air/Fire buff totem, Strength of Earth down.
+-- p = your real profile (ns.Profile.Player()).
+-- Returns nil (no weapon / nothing learned) or {
+--   best   = { buff, name, totem, totemName, dps, short },
+--   byBuff = { WF = { buff, name, totem, totemName, dps, short }, RB = ..., ... }
+--            (each buff with ITS best totem),
+--   order  = buff keys, best first,
+--   earthDown = true if Strength of Earth was counted as down }
+-- totem = "WFT", "FTT" or "none". Remembered for the same stats (the tab
+-- and the Stat Lab both ask on every redraw).
+SU.BEST_KEEP = 10   -- seconds a remembered answer stays good
+local bestCache = {}
+function SU.BestSetup(p)
+    local w = p.weapon or {}
+    local sp = p.sp or {}
+    local TM = ns.TalentMods
+    local key = table.concat({ tostring(p.level), tostring(p.ap), tostring(sp.Nature), tostring(sp.Fire), tostring(sp.Frost),
+        tostring(p.meleeCrit), tostring(p.spellCrit), tostring(p.hit), tostring(w.min), tostring(w.max), tostring(w.speed),
+        tostring(p.imbueNow), tostring(p.target), tostring(TM and TM.cache) }, "|")
+    local now = GetTime and ns.try(GetTime) or 0
+    if bestCache.key == key and bestCache.at and now - bestCache.at < SU.BEST_KEEP then return bestCache.value end
+    local prevOverride = ns.ImbueMath.override
+    local ok, both = pcall(SU.CompareEarth, p)
+    ns.ImbueMath.override = prevOverride
+    local out
+    local set = ok and (both.with or both.without)
+    if set and set.best then
+        local short = { none = "", WFT = " + WF Totem", FTT = " + FT Totem" }
+        local function entry(row, choice, cell)
+            return { buff = row.buff, name = row.buffName, totem = choice.key, totemName = choice.key ~= "none" and choice.name or nil,
+                dps = cell.dps, short = row.buffName .. short[choice.key] }
+        end
+        out = { byBuff = {}, order = {}, earthDown = both.with ~= nil }
+        for i = 2, #set.rows do
+            local row = set.rows[i]
+            local top
+            for _, choice in ipairs(SU.CHOICES) do
+                local c = row.cells[choice.key]
+                if c and (not top or c.dps > top.dps) then top = entry(row, choice, c) end
+            end
+            if top then out.byBuff[row.buff] = top; out.order[#out.order + 1] = row.buff end
+        end
+        table.sort(out.order, function(a, b) return out.byBuff[a].dps > out.byBuff[b].dps end)
+        out.best = entry(set.best.row, set.best.choice, set.best.cell)
+    end
+    bestCache.key, bestCache.at, bestCache.value = key, now, out
+    return out
+end
+function SU.ResetBest() bestCache.key = nil end
+
 -- "Windfury Weapon + Windfury Totem + Searing Totem"
 function SU.Label(row, choice, cell)
     local t = row.buff == "none" and "No weapon buff" or (row.buffName .. " Weapon")

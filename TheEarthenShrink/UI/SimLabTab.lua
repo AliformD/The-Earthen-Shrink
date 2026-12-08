@@ -13,19 +13,25 @@
 -- sliders are set to the difference.
 --
 -- Layout (simple on purpose):
---   Left:  the stat sliders, your talents (tick + points), and how you play
---          (Melee / Caster / Healer, fight length).
+--   Top:   the item box, then how you play (Melee / Caster / Healer), the
+--          enemy, the buffs and the fight length.
+--   Left:  three modes: the stat sliders, every talent (with Real), or the
+--          buff kit.
 --   Right: five buttons pick ONE view at a time:
---          Total   = everything you do in a fight added up, now vs. with
---                    your changes (the number to compare gear with)
+--          Stats   = your stats now and with your changes
+--          DPS     = everything you do in a fight added up, now vs. with
+--                    your changes (the number to compare gear with), and
+--                    100 simulated fights
 --          Weights = one weight per stat, plus copy-ready text for Pawn
---          Spells, Buffs (weapon buff), Stats.
+--          Spells, Talents.
+-- The weapon buff in all of it is the Weapon Buffs tab's best setup, or
+-- the one you pick under the DPS view (v0.40.0).
 
 local _, ns = ...
 local W = ns.Widgets
 local T = {}
--- How many talent rows the left box has (the talents in them follow your
--- play style, see SimMath.STYLE_TALENTS).
+-- The left box is as tall as it was with 4 talent rows under the sliders
+-- (those rows went away in v0.40.0; the Talents list has them all).
 T.TALENT_ROWS = 4
 ns.Tabs = ns.Tabs or {}
 ns.Tabs.simlab = T
@@ -60,14 +66,15 @@ end
 
 local buildStyleButtons   -- made further down
 
--- Fight length: a small slider for the top bar. Its range follows the
--- enemy: 10 sec to 1 min vs a same level mob, 30 sec to 5 min vs a raid
--- boss (Angel, 2026-12-07). T.FightRange() moves it when you switch.
-local function buildFightSlider(parent, width)
+-- Fight length for the top bar: "Fight [-] 2:00 [+]" (v0.40.0; it was a
+-- slider whose bar was too small to use). Its range follows the enemy:
+-- 10 sec to 1 min vs a same level mob, 30 sec to 5 min vs a raid boss
+-- (Angel, 2026-12-07). T.FightRange() moves it when you switch.
+local function buildFightStepper(parent)
     local r = ns.Rotation.FightRange()
     local opts = {
-        label = "Fight", min = r.min, max = r.max, step = r.step, compact = true,
-        labelWidth = 34, valueWidth = 50,
+        label = "Fight", min = r.min, max = r.max, step = r.step,
+        labelWidth = 30, valueWidth = 46,
         format = function(v) return T.FightText(v) end,
         onChange = function(v)
             ns.Rotation.SetFightSeconds(v)
@@ -77,13 +84,13 @@ local function buildFightSlider(parent, width)
             local fr = ns.Rotation.FightRange()
             local boss = ns.Rotation.Enemy() == "boss"
             tt:AddLine("Fight length", 1, 1, 1)
-            tt:AddLine(("How long one fight lasts: %s to %s %s. In a longer fight your mana can run out, so Intellect (more mana) is worth more."):format(
-                T.FightText(fr.min), T.FightText(fr.max), boss and "against a raid boss" or "against a same level mob"), 1, 0.82, 0, true)
+            tt:AddLine(("How long one fight lasts: %s to %s %s, in steps of %s. In a longer fight your mana can run out, so Intellect (more mana) is worth more."):format(
+                T.FightText(fr.min), T.FightText(fr.max), boss and "against a raid boss" or "against a same level mob", T.FightText(fr.step)), 1, 0.82, 0, true)
             tt:AddLine("Each enemy keeps its own length.", 0.91, 0.89, 0.78, true)
             W.AddNote(tt, "Mana you get back while fighting (Spirit, with Mindfulness / Improved Stormstrike, Water Shield) is counted. Mana Spring isn't yet.")
         end,
     }
-    local row = W.StatSlider(parent, width, opts)
+    local row = W.Stepper(parent, opts)
     row.fightOpts = opts
     return row
 end
@@ -97,11 +104,10 @@ function T.FightText(v)
     return ("%d:%02d"):format(m, sec)
 end
 
--- Moves the fight slider to the range (and step) of the enemy you picked.
+-- Moves the fight stepper to the range (and step) of the enemy you picked.
 function T.FightRange(page)
     local r = ns.Rotation.FightRange()
     page.fight.fightOpts.step = r.step
-    page.fight.slider:SetValueStep(r.step)
     page.fight:SetRange(r.min, r.max)
     page.fight:Set(ns.Rotation.FightSeconds(), false)
 end
@@ -240,7 +246,7 @@ local function buildItemBox(page, width)
         { id = "kit", label = "Buff kit", width = 52, tip = function(tt) T.BuffTooltip(tt, T.buffInfo, "kit") end },
     }, function(id) T.SetBuffs(id) end)
     page.buffButtons.with:SetPoint("LEFT", page.enemyButtons.boss, "RIGHT", 6, 0)
-    page.fight = buildFightSlider(box, 150)
+    page.fight = buildFightStepper(box)
     page.fight:SetPoint("BOTTOMRIGHT", -8, 3)
 end
 
@@ -273,11 +279,8 @@ function buildStyleButtons(panel, bw)
     return btns
 end
 
--- One talent row: a tick box ("I have it"), a points slider, and "2/3".
--- Row i shows the i-th talent of your play style (SimMath.StyleTalents),
--- so the same 4 rows show Enhancement, Elemental or Restoration talents.
-local function slotGetter(i) return function() return ns.SimMath.StyleTalents()[i] end end
-
+-- One talent row of the Talents list: a tick box ("I have it"), a points
+-- slider, and "2/3".
 -- getEntry() = the talent this row shows right now (a short key like "MD",
 -- or a talent name), or nil for an empty row.
 local function buildTalentRow(panel, getEntry, y)
@@ -321,8 +324,9 @@ local function buildTalentRow(panel, getEntry, y)
     return row
 end
 
--- Tooltip for a talent that isn't one of the 4 Enhancement rows: what it
--- does, your points, and the game's own text for the points used.
+-- Tooltip for a talent that isn't one of the short-key talents (Mental
+-- Dexterity etc.): what it does, your points, and the game's own text for
+-- the points used.
 function T.AnyTalentTooltip(tt, name)
     local S = ns.SimMath
     local info = S.SlotTalent(name)
@@ -398,14 +402,6 @@ function T.BuffTalentLines(tt, name)
     end
 end
 
-local function sectionTitle(panel, text, y)
-    local t = W.Text(panel, "GameFontNormalSmall", nil, "LEFT")
-    t:SetPoint("TOPLEFT", 10, y)
-    t:SetText(text)
-    t:SetTextColor(0.6, 0.6, 0.6)
-    return t
-end
-
 -- Colours for each tree (label of a talent you have points in).
 local TREE_COLOR = {
     Elemental = { 0.45, 0.72, 1 }, Enhancement = { 1, 0.82, 0 }, Restoration = { 0.35, 1, 0.45 },
@@ -441,7 +437,7 @@ function T.BuildTalentList(page, box, top, bottom)
     real:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine("Back to your real talents", 1, 1, 1)
-        GameTooltip:AddLine("Undo every talent you tried here and use the points your character really has.", 1, 0.82, 0, true)
+        GameTooltip:AddLine("Undo every talent you tried here and load the points your character really has. Weapon buffs, totems and spells go back to what your own tooltips say.", 1, 0.82, 0, true)
         GameTooltip:Show()
     end)
     real:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -510,8 +506,8 @@ local function buildSliders(page, top, height)
     panel:SetSize(300, height)
     panel:SetPoint("TOPLEFT", 0, top)
 
-    -- Two modes for the top of this box (Angel, 2026-12-05): "Stats" =
-    -- the stat sliders and your 4 main talents; "Talents" = EVERY talent
+    -- Modes for this box (Angel, 2026-12-05): "Stats" = the stat
+    -- sliders; "Talents" = EVERY talent
     -- your play style can reach, also the ones you haven't taken.
     local outer = panel
     local statsBox = CreateFrame("Frame", nil, outer)
@@ -524,7 +520,7 @@ local function buildSliders(page, top, height)
     page.statsBox, page.talentsBox, page.kitBox = statsBox, talentsBox, kitBox
     page.modeButtons = {}
     local MODE_TIPS = {
-        stats = "Change your stats with the sliders. Your 4 main talents are below them.",
+        stats = "Change your stats with the sliders.",
         talents = "Every talent your play style can reach, also ones you haven't taken. Try points and see the total change.",
         buffs = "The buff kit: raid and dungeon buffs you can switch on and off. Used when Buffs is set to Buff kit in the top bar.",
     }
@@ -569,33 +565,22 @@ local function buildSliders(page, top, height)
         page.sliders[st.key] = row
     end
 
-    -- Talents: read from your character, change them to test other builds.
+    -- The 4 talent rows that were here are gone (Angel, 2026-12-07): the
+    -- Talents button shows every talent, with the Real button. One grey
+    -- line says where they went.
     local y = -24 - #ns.SimMath.STATS * 22 - 2
-    sectionTitle(panel, "YOUR TALENTS", y)
-    local real = W.Button(panel, "Real", 64)
-    real:SetHeight(18)
-    real:SetPoint("TOPRIGHT", -6, y + 3)
-    real:SetScript("OnClick", function()
-        ns.SimMath.ResetTalents()
-        T.Update(page)
-    end)
-    real:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine("Back to your real talents", 1, 1, 1)
-        GameTooltip:AddLine("Undo any talent changes you made here, and use the points your character really has. Weapon buffs, totems and spells go back to what your own tooltips say.", 1, 0.82, 0, true)
-        GameTooltip:Show()
-    end)
-    real:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    page.talentReset = real
-    page.talents = {}
-    for i = 1, T.TALENT_ROWS do
-        page.talents[i] = buildTalentRow(panel, slotGetter(i), y - 15 - (i - 1) * 22)
-    end
+    local hint = W.Text(panel, "GameFontDisableSmall", nil, "LEFT")
+    hint:SetPoint("TOPLEFT", 10, y - 4)
+    hint:SetWidth(280)
+    hint:SetText("Talents: click Talents above to try other points. Its Real button puts your own talents back.")
+    page.talentHint = hint
 
     -- The "Talents" mode: a list of every talent your style can reach.
-    T.BuildTalentList(page, talentsBox, -26, y - 15 - T.TALENT_ROWS * 22)
-    -- Only as tall as what's in it (How you play moved to the top bar).
-    local outerH = -(y - 15 - T.TALENT_ROWS * 22) + 8
+    -- The box keeps the height it had with the 4 rows, so the talent list
+    -- and the buff kit keep their room.
+    local bottom = y - 15 - T.TALENT_ROWS * 22
+    T.BuildTalentList(page, talentsBox, -26, bottom)
+    local outerH = -bottom + 8
     outer:SetHeight(outerH)
     T.BuildKit(page, kitBox, outerH)
 end
@@ -613,16 +598,20 @@ function T.BuildKit(page, box, height)
     label:SetTextColor(0.6, 0.6, 0.6)
     page.kitPresets = {}
     local prev
+    -- Solo / Dungeon / Raid, and Clear (v0.40.0, Angel: every buff off).
+    local WIDTH = { solo = 44, dungeon = 60, raid = 44, clear = 46 }
     for _, pr in ipairs(B.PRESETS) do
-        local b = W.Button(box, pr.name, pr.id == "dungeon" and 64 or 52)
+        local b = W.Button(box, pr.name, WIDTH[pr.id] or 50)
         b:SetHeight(18)
-        if prev then b:SetPoint("LEFT", prev, "RIGHT", 4, 0) else b:SetPoint("LEFT", label, "RIGHT", 8, 0) end
+        if prev then b:SetPoint("LEFT", prev, "RIGHT", pr.id == "clear" and 10 or 4, 0) else b:SetPoint("LEFT", label, "RIGHT", 8, 0) end
         b:SetScript("OnClick", function() T.KitPreset(pr.id) end)
         b:SetScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:AddLine("Start from: " .. pr.name, 1, 1, 1)
+            GameTooltip:AddLine(pr.id == "clear" and "Clear the buff kit" or ("Start from: " .. pr.name), 1, 1, 1)
             GameTooltip:AddLine(pr.tip, 1, 0.82, 0, true)
-            GameTooltip:AddLine("Only buffs that help your play style are switched on. Change any of them after.", 0.91, 0.89, 0.78, true)
+            if pr.id ~= "clear" then
+                GameTooltip:AddLine("Only buffs that help your play style are switched on. Change any of them after.", 0.91, 0.89, 0.78, true)
+            end
             GameTooltip:Show()
         end)
         b:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -724,6 +713,8 @@ end
 -- The views on the right. cols = the column titles for that view.
 -- Stats first: it's what the tab opens on (Angel, 2026-12-07). "total" is
 -- the DPS view (its id stays "total" so saved settings keep working).
+-- The "Buffs" view (best weapon buff) is gone since v0.40.0: the Weapon
+-- Buffs tab does it, and the Stat Lab uses that tab's answer.
 local VIEWS = {
     { id = "stats",  label = "Stats",   title = "Your stats",                  cols = { "Now", "Try", "Change" },
       note = "Hover a stat to see where it comes from." },
@@ -733,8 +724,6 @@ local VIEWS = {
       note = "How much 1 point adds. Tags show caps. Copy them at the bottom." },
     { id = "spells", label = "Spells",  title = "Your spells (highest rank)",  cols = { "Now", "Try", "Change" },
       note = "Try = with your changes. Hover a row for the math." },
-    { id = "weapon", label = "Buffs",   title = "Best weapon buff (DPS added)", cols = { "Now", "Try", "Change" },
-      note = "Move Spell Power or Attack Power to see when the best buff changes." },
     { id = "talents", label = "Talents", title = "What each talent is worth",  cols = { "Points", "All pts", "Per pt" },
       note = "Click a talent to try one more point (it goes back to 0 after max)." },
 }
@@ -761,9 +750,15 @@ local function buildMixBar(page, x, width)
     page.mixBar = bar
     -- Line 1: switches (filled in by T.UpdateMix: which ones depends on style).
     page.mixButtons = {}
-    for i = 1, 5 do
+    for i = 1, 6 do
         local b = W.Button(bar, "", 74)
         b:SetHeight(20)
+        -- Small text, so five switches fit in one line.
+        if b.SetNormalFontObject and GameFontNormalSmall then
+            b:SetNormalFontObject(GameFontNormalSmall)
+            b:SetHighlightFontObject(GameFontHighlightSmall)
+            b:SetDisabledFontObject(GameFontDisableSmall)
+        end
         if i == 1 then b:SetPoint("TOPLEFT", 0, 0)
         else b:SetPoint("LEFT", page.mixButtons[i - 1], "RIGHT", 2, 0) end
         b:SetScript("OnClick", function(self) if self.entry then self.entry.click() end end)
@@ -1123,6 +1118,7 @@ function T.ContextText(info, p)
         bits[#bits + 1] = ("Now = with your buffs (%d)"):format(info and #info.used or 0)
     end
     bits[#bits + 1] = (p and p.target == "boss") and "vs raid boss" or "vs same level"
+    if T.setup then bits[#bits + 1] = T.setup.short end
     return table.concat(bits, ", ")
 end
 
@@ -1238,7 +1234,7 @@ local function spellRows(p, q, why, metric)
                     end
                 end
                 addWhy(tt, why)
-                W.AddNote(tt, "Weapon buffs are in the Weapon buff view. |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t Classic rules: 14 attack power = 1 DPS, 5% miss, 5% dodge.")
+                W.AddNote(tt, "Weapon buffs are on the DPS view (and the Weapon Buffs tab). |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t Classic rules: 14 attack power = 1 DPS, 5% miss, 5% dodge.")
             end,
         }
     end
@@ -1246,170 +1242,85 @@ local function spellRows(p, q, why, metric)
 end
 
 ---------------------------------------------------------------------------
--- View: Weapon buff
+-- The weapon buff (v0.40.0)
 ---------------------------------------------------------------------------
+-- Angel (2026-12-07): the Stat Lab picked Rockbiter while the Weapon Buffs
+-- tab picked Windfury, and "they should always agree". The Stat Lab used
+-- to rank the buffs on their own, with no totem. Now it asks the Weapon
+-- Buffs tab's math (Setup.BestSetup: the buff AND its Air/Fire totem,
+-- Strength of Earth down, Stormstrike, Maelstrom, Flurry) and uses that.
+-- The old "Buffs" view is gone: it was a weaker copy of that tab.
+--
+-- You can also pick a buff yourself (no Rockbiter in a dungeon, for the
+-- threat): one saved setting, db.weaponPick = nil (best), "WF", "RB", "FT"
+-- or "FB". Each buff comes with its own best totem. Melee only.
+T.WEAPON_ORDER = { "WF", "RB", "FT", "FB" }
 
-local function dpsOf(list, key)
-    for _, e in ipairs(list) do
-        if e.key == key then return e.calc and e.calc.dps end
-    end
+-- The setup the Stat Lab uses for this style, and the Weapon Buffs math's
+-- answer: returns setup (or nil), best (Setup.BestSetup result or nil).
+function T.SetupFor(style)
+    if not (style and style.id == "enh") then return nil, nil end
+    local SU = ns.Setup
+    if not (SU and SU.BestSetup) then return nil, nil end
+    local best = SU.BestSetup(ns.Profile.Player())
+    if not best then return nil, nil end
+    local pick = ns.db().weaponPick
+    local e = pick and best.byBuff[pick] or best.best
+    return { buff = e.buff, totem = e.totem, short = e.short, name = e.name, dps = e.dps,
+        picked = pick ~= nil and best.byBuff[pick] ~= nil, isBest = e.buff == best.best.buff }, best
 end
 
--- The best buff in a list, and how far ahead of the next one it is.
-local function bestOf(list)
-    local b = list[1]
-    if not (b and b.calc) then return nil end
-    return b
+-- Click: the next buff (Windfury, Rockbiter, Flametongue, Frostbrand),
+-- then back to the best. Buffs you can't use are skipped.
+function T.CycleWeapon()
+    local _, best = T.SetupFor(ns.Rotation.Style())
+    local db = ns.db()
+    local list = {}
+    for _, k in ipairs(T.WEAPON_ORDER) do if best and best.byBuff[k] then list[#list + 1] = k end end
+    local now = db.weaponPick
+    local nextPick
+    if not now then
+        nextPick = list[1]
+    else
+        for i, k in ipairs(list) do if k == now then nextPick = list[i + 1] end end
+    end
+    db.weaponPick = nextPick   -- nil = back to the best
+    if T.page then T.Update(T.page) end
 end
 
--- How much MORE of one stat (on top of the sliders) makes buff "key" the
--- best? Tries amounts between 0 and maxAmount and halves the gap each time
--- (like guessing a number with "higher / lower"). Returns the amount, or
--- nil if even maxAmount isn't enough.
-local function crossover(p, add, opts, key, stat, maxAmount)
-    local IM = ns.ImbueMath
-    local function lead(amount)
-        local a = {}
-        for k, v in pairs(add) do a[k] = v end
-        a[stat] = (a[stat] or 0) + amount
-        local q = ns.SimMath.Apply(p, a, opts)
-        local list = IM.Compare(q)
-        local mine, other = nil, nil
-        for _, e in ipairs(list) do
-            if e.calc then
-                if e.key == key then mine = e.calc.dps
-                elseif not other or e.calc.dps > other then other = e.calc.dps end
-            end
-        end
-        if not mine then return nil end
-        return mine - (other or 0)
-    end
-    local top = lead(maxAmount)
-    if not top or top < 0 then return nil end
-    local lo, hi = 0, maxAmount
-    while hi - lo > 1 do
-        local mid = math.floor((lo + hi) / 2)
-        local l = lead(mid)
-        if l and l >= 0 then hi = mid else lo = mid end
-    end
-    return hi
+-- The button's text: "Best: Windfury", or the buff you picked (orange
+-- when it isn't the best, so you see it at a glance).
+function T.WeaponLabel(setup)
+    if not setup then return "Weapon buff" end
+    if not setup.picked then return "Best: " .. setup.name end
+    return setup.isBest and setup.name or ("|cffff8000" .. setup.name .. "|r")
 end
 
--- Stats that can change which buff wins, and the buff each one helps most.
-local TURNING_POINTS = {
-    { key = "FT", stat = "sp", unit = "spell power", max = 1500,
-      why = "Flametongue's fire gets stronger with spell power (your SP Test result, or the setting below)." },
-    { key = "WF", stat = "ap", unit = "attack power", max = 3000,
-      why = "Windfury's extra attacks get stronger with attack power. Rockbiter's bonus stays the same." },
-}
-
-local function weaponRows(p, q, why, opts)
-    local IM = ns.ImbueMath
-    local rows = {}
-    if not (q.weapon and q.weapon.min and q.weapon.speed) then
-        rows[#rows + 1] = { header = "No main-hand weapon found" }
-        return rows
+function T.WeaponTooltip(tt, setup, best)
+    tt:AddLine("Weapon buff: " .. (setup and (setup.picked and setup.name or ("Best (" .. setup.name .. ")")) or "none"), 1, 1, 1)
+    if not (setup and best) then
+        tt:AddLine("No weapon buff to count yet (no weapon, or none learned).", 0.6, 0.6, 0.6, true)
+        return
     end
-    local now, try = IM.Compare(p), IM.Compare(q)
-    local ctx = IM.lastCtx   -- from the "try" run
-    local bNow, bTry = bestOf(now), bestOf(try)
-
-    -- The answer first.
-    rows[#rows + 1] = { header = "The best weapon buff" }
-    if bTry then
-        local changed = bNow and bNow.key ~= bTry.key
-        local nowDps = bNow and dpsOf(now, bNow.key)
-        local ch, chCol = change(nowDps, bTry.calc.dps, 1)
-        rows[#rows + 1] = {
-            icon = bTry.rank and bTry.rank.icon, badge = true,
-            name = (changed and "New best: " or "Best: ") .. bTry.name, nameColor = W.GREEN,
-            sub = changed and ("|cffffd100Your changes make it beat " .. bNow.name .. ".|r")
-                or "Same as now. Move a slider to test.",
-            cols = { nowDps and ("+" .. f(nowDps, 1)) or "-", "+" .. f(bTry.calc.dps, 1), changed and "new!" or ch },
-            colColors = { W.GREY, W.GREEN, changed and W.GREEN or chCol },
-            tooltip = function(tt)
-                tt:AddLine("Best weapon buff with your changes", 1, 1, 1)
-                if bNow then tt:AddDoubleLine("Now", bNow.name .. " +" .. f(bNow.calc.dps, 1) .. " DPS", 1, 0.82, 0, 1, 1, 1) end
-                tt:AddDoubleLine("With your changes", bTry.name .. " +" .. f(bTry.calc.dps, 1) .. " DPS", 1, 0.82, 0, 0.12, 1, 0)
-                addWhy(tt, why)
-                W.AddNote(tt, "Same math as the Weapon Buffs tab: your weapon swung many times with each buff, using your attack power, crit, spell power and hit.")
-            end,
-        }
+    tt:AddLine(("Counted everywhere in the Stat Lab (DPS, Weights, Stats, the fight sim): %s."):format(setup.short), 1, 0.82, 0, true)
+    tt:AddLine("Best = what the Weapon Buffs tab picks for you: each buff with its best totem, Strength of Earth down. Click to pick one yourself (for example no Rockbiter in a dungeon, for the threat): Windfury, Rockbiter, Flametongue, Frostbrand, then back to the best.", 0.91, 0.89, 0.78, true)
+    tt:AddLine(" ")
+    tt:AddLine("DPS each one adds (Weapon Buffs math)", 1, 0.82, 0)
+    for _, k in ipairs(best.order) do
+        local e = best.byBuff[k]
+        local mark = (k == best.best.buff) and "  (best)" or ""
+        local on = k == setup.buff
+        tt:AddDoubleLine((on and "> " or "   ") .. e.short .. mark, "+" .. f(e.dps, 1),
+            on and 0.12 or 0.91, on and 1 or 0.89, on and 0 or 0.78, 1, 1, 1)
     end
-
-    -- Every buff, now and with the changes.
-    rows[#rows + 1] = { header = "DPS each buff adds" }
-    for _, e in ipairs(try) do
-        local c = e.calc
-        local nowDps = dpsOf(now, e.key)
-        local ch, chCol = change(nowDps, c and c.dps, 1)
-        local sub = e.rank and ("Rank " .. e.rank.rank) or "Not learned yet"
-        if not c then sub = sub .. " · |cffff8000" .. (e.reason or "?") .. "|r"
-        elseif e.key == "FT" then sub = sub .. " · uses spell crit" end
-        rows[#rows + 1] = {
-            icon = e.rank and e.rank.icon, name = e.name, sub = sub, dim = not c,
-            badge = bTry and e == bTry,
-            nameColor = (bTry and e == bTry) and W.GREEN or nil,
-            cols = { nowDps and ("+" .. f(nowDps, 1)) or "-", c and ("+" .. f(c.dps, 1)) or "-", c and ch or "" },
-            colColors = { W.GREY, W.WHITE, chCol },
-            tooltip = function(tt)
-                tt:AddLine(e.name .. (e.rank and ("  (Rank " .. e.rank.rank .. ")") or ""), 1, 1, 1)
-                if not c then
-                    tt:AddLine("Can't calculate: " .. (e.reason or "?"), 1, 0.3, 0.2, true)
-                    return
-                end
-                tt:AddDoubleLine("Now", nowDps and ("+" .. f(nowDps, 1) .. " DPS") or "-", 1, 0.82, 0, 1, 1, 1)
-                tt:AddDoubleLine("With your changes", "+" .. f(c.dps, 1) .. " DPS", 1, 0.82, 0, 0.12, 1, 0)
-                tt:AddLine(" ")
-                W.AddMath(tt, c.lines)
-                if e.key == "WF" then
-                    W.AddNote(tt, "Each Windfury extra attack is a full hit, so anything that adds damage to every hit (like Flametongue Totem) is added to the extra attacks too. The Weapon Buffs tab shows each buff with each totem.")
-                elseif e.key == "FT" then
-                    W.AddNote(tt, "Flametongue's fire uses your spell crit (from Intellect), not melee crit. Only one weapon buff fits on a weapon, so Flametongue Weapon and Windfury Weapon can't both be on your main hand.")
-                end
-                addWhy(tt, why)
-            end,
-        }
+    if setup.picked and not setup.isBest then
+        tt:AddLine(("You picked %s: %s DPS less than the best, by the Weapon Buffs math."):format(setup.name,
+            f(best.best.dps - setup.dps, 1)), 1, 0.5, 0, true)
     end
-
-    -- When would a different buff win?
-    rows[#rows + 1] = { header = "What would change the best buff" }
-    for _, tp in ipairs(TURNING_POINTS) do
-        local e
-        for _, x in ipairs(try) do if x.key == tp.key then e = x end end
-        if e and e.calc then
-            local isBest = bTry and bTry.key == tp.key
-            local row = { icon = e.rank and e.rank.icon, name = e.name, cols = { "", "", "" }, colColors = { W.GREY, W.WHITE, W.GREEN } }
-            if isBest then
-                row.sub = "Already the best with your changes."
-                row.cols[3] = "best"
-            else
-                local need = crossover(p, T.add, opts, tp.key, tp.stat, tp.max)
-                if need then
-                    row.sub = ("Beats %s with %s more %s"):format(bTry.name, f(need), tp.unit)
-                    row.cols[3] = "+" .. f(need)
-                else
-                    -- Doesn't get there even with a huge amount.
-                    row.sub = ("Not even with +%s %s"):format(f(tp.max), tp.unit)
-                    if tp.key == "FT" then row.sub = row.sub .. " (check its spell power share)" end
-                    row.cols[3] = "never"
-                    row.colColors[3] = W.GREY
-                end
-            end
-            row.tooltip = function(tt)
-                tt:AddLine(e.name, 1, 1, 1)
-                tt:AddLine(tp.why, 1, 0.82, 0, true)
-                tt:AddLine("The number is how much MORE " .. tp.unit .. " you'd need on top of what the sliders already add.", 0.6, 0.6, 0.6, true)
-                if tp.key == "FT" then
-                    tt:AddLine(" ")
-                    tt:AddDoubleLine("Fire spell power (with changes)", f(q.sp and q.sp.Fire or 0), 1, 0.82, 0, 1, 1, 1)
-                end
-            end
-            rows[#rows + 1] = row
-        end
+    if setup.totem == "FTT" then
+        tt:AddLine("Flametongue Totem is a Fire totem, so Searing Totem isn't in your mix with it.", 0.6, 0.6, 0.6, true)
     end
-
-    return rows
+    W.AddNote(tt, "The Weapon Buffs tab uses your real stats as they are now, so this pick doesn't change when you move a slider.")
 end
 
 ---------------------------------------------------------------------------
@@ -1453,7 +1364,7 @@ local function talentRows(p, q, why, opts)
         local o = S.TalentOptsWith(name, n)
         o.weapon = opts.weapon
         local qq = S.Apply(p, T.add, o)
-        return Ro.Total(qq, { style = style }).total
+        return Ro.Total(qq, { style = style, setup = T.setup }).total
     end
     local list = {}
     for _, name in ipairs(T.TalentNames()) do
@@ -1519,6 +1430,13 @@ function T.MixEntries(q, style)
     local Ro = ns.Rotation
     local list = {}
     local function upd() if T.page then T.Update(T.page) end end
+    -- The weapon buff (melee only): the best setup, or the one you picked.
+    if style.id == "enh" then
+        local setup, best = T.SetupFor(style)
+        list[#list + 1] = { label = T.WeaponLabel(setup), on = true, weapon = true,
+            click = function() T.CycleWeapon() end,
+            tip = function(tt) T.WeaponTooltip(tt, setup, best) end }
+    end
     if style.id == "ele" then
         local clOn = Ro.UseChainLightning()
         list[#list + 1] = { label = "Chain Lightning", on = clOn,
@@ -1548,41 +1466,80 @@ function T.MixEntries(q, style)
         local cdOn = Ro.CooldownsOn()
         list[#list + 1] = { label = "Cooldowns", on = cdOn,
             click = function() ns.db().simCooldowns = not cdOn; upd() end,
-            tip = function(tt)
-                tt:AddLine("Big cooldowns (2 and 3 min): " .. (cdOn and "on" or "off"), 1, 1, 1)
-                tt:AddLine("On: you press your big cooldowns at the start of this fight (and again each time they come back, in a long fight). Rage of the Farseer: +30% attack speed for 25 sec. Lightning Mastery: faster Lightning Bolts for 15 sec. Only talents you have (or try in the Stat Lab) count.", 1, 0.82, 0, true)
-                tt:AddLine("Rage of the Farseer comes back every 3 min, Lightning Mastery every 2 min (Dec 2026 hotfix), so in solo play that's one fight in every few. Off shows a normal fight.", 0.91, 0.89, 0.78, true)
-                W.AddNote(tt, "|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t We assume Rage of the Farseer adds on top of Flurry. Not tested in game yet.")
-            end }
+            tip = function(tt) T.CooldownsTooltip(tt, cdOn) end }
     end
-    -- Dwarf: Big Game Hunter. Only shown if your spell book has it.
-    local pct = ns.HitCrit.BeastBonus and ns.HitCrit.BeastBonus() or 0
-    if pct > 0 and style.id ~= "resto" then
+    -- The enemy type for your racial: Beast (Dwarf Big Game Hunter, Troll
+    -- Beast Slaying) or Elemental (Windshaper Skyborne Elemental Insight).
+    -- Only shown if your race has one. The saved switch keeps its old name
+    -- (db.simBeast).
+    local vs = ns.HitCrit.VsBonus and ns.HitCrit.VsBonus()
+    if vs and style.id ~= "resto" then
         local on = ns.db().simBeast == true
         local boss = (q and q.target) == "boss"
-        list[#list + 1] = { label = "Beast", on = on and not boss,
+        local EXAMPLES = { Beast = "wolves, bears, cats, raptors and so on", Elemental = "fire, water, earth and air elementals" }
+        list[#list + 1] = { label = vs.kind, on = on and not boss,
             click = function() ns.db().simBeast = not on; upd() end,
             tip = function(tt)
-                tt:AddLine("The enemy is a Beast: " .. (on and "yes" or "no"), 1, 1, 1)
-                tt:AddLine(("Big Game Hunter (your racial): +%s%% damage vs Beasts. Handy for questing: wolves, bears, cats, raptors and so on."):format(f(pct)), 1, 0.82, 0, true)
+                tt:AddLine(("The enemy is a %s: %s"):format(vs.kind, on and "yes" or "no"), 1, 1, 1)
+                tt:AddLine(("%s (your racial): +%s%% damage vs %ss. Handy for questing: %s."):format(vs.name, f(vs.pct), vs.kind,
+                    EXAMPLES[vs.kind] or ("any " .. vs.kind:lower())), 1, 0.82, 0, true)
                 if boss then tt:AddLine("Not counted vs a raid boss.", 1, 0.5, 0, true) end
+                if vs.source == "web" then W.AddNote(tt, "|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t From web guides: your spell book didn't list it.") end
             end }
     end
     return list
 end
 
--- Fills the bar under the DPS view.
+-- What the Cooldowns switch counts: your big talent cooldowns and your
+-- racial ones (Blood Fury, Berserking).
+function T.CooldownsTooltip(tt, cdOn)
+    local Ro = ns.Rotation
+    local q = T.lastQ or {}
+    tt:AddLine("Big cooldowns (2 and 3 min): " .. (cdOn and "on" or "off"), 1, 1, 1)
+    tt:AddLine("On: you press your big cooldowns at the start of this fight (and again each time they come back, in a long fight). Off shows a normal fight: in solo play they're up for one fight in every few.", 1, 0.82, 0, true)
+    tt:AddLine(" ")
+    local any = false
+    local function line(name, what, have)
+        any = any or have
+        tt:AddDoubleLine("   " .. name, have and what or "not yours", have and 0.91 or 0.5, have and 0.89 or 0.5, have and 0.78 or 0.5,
+            have and 1 or 0.5, have and 1 or 0.5, have and 1 or 0.5)
+    end
+    local TM = ns.TalentMods
+    local function has(name) return TM and TM.PointsIn(name, q) > 0 end
+    line("Rage of the Farseer", "+30% attack speed, 25 sec, every 3 min", has("Rage of the Farseer"))
+    line("Lightning Mastery", "faster Lightning Bolts, 15 sec, every 2 min", has("Lightning Mastery"))
+    local rc = ns.HitCrit.RacialCooldowns and ns.HitCrit.RacialCooldowns() or {}
+    for _, r in ipairs({ rc.power, rc.speed }) do
+        line(r.name .. " (racial)", r.what .. (r.source == "web" and " (web)" or ""), true)
+    end
+    if not any then tt:AddLine("None of these are yours (or in the talents you're trying), so the switch changes nothing.", 0.6, 0.6, 0.6, true) end
+    tt:AddLine("Rage of the Farseer stacks with Flurry (you checked in game), so both speed-ups count.", 0.91, 0.89, 0.78, true)
+    if rc.power or rc.speed then
+        W.AddNote(tt, "|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t Racial numbers come from your spell book when it lists them, or from web guides. The time they're up comes from their cooldown.")
+    end
+end
+
+-- Fills the bar under the DPS view. Each button gets a share of the width
+-- that fits its text (the weapon buff's text is the longest).
+local function plainLen(text)
+    return #((text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+end
 function T.UpdateMix(page, q, style)
     local entries = T.MixEntries(q, style)
     local n = #entries
     local w = page.mixBar:GetWidth() or 384
-    local bw = n > 0 and math.floor((w - (n - 1) * 2) / n) or 0
+    local room = w - math.max(0, n - 1) * 2
+    local weights, sum = {}, 0
+    for i, e in ipairs(entries) do
+        weights[i] = plainLen(e.label) + 6
+        sum = sum + weights[i]
+    end
     for i, b in ipairs(page.mixButtons) do
         local e = entries[i]
         b.entry = e
         b:SetShown(e ~= nil)
         if e then
-            b:SetWidth(bw)
+            b:SetWidth(math.floor(room * weights[i] / sum))
             b:SetText(e.on and e.label or ("|cff888888" .. e.label .. "|r"))
             if e.on then b:LockHighlight() else b:UnlockHighlight() end
         end
@@ -1672,8 +1629,8 @@ function T.SimInputs(p, info, opts, style)
             pk.source, pk.talentPoints = base.source, base.talentPoints
         end
         local qk = S.Apply(pk, T.add, opts)
-        local a = Ro.Total(pk, { style = style, fight = fight })
-        local b = Ro.Total(qk, { style = style, fight = fight })
+        local a = Ro.Total(pk, { style = style, fight = fight, setup = T.setup })
+        local b = Ro.Total(qk, { style = style, fight = fight, setup = T.setup })
         first = first or { a = a, b = b }
         local till = ends[k + 1] and ends[k + 1].left or 1e9
         nowSegs[#nowSegs + 1] = { till = till, dice = FS.PartsToDice(a, pk) }
@@ -1688,8 +1645,9 @@ end
 function T.SimSig(style, fight, a, b, ends)
     local bits = {}
     for _, e in ipairs(ends or {}) do bits[#bits + 1] = ("%s@%d"):format(e.name, math.floor(e.left)) end
-    return ("%s|%s|%d|%.3f|%.3f|%s|%s"):format(style.id, ns.db().simTarget or "same", fight, a.total, b.total,
-        T.BuffMode(), table.concat(bits, ","))
+    local setup = T.setup and (T.setup.buff .. "+" .. T.setup.totem) or "-"
+    return ("%s|%s|%d|%.3f|%.3f|%s|%s|%s"):format(style.id, ns.db().simTarget or "same", fight, a.total, b.total,
+        T.BuffMode(), table.concat(bits, ","), setup)
 end
 
 -- Click: run 100 fights (a few each frame).
@@ -1699,6 +1657,7 @@ function T.RunSim()
     local p, info = T.Baseline()
     if info.mode == "with" and not T.snap then T.TakeSnap(p, info) end
     local style = ns.Rotation.Style()
+    T.setup, T.bestSetup = T.SetupFor(style)
     local opts = ns.SimMath.TalentOpts()
     opts.weapon = T.item and T.item.weapon
     local nowSegs, trySegs, fight, ends, first = T.SimInputs(p, info, opts, style)
@@ -1744,11 +1703,11 @@ function T.SimRows(p, q, opts, style, info)
         local sig
         if snap then
             local base = copyProfile(snap.p)
-            local a = ns.Rotation.Total(base, { style = style })
-            local b = ns.Rotation.Total(ns.SimMath.Apply(base, T.add, opts), { style = style })
+            local a = ns.Rotation.Total(base, { style = style, setup = T.setup })
+            local b = ns.Rotation.Total(ns.SimMath.Apply(base, T.add, opts), { style = style, setup = T.setup })
             sig = T.SimSig(style, fight, a, b, T.ShortEnds(info, fight))
         else
-            sig = T.SimSig(style, fight, ns.Rotation.Total(p, { style = style }), ns.Rotation.Total(q, { style = style }),
+            sig = T.SimSig(style, fight, ns.Rotation.Total(p, { style = style, setup = T.setup }), ns.Rotation.Total(q, { style = style, setup = T.setup }),
                 T.ShortEnds(info, fight))
         end
         fresh = sig == sim.sig
@@ -1850,10 +1809,11 @@ end
 local function totalRows(p, q, why, opts)
     local Ro = ns.Rotation
     local style = Ro.Style()
-    local a, b = Ro.Total(p, { style = style }), Ro.Total(q, { style = style })
+    local a, b = Ro.Total(p, { style = style, setup = T.setup }), Ro.Total(q, { style = style, setup = T.setup })
     local unit = style.unit
     local rows = T.SimRows(p, q, opts, style, T.buffInfo)
-    rows[#rows + 1] = { header = ("%s · the math, %s fight"):format(style.name, T.FightText(b.fight)) }
+    rows[#rows + 1] = { header = ("%s · the math, %s fight%s"):format(style.name, T.FightText(b.fight),
+        T.setup and (" · " .. T.setup.short) or "") }
 
     -- The answer first: one number for everything.
     local ch, chCol = change(a.total, b.total, 1)
@@ -2008,8 +1968,18 @@ local WHAT = {
     crit = "Crit CHANCE: how often a hit is a critical hit. Blizzard says Forever combines melee and spell crit, so 1% from gear helps both.",
     hit = "Hit CHANCE: fewer misses. Blizzard says Forever combines melee and spell hit, so 1% from gear helps both. It also means more Windfury procs, because only a hit that lands can proc.",
     wdps = "The DPS number on a weapon. Only counts for your main hand.",
+    dodge = "Dodge: with Improved Stormstrike each dodge can reset Stormstrike's cooldown, so you Stormstrike more often (more damage, more Maelstrom stacks). Only counts while something hits you (Hits on you, under the DPS view). Agility and Anticipation give dodge.",
+    parry = "Parry: a Shaman can only parry with Spirit Weapons. With Improved Stormstrike each parry can reset Stormstrike's cooldown, so you Stormstrike more often. Only counts while something hits you (Hits on you, under the DPS view).",
     spi = "Spirit gives mana back. Normally almost none of it works while you fight, but Mindfulness and Improved Stormstrike let it keep going (Angel: both together = 100%). It only adds damage when your mana runs short in the fight; its bigger value is fighting longer before you have to drink.",
 }
+
+-- One short line for the Dodge and Parry rows: why it does nothing, or
+-- what it adds to.
+function T.AvoidWeightSub(key, q, r)
+    local whyNot = T.AvoidWhyNot(key, q)
+    if whyNot then return "no damage: " .. whyNot end
+    return "resets Stormstrike, " .. topParts(r.byPart)
+end
 
 -- One short line for the Spirit row: how much mana it gives while fighting.
 local function spiritSub(r)
@@ -2040,6 +2010,12 @@ function T.PercentNote(tt, key, q)
     local H = ns.HitCrit
     tt:AddLine(" ")
     tt:AddLine("\"1%\" means one PERCENTAGE POINT of chance (like 9.6% to 10.6%), not one point on an item. So you can't compare this number with 1 Intellect or 1 Strength by eye.", 0.4, 0.8, 1, true)
+    if key == "dodge" or key == "parry" then
+        tt:AddLine(" ")
+        tt:AddDoubleLine("Your " .. key .. " now", f(q[key] or 0, 2) .. "%", 1, 0.82, 0, 1, 1, 1)
+        tt:AddDoubleLine("Hits on you a minute", f(ns.Rotation.HitsPerMin(q)), 1, 0.82, 0, 1, 1, 1)
+        return
+    end
     if key == "crit" then
         local c = H.Conversions(q.level)
         tt:AddDoubleLine("1% melee crit from Agility", f(c.agi, 1) .. " Agility", 1, 0.82, 0, 1, 1, 1)
@@ -2162,6 +2138,10 @@ local NO_CAP = {
 function T.CapTag(key, q)
     local H = ns.HitCrit
     if NO_CAP[key] then return "no cap", "|cff1eff00", NO_CAP[key] end
+    if key == "dodge" or key == "parry" then
+        if T.AvoidWhyNot(key, q) then return nil end   -- does nothing now: the sub says why
+        return "no cap", "|cff1eff00", "No cap that matters here: each 1% is another chance to reset Stormstrike."
+    end
     if key == "sta" then return "no damage", "|cff999999", "Stamina is health, not damage." end
     if key == "agi" or key == "crit" then
         return "cap far away", "|cff1eff00", ("Crit only stops helping when crits would push out normal hits, far above anything gear gives. You have %s%% melee crit and %s%% spell crit."):format(
@@ -2183,7 +2163,7 @@ end
 
 local function weightRows(p, q, opts)
     local Ro = ns.Rotation
-    local w = Ro.Weights(p, T.add, opts)
+    local w = Ro.Weights(p, T.add, opts, T.setup)
     T.lastWeights = w
     local style = w.style
     local unit = style.unit
@@ -2210,7 +2190,8 @@ local function weightRows(p, q, opts)
         local isBase = def.key == style.base
         local tag, tagCol, tagLine = T.CapTag(def.key, q)
         local sub = r.estimate and "no damage; our estimate (hover)" or T.CritHitSub(def.key, q)
-            or (def.key == "spi" and spiritSub(r)) or topParts(r.byPart)
+            or (def.key == "spi" and spiritSub(r)) or ((def.key == "dodge" or def.key == "parry") and T.AvoidWeightSub(def.key, q, r))
+            or topParts(r.byPart)
         if tag and not r.estimate then sub = tagCol .. tag .. "|r · " .. sub end
         local row = {
             icon = def.icon, name = def.label,
@@ -2379,6 +2360,7 @@ local function spellPower(x) return x.sp and x.sp.Nature end
 local STAT_GROUPS = {
     { name = "Melee", rows = {
         { "Main hand weapon", "weapon" },
+        { "Weapon buff", "imbue" },
         { "Strength", "str", 0, "Interface\\Icons\\Spell_Nature_Strength", nil, "str" },
         { "Agility", "agi", 0, "Interface\\Icons\\Spell_Holy_BlessingOfAgility", nil, "agi" },
         { "Attack Power", "ap", 0, "Interface\\Icons\\Ability_Warrior_BattleShout", nil, "ap" },
@@ -2396,7 +2378,9 @@ local STAT_GROUPS = {
         { "Max mana", "mana", 0, "Interface\\Icons\\Spell_Shadow_ManaBurn", nil, "mana" },
         { "Spirit", "spi", 0, "Interface\\Icons\\Spell_Nature_ManaRegenTotem", nil, "spi" },
     } },
-    { name = "Defense (tank stats)", rows = {
+    -- Not only for tanks (Angel, 2026-12-07): with Improved Stormstrike a
+    -- dodge or parry can reset Stormstrike, so they add damage.
+    { name = "Dodge and parry", rows = {
         { "Dodge", "dodge", 2, "Interface\\Icons\\Ability_Rogue_Feint", "%", "dodge" },
         { "Parry", "parry", 2, "Interface\\Icons\\Ability_Parry", "%", "parry" },
     } },
@@ -2447,6 +2431,10 @@ function T.StatSources(tt, src, p, total)
     local function line(name, v, unit)
         tt:AddDoubleLine("   " .. name, (v >= 0 and "" or "") .. f(v, unit == "%" and 1 or 0) .. (unit or ""), 0.91, 0.89, 0.78, 1, 1, 1)
     end
+    if src == "dodge" or src == "parry" then
+        T.AvoidLines(tt, src, p)
+        return
+    end
     tt:AddLine(" ")
     tt:AddLine("Where it comes from", 1, 0.82, 0)
     if src == "hit" or src == "spellhit" then
@@ -2459,10 +2447,6 @@ function T.StatSources(tt, src, p, total)
             if mw > 0 then line("Maelstrom Weapon (spells only)", mw, "%") end
         end
         tt:AddLine("The total is the game's own number, so racials like Artisan's Precision are counted.", 0.6, 0.6, 0.6, true)
-        return
-    end
-    if src == "dodge" or src == "parry" then
-        tt:AddLine("Your chance to avoid a hit. It doesn't change your damage, except that a dodge or parry can reset Stormstrike (Improved Stormstrike). No cap matters unless you tank.", 0.91, 0.89, 0.78, true)
         return
     end
     local gear, gearSum = T.GearBySlot(src)
@@ -2494,6 +2478,69 @@ function T.StatSources(tt, src, p, total)
     elseif T.GearOnly() then tt:AddLine("Gear only is on: buffs are taken out of Now.", 0.6, 0.6, 0.6, true) end
 end
 
+-- Dodge and parry as damage stats (Angel, 2026-12-07): with Improved
+-- Stormstrike ("Stormstrike's cooldown has a 50/100% chance to reset each
+-- time you Dodge or Parry") every dodge or parry can give you Stormstrike
+-- back early. Spirit Weapons is what lets a Shaman parry, Anticipation
+-- adds dodge. The math (Rotation.StrikeEvery) uses the Hits on you slider
+-- under the DPS view: hits a minute x (dodge + parry) x reset chance.
+-- Returns why it does nothing, or nil if it helps.
+function T.AvoidWhyNot(key, q)
+    local Ro = ns.Rotation
+    if Ro.Style().id ~= "enh" then return "only the Melee mix uses Stormstrike" end
+    local strike = Ro.StrikeEvery(q)
+    if not strike then return "no Stormstrike yet" end
+    if (strike.chance or 0) <= 0 then return "needs the Improved Stormstrike talent" end
+    if Ro.HitsPerMin(q) <= 0 then return "no hits on you (slider under the DPS view)" end
+    if key == "parry" and (strike.parry or 0) <= 0 then return "needs Spirit Weapons (a Shaman can't parry without it)" end
+    return nil, strike
+end
+
+-- The short grey line under Dodge and Parry (Stats view).
+function T.AvoidSub(key, q)
+    local whyNot, strike = T.AvoidWhyNot(key, q)
+    if whyNot then return "|cff999999no damage: " .. whyNot .. "|r" end
+    return ("can reset Stormstrike (%s%% chance)"):format(f(strike.chance))
+end
+
+-- Hover lines for Dodge and Parry: the resets and the damage they add.
+function T.AvoidLines(tt, key, p)
+    local Ro = ns.Rotation
+    local name = key == "dodge" and "dodge" or "parry"
+    tt:AddLine(" ")
+    tt:AddLine("What it does for your damage", 1, 0.82, 0)
+    local whyNot, strike = T.AvoidWhyNot(key, p)
+    if whyNot then
+        tt:AddLine(("Nothing right now: %s."):format(whyNot), 0.91, 0.89, 0.78, true)
+        tt:AddLine("With Improved Stormstrike (Enhancement), each dodge or parry can reset Stormstrike's cooldown, so you Stormstrike more often.", 0.6, 0.6, 0.6, true)
+        return
+    end
+    local perMin = Ro.HitsPerMin(p)
+    local resets = perMin * ((strike.dodge or 0) + (strike.parry or 0)) / 100 * strike.chance / 100
+    local cd = strike.cd or 8
+    local more = 60 / strike.every - 60 / cd
+    tt:AddLine(("Improved Stormstrike: %s%% chance to reset Stormstrike on each dodge or parry."):format(f(strike.chance)), 0.91, 0.89, 0.78, true)
+    tt:AddDoubleLine("Hits on you a minute", f(perMin) .. " (slider under DPS)", 0.91, 0.89, 0.78, 1, 1, 1)
+    tt:AddDoubleLine("Dodge + parry", ("%s%% + %s%%"):format(f(strike.dodge, 1), f(strike.parry, 1)), 0.91, 0.89, 0.78, 1, 1, 1)
+    tt:AddDoubleLine("Resets a minute", f(resets, 2), 0.91, 0.89, 0.78, 1, 1, 1)
+    tt:AddDoubleLine("Stormstrike every", ("%s sec (cooldown %s)"):format(f(strike.every, 1), f(cd)), 0.91, 0.89, 0.78, 1, 1, 1)
+    tt:AddDoubleLine("Extra Stormstrikes a minute", "+" .. f(more, 2), 0.91, 0.89, 0.78, 0.12, 1, 0)
+    -- The damage: your total with this stat vs without it.
+    local without = setmetatable({ [key] = 0 }, { __index = p })
+    local okA, a = pcall(Ro.Total, p, { style = Ro.Style(), setup = T.setup })
+    local okB, b = pcall(Ro.Total, without, { style = Ro.Style(), setup = T.setup })
+    if okA and okB and a and b then
+        tt:AddDoubleLine(("Your %s adds"):format(name), "+" .. f(a.total - b.total, 1) .. " DPS", 1, 0.82, 0, 0.12, 1, 0)
+    end
+    tt:AddLine("More Stormstrikes also means more Maelstrom stacks and more +20% spells. See Dodge and Parry on the Weights view for 1% more.", 0.6, 0.6, 0.6, true)
+    if key == "dodge" then
+        tt:AddLine("Agility and Anticipation give dodge (the game's number already has them).", 0.6, 0.6, 0.6, true)
+    else
+        tt:AddLine("A Shaman can only parry with Spirit Weapons (already in the game's number).", 0.6, 0.6, 0.6, true)
+    end
+    W.AddNote(tt, "|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t Assumes you Stormstrike right after a reset, and that the hits on you go on all fight.")
+end
+
 local function weaponText(w)
     if not (w and w.min and w.max) then return "none" end
     return ("%s - %s @ %s"):format(f(w.min), f(w.max), f(w.speed or 0, 2))
@@ -2504,7 +2551,21 @@ local function statRows(p, q, why)
     for _, g in ipairs(STAT_GROUPS) do
         local groupRows = {}
         for _, s in ipairs(g.rows) do
-            if s[2] == "weapon" then
+            if s[2] == "imbue" then
+                local setup, best = T.setup, T.bestSetup
+                if setup then
+                    groupRows[#groupRows + 1] = {
+                        icon = "Interface\\Icons\\Spell_Nature_Cyclone", name = s[1],
+                        sub = setup.short .. (setup.picked and (setup.isBest and " (your pick, also the best)" or " |cffff8000(your pick, not the best)|r") or " (best, from the Weapon Buffs tab)"),
+                        cols = { "", "", "" },
+                        onClick = function() T.CycleWeapon() end,
+                        tooltip = function(tt)
+                            T.WeaponTooltip(tt, setup, best)
+                            tt:AddLine("Click to pick another one (same as the Weapon button under the DPS view).", 0.6, 0.6, 0.6, true)
+                        end,
+                    }
+                end
+            elseif s[2] == "weapon" then
                 local w, wt = p.weapon, (T.item and T.item.weapon) or q.weapon or p.weapon
                 if w then
                     local a, b = weaponText(w), weaponText(wt)
@@ -2528,7 +2589,7 @@ local function statRows(p, q, why)
                     local d = vb - va
                     local dCol = math.abs(d) < 0.005 and W.GREY or (d > 0 and W.GREEN or { 1, 0.29, 0.23 })
                     groupRows[#groupRows + 1] = {
-                        icon = s[4], name = s[1], sub = "",
+                        icon = s[4], name = s[1], sub = (s[6] == "dodge" or s[6] == "parry") and T.AvoidSub(s[6], q) or "",
                         cols = { f(va, s[3]) .. unit, f(vb, s[3]) .. unit, math.abs(d) < 0.005 and "-" or ((d > 0 and "+" or "") .. f(d, s[3]) .. unit) },
                         colColors = { W.GREY, W.WHITE, dCol },
                         tooltip = function(tt)
@@ -2559,8 +2620,12 @@ local function statRows(p, q, why)
                 tooltip = function(tt)
                     tt:AddLine(r.name, 1, 1, 1)
                     if r.text then tt:AddLine(r.text, 1, 0.82, 0, true) end
-                    if r.fx.hit then tt:AddLine("Already inside the game's hit number (Melee hit and Spell hit above).", 0.91, 0.89, 0.78, true) end
-                    if r.fx.beast then tt:AddLine("Counted when you switch on \"Beast\" under the DPS view.", 0.91, 0.89, 0.78, true) end
+                    local fx = r.fx or {}
+                    if fx.hit then tt:AddLine("Already inside the game's hit number (Melee hit and Spell hit above).", 0.91, 0.89, 0.78, true) end
+                    if fx.vs then tt:AddLine(("Counted when you switch on \"%s\" under the DPS view (not vs a raid boss)."):format(fx.vs.kind), 0.91, 0.89, 0.78, true) end
+                    if fx.cdPower or fx.cdSpeed then tt:AddLine("Counted when you switch on \"Cooldowns\" under the DPS view: pressed at the start of the fight and each time it comes back.", 0.91, 0.89, 0.78, true) end
+                    if fx.haste then tt:AddLine("Already inside the swing speed (and cast times) the game gives, so nothing is added on top.", 0.91, 0.89, 0.78, true) end
+                    if fx.health then tt:AddLine("Health only: it doesn't change your damage.", 0.91, 0.89, 0.78, true) end
                     if r.source == "web" then W.AddNote(tt, "|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t Your spell book didn't list racials, so this comes from web guides.") end
                 end,
             }
@@ -2606,22 +2671,9 @@ function T.Update(page)
     updateItemBox(page)
     if page.copyBox and viewId ~= "weights" then page.copyBox:Hide() end
 
-    -- Talents: tick + points, read from your character unless you changed them.
+    -- Talents: read from your character unless you changed them.
     local S = ns.SimMath
     local anyChanged = false
-    local entries = S.StyleTalents()
-    for i, row in ipairs(page.talents) do
-        local entry = entries[i]
-        row:SetShown(entry ~= nil)
-        if entry then
-            local info = S.SlotTalent(entry)
-            row.label:SetText(info.name)
-            row:SetRange(0, info.max)
-            row:Set(info.set, false)
-            if row.check.SetChecked then row.check:SetChecked(info.on) end
-            row.label:SetTextColor(info.on and 1 or 0.6, info.on and 0.82 or 0.6, info.on and 0 or 0.6)
-        end
-    end
     for _, t in ipairs(S.TALENTS) do anyChanged = anyChanged or S.Talent(t.key).changed end
 
     -- Stats or Talents mode, and the full talent list.
@@ -2675,14 +2727,15 @@ function T.Update(page)
         if #problems > 0 then txt = txt .. " · |cffff8000can't exist|r" end
         page.talentInfo.text:SetText(txt)
     end
-    if S.AnyTalentChanged() then page.talentListReal:Enable() else page.talentListReal:Disable() end
     anyChanged = anyChanged or S.AnyTalentChanged()
-    if anyChanged then page.talentReset:Enable() else page.talentReset:Disable() end
+    if anyChanged then page.talentListReal:Enable() else page.talentListReal:Disable() end
     local style = ns.Rotation.Style()
     for id, b in pairs(page.styleButtons) do
         if id == style.id then b:LockHighlight() else b:UnlockHighlight() end
     end
     T.FightRange(page)
+    -- The weapon buff + totem for every number below (melee only).
+    T.setup, T.bestSetup = T.SetupFor(style)
 
     -- "Now": your character, against the same target as "Try", with or
     -- without the buffs you have on right now.
@@ -2699,9 +2752,7 @@ function T.Update(page)
     page.note:SetText(T.ContextText(buffInfo, p) .. ". " .. view.note)
 
     local rows
-    if viewId == "weapon" then
-        rows = weaponRows(p, q, why, opts)
-    elseif viewId == "weights" then
+    if viewId == "weights" then
         rows = weightRows(p, q, opts)
     elseif viewId == "stats" then
         rows = statRows(p, q, why)
