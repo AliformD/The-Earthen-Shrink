@@ -228,8 +228,13 @@ P.ESTIMATE = {
 function P.FromGear(unit, info)
     local p = { unit = unit, source = "inspect", estimated = {} }
     p.name, p.level, p.classFile = info.name, info.level, info.classFile
+    p.realm, p.className = info.realm, info.className
     p.isShaman = p.classFile == "SHAMAN"
+    -- Health (and whether they use mana) for the Inspect tab's stat list.
+    p.health = ns.clean(ns.try(UnitHealthMax, unit))
+    p.usesMana = ns.clean(ns.try(UnitPowerType, unit)) == 0
     p.mana = ns.clean(ns.try(UnitPowerMax, unit, 0))
+    p.manaRead = p.mana   -- what the game said (the estimate below can replace p.mana)
     if not p.mana or p.mana == 0 then p.mana = nil; p.estimated.mana = true end
 
     local g = {}
@@ -320,8 +325,10 @@ function I.Start(unit)
     if CheckInteractDistance and not CheckInteractDistance(unit, 1) then
         return setStatus("Get a bit closer to inspect them.")
     end
-    local _, classFile = UnitClass(unit)
-    I.info = { name = UnitName(unit), level = UnitLevel(unit), classFile = classFile, guid = UnitGUID(unit) }
+    local className, classFile = UnitClass(unit)
+    local name, realm = UnitName(unit)
+    I.info = { name = name, realm = realm, level = UnitLevel(unit), classFile = classFile, className = className,
+               guid = UnitGUID(unit) }
     waitingFor = I.info.guid
     setStatus("Inspecting " .. (I.info.name or "?") .. "...")
     NotifyInspect(unit)
@@ -354,7 +361,7 @@ local function readWhenLoaded(unit, tries)
     if ClearInspectPlayer then pcall(ClearInspectPlayer) end
     local who = I.profile.name or "?"
     if not I.profile.isShaman then
-        setStatus(who .. " isn't a Shaman. Showing what each Shaman weapon buff would do with their weapon.")
+        setStatus(who .. " isn't a Shaman. Showing totems that help them and buffs they can give you.")
     elseif not I.profile.weapon then
         setStatus(who .. " has no weapon we could read.")
     else

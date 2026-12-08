@@ -6,7 +6,7 @@
 -- Think of it like a static class in C# that every file can add methods to.
 
 local ADDON, ns = ...
-ns.VERSION = "0.40.1"
+ns.VERSION = "0.41.0"
 
 ---------------------------------------------------------------------------
 -- Small helpers
