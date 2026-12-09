@@ -211,8 +211,8 @@ local function makeRow(e, p, best, maxDpm, refDmg)
             elseif c and spell.kind == "strike" then
                 local lines = {
                     ("%s%% weapon damage (%s)"):format(f(c.pct * 100), c.pctFromGame and "from the tooltip" or "guess, not from the tooltip"),
-                    ("Weapon %s avg + %s attack power ÷ 14 × %s sec speed (%s) |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t"):format(
-                        f(c.weaponAvg, 1), f(c.ap), f(c.speed, 2), f(c.apPart, 1)),
+                    ("Weapon %s avg + %s attack power ÷ 14 × %s sec (normalized speed for your weapon kind, game files) = %s"):format(
+                        f(c.weaponAvg, 1), f(c.ap), f(c.normSpeed or c.speed, 1), f(c.apPart, 1)),
                     { "Normal hit", f(c.normal, 1) },
                     { "Crit hit (+100% |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t)", f(c.crit, 1) },
                     ("Average with your %s%% melee crit: %s × %s = %s"):format(

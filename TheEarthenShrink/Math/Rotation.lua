@@ -119,25 +119,73 @@ end
 -- extra attack and Stormstrike. Spells (shocks, Lightning Bolt, Searing
 -- Totem, Flametongue fire, Lightning Shield) go through untouched.
 -- The number is the share taken off, in %.
--- A GUESS until measured in
--- Forever: same level 25%, raid boss 35%. Angel's first meter screenshots
--- (2026-12-08) had Stormstrikes about 15 to 25% under the character sheet
--- damage. The fight log (/es log) is there to measure it properly.
--- db.simArmor = same level, db.simArmorBoss = raid boss.
+--
+-- v0.44.0: "auto" by default = the game's own numbers.
+--   * Creature armor by mob level, from Forever's game files (build
+--     1.60.1.71309, via WoWSims Forever, MIT): level 56 = 3348 armor.
+--   * Share taken off = armor / (armor + 400 + 85 x YOUR level). That
+--     formula fits Forever combat logs (WoWSims evidence note EV-0256).
+--   Level 57 you vs a level 55 mob = about 39%.
+-- Angel's fight log (2026-12-08, 73 solo fights) backs it: the old 25%
+-- guess left the sim too high on every physical part.
+-- A number you click in the Stat Lab still wins (db.simArmor / simArmorBoss);
+-- clicking past the top goes back to auto (nil).
+R.CREATURE_ARMOR = {
+    20, 21, 46, 82, 126, 180, 245, 322, 412, 518,             -- 1-10
+    545, 580, 615, 650, 685, 721, 756, 791, 826, 861,         -- 11-20
+    897, 932, 967, 1002, 1037, 1072, 1108, 1142, 1177, 1212,  -- 21-30
+    1247, 1283, 1317, 1353, 1387, 1494, 1607, 1724, 1849, 1980, -- 31-40
+    2117, 2262, 2414, 2574, 2742, 2798, 2853, 2907, 2963, 3018, -- 41-50
+    3072, 3128, 3183, 3237, 3292, 3348, 3402, 3457, 3512, 3566, -- 51-60
+    3622, 3677, 3731,                                          -- 61-63
+}
 R.ARMOR = {
-    same = { default = 25, key = "simArmor" },
-    boss = { default = 35, key = "simArmorBoss" },
+    same = { key = "simArmor" },
+    boss = { key = "simArmorBoss" },
     max = 60, step = 5,
 }
+-- Mob level the math uses: q.targetLevel if given (the fight log knows
+-- the real one), raid boss = your level + 3, else your level.
+function R.MobLevel(q)
+    local me = (q and q.level) or (UnitLevel and UnitLevel("player")) or 60
+    if q and q.targetLevel and q.targetLevel > 0 then return q.targetLevel end
+    if (q and q.target or R.Enemy()) == "boss" then return me + 3 end
+    return me
+end
+function R.AutoArmorCut(q)
+    local me = (q and q.level) or (UnitLevel and UnitLevel("player")) or 60
+    local lvl = math.max(1, math.min(#R.CREATURE_ARMOR, R.MobLevel(q)))
+    local a = R.CREATURE_ARMOR[lvl]
+    return a / (a + 400 + 85 * me) * 100, a, lvl
+end
+-- Returns the % and true if it's auto.
 function R.ArmorCut(q)
     local boss = (q and q.target or R.Enemy()) == "boss"
     local a = boss and R.ARMOR.boss or R.ARMOR.same
-    local v = tonumber(ns.db()[a.key]) or a.default
-    return math.max(0, math.min(R.ARMOR.max, v))
+    local v = tonumber(ns.db()[a.key])
+    if not v or (q and q.targetLevel) then return (R.AutoArmorCut(q)), true end
+    return math.max(0, math.min(R.ARMOR.max, v)), false
 end
+-- v = nil goes back to auto.
 function R.SetArmorCut(v, enemy)
     local a = (enemy or R.Enemy()) == "boss" and R.ARMOR.boss or R.ARMOR.same
-    ns.db()[a.key] = math.max(0, math.min(R.ARMOR.max, tonumber(v) or a.default))
+    ns.db()[a.key] = v and math.max(0, math.min(R.ARMOR.max, tonumber(v) or 0)) or nil
+end
+
+-- Parry (v0.44.0). Forever mobs DO parry you (Forever combat logs, WoWSims
+-- evidence notes EV-0010 and EV-0033), but only from the FRONT. Solo you
+-- always stand in front, so a share of your physical hits is parried.
+-- How big that share is hasn't been measured in Forever: 5% is Classic's
+-- number for a same-level mob (a GUESS). Raid boss: 0 (you stand behind).
+-- db.simParry changes it (0 = off).
+R.PARRY = { default = 5, key = "simParry", max = 15, step = 1 }
+function R.ParryCut(q)
+    if (q and q.target or R.Enemy()) == "boss" then return 0 end
+    local v = tonumber(ns.db()[R.PARRY.key]) or R.PARRY.default
+    return math.max(0, math.min(R.PARRY.max, v))
+end
+function R.SetParryCut(v)
+    ns.db()[R.PARRY.key] = math.max(0, math.min(R.PARRY.max, tonumber(v) or R.PARRY.default))
 end
 -- Is this part physical damage (so armor counts)?
 function R.IsPhysical(p)
@@ -418,7 +466,7 @@ end
 -- stat that changes which buff is best doesn't jump the numbers).
 -- speedUp = { factor, lines }: big cooldowns that make you swing faster
 -- (Rage of the Farseer, Berserking), when the Cooldowns switch is on.
-local function meleeParts(q, opts, out, speedUp)
+local function meleeParts(q, opts, out, speedUp, strike)
     local IM = ns.ImbueMath
     if not (q.weapon and q.weapon.min and q.weapon.speed and q.weapon.speed > 0) then return end
     local list = IM.Compare(q)
@@ -456,12 +504,25 @@ local function meleeParts(q, opts, out, speedUp)
         -- others add to every swing. Flametongue's fire crits like a spell.
         local im = pick.rank and pick.rank.imbue
         local proc = (pick.key == "WF" and im and im.chance) and im.chance / 100 or nil
+        local dps = pick.calc.dps * flurry
+        local lines = pick.calc.lines
+        -- v0.44.0: Windfury Weapon also goes off on Stormstrike (game files:
+        -- it procs on melee abilities). Its 1.5 sec lockout ("ICD") means a
+        -- Stormstrike right after a swing that already procced gets nothing.
+        if proc and strike and strike.every and strike.every > 0 then
+            local lockout = proc * math.min(1, 1.5 / swingEvery)
+            local fromSS = pick.calc.dps * q.weapon.speed / strike.every * (1 - lockout)
+            dps = dps + fromSS
+            lines = {}
+            for _, l in ipairs(pick.calc.lines or {}) do lines[#lines + 1] = l end
+            table.insert(lines, math.max(1, #lines), ("Also on Stormstrike (every %s sec, 1.5 sec lockout counted): +%s DPS"):format(f(strike.every, 1), f(fromSS, 1)))
+        end
         out[#out + 1] = {
             key = "imbue", name = pick.name, kind = "melee", imbueKey = pick.key,
             simEvery = swingEvery, proc = proc,
             roll = { land = ctx.land, spread = pick.key == "WF" and spread or 0.1, critKind = pick.key == "FT" and "spell" or nil },
-            icon = pick.rank and pick.rank.icon, dps = pick.calc.dps * flurry, mana = 0, every = q.weapon.speed,
-            lines = pick.calc.lines,
+            icon = pick.rank and pick.rank.icon, dps = dps, mana = 0, every = q.weapon.speed,
+            lines = lines,
             sub = pick.key == "FT" and "weapon buff · fire uses spell crit" or "weapon buff",
         }
     end
@@ -526,13 +587,16 @@ local function meleeHitsPerSec(q, opts, speedUp, strike)
     local pick = pickImbue(list, opts)
     local speed = flurryWith(q, ctx, pick) * (speedUp and speedUp.factor or 1)
     local swings = speed / w.speed
-    -- Extra attacks per swing (Windfury Totem, Windfury Weapon).
+    -- Extra attacks per swing that can give a stack: Windfury Weapon's.
+    -- v0.44.0: Windfury Totem's extra attack gives NO Maelstrom stack
+    -- (Forever combat logs, WoWSims evidence note EV-0009), so it's left out.
+    -- Windfury Weapon also procs off Stormstrike (game files: it procs on
+    -- melee abilities too), so a Stormstrike can bring 2 more hits.
     local extra = 0
-    if ctx.totem and ctx.totem.chance then extra = extra + ctx.land * ctx.totem.chance / 100 * (ctx.totem.attacks or 1) end
     local im = pick and pick.key == "WF" and pick.rank and pick.rank.imbue
     if im and im.chance then extra = extra + ctx.land * im.chance / 100 * (im.attacks or 2) end
     local hits = swings * ctx.land * (1 + extra)
-    if strike and strike.every and strike.every > 0 then hits = hits + ctx.land / strike.every end
+    if strike and strike.every and strike.every > 0 then hits = hits + ctx.land / strike.every * (1 + extra) end
     return hits, swings, extra, ctx.land
 end
 
@@ -804,8 +868,11 @@ local function totemPart(q, out, opts)
     local t = rank and rank.totem
     if not (t and t.min and rank.mana) then return end
     local TM = ns.TotemMath and ns.TotemMath.RULES or {}
-    local coef, tested = testedCoef(which, rank, "totem", TM.totemCoef or 0.08)
-    local interval = t.interval or (which == "MT" and TM.magmaInterval or TM.searingInterval) or 2.5
+    -- v0.44.0: game-file coefficients (Searing 0.017, Magma 0.033) instead
+    -- of the 0.08 guess, and Searing attacks every 2.425 sec (Forever combat
+    -- logs, WoWSims evidence note EV-0011) whatever its tooltip says.
+    local coef, tested = testedCoef(which, rank, "totem", (which == "MT" and TM.magmaCoef or TM.searingCoef) or TM.totemCoef or 0.08)
+    local interval = which == "ST" and TM.searingLogged or t.interval or (which == "MT" and TM.magmaInterval or TM.searingInterval) or 2.5
     local per = withSpellPower((t.min + t.max) / 2, rank, coef, q.sp and q.sp.Fire) * spellCritMult(q, rank) * spellHitChance(q)
     local targets = which == "MT" and math.max(1, (opts and opts.targets) or 1) or 1
     local dur = t.duration or R.RULES.totemDuration
@@ -1076,7 +1143,7 @@ function totalInner(q, opts)
         maelstrom = maelstromPart(q, spells, opts, speedUp, strike)
         local qm
         qm, dev = R.Devastation(q, spells)
-        meleeParts(qm, opts, parts, speedUp)
+        meleeParts(qm, opts, parts, speedUp, strike)
         strikePart(qm, parts, strike)
         for _, p in ipairs(spells) do parts[#parts + 1] = p end
         if dev and parts[1] and parts[1].key == "melee" then
@@ -1136,8 +1203,10 @@ function totalInner(q, opts)
     local dmgPct = q.dmgPct or 0
     res.dmgPct = dmgPct
     -- Enemy armor on physical damage (v0.43.0).
-    local armor = style.id ~= "resto" and R.ArmorCut(q) or 0
-    res.armor = armor
+    local armor, armorAuto = 0, false
+    if style.id ~= "resto" then armor, armorAuto = R.ArmorCut(q) end
+    local parry = style.id ~= "resto" and R.ParryCut(q) or 0
+    res.armor, res.armorAuto, res.parry = armor, armorAuto, parry
     local total = 0
     for _, p in ipairs(parts) do
         -- Everything that multiplies this part after its own math, so the
@@ -1146,7 +1215,13 @@ function totalInner(q, opts)
         if armor > 0 and R.IsPhysical(p) then
             p.dps = p.dps * (1 - armor / 100)
             p.mult = p.mult * (1 - armor / 100)
-            if p.lines then table.insert(p.lines, #p.lines, ("Enemy armor: -%s%% (physical damage) |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t guess"):format(f(armor))) end
+            if p.lines then table.insert(p.lines, #p.lines, ("Enemy armor: -%s%% (physical damage, %s)"):format(f(armor, 1),
+                armorAuto and "game's armor for the mob's level" or "your number")) end
+        end
+        if parry > 0 and R.IsPhysical(p) then
+            p.dps = p.dps * (1 - parry / 100)
+            p.mult = p.mult * (1 - parry / 100)
+            if p.lines then table.insert(p.lines, #p.lines, ("Parried from the front: -%s%% |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t guess"):format(f(parry))) end
         end
         if beast > 0 and p.kind ~= "heal" then p.mult = p.mult * (1 + beast / 100) end
         if dmgPct ~= 0 and p.kind ~= "heal" then p.mult = p.mult * (1 + dmgPct / 100) end

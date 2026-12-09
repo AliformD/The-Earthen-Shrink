@@ -2072,21 +2072,41 @@ function T.SimRows(p, q, opts, style, info)
             end }
     end
     if style.id ~= "resto" then
-        local armor = Ro.ArmorCut(p)
-        rows[#rows + 1] = { icon = "Interface\\Icons\\INV_Shield_06", name = ("Enemy armor: -%s%% physical damage"):format(f(armor)),
-            sub = "A guess until the fight log measures it. Click to change.", cols = { "", "", "" },
+        local armor, auto = Ro.ArmorCut(p)
+        local _, mobArmor, mobLvl = Ro.AutoArmorCut(p)
+        rows[#rows + 1] = { icon = "Interface\\Icons\\INV_Shield_06", name = ("Enemy armor: -%s%% physical damage"):format(f(armor, 1)),
+            sub = auto and ("Game's armor for a level %d mob (%s). Click to set your own."):format(mobLvl, f(mobArmor))
+                or "Your own number. Click to change (past 60% = back to the game's number).", cols = { "", "", "" },
             onClick = function()
-                local v = armor + Ro.ARMOR.step
-                if v > Ro.ARMOR.max + 1e-9 then v = 0 end
-                Ro.SetArmorCut(v, p.target)
+                if auto then
+                    Ro.SetArmorCut(0, p.target)
+                else
+                    local v = armor + Ro.ARMOR.step
+                    Ro.SetArmorCut(v <= Ro.ARMOR.max + 1e-9 and v or nil, p.target)
+                end
                 if T.page then T.Update(T.page) end
             end,
             tooltip = function(tt)
                 tt:AddLine("Enemy armor", 1, 1, 1)
                 tt:AddLine("Mobs wear armor. It takes a share off your PHYSICAL damage: weapon swings, Windfury and Rockbiter hits, Windfury Totem's extra attack and Stormstrike. Shocks, Lightning Bolt, Searing Totem, Flametongue fire and Lightning Shield go through untouched.", 1, 0.82, 0, true)
-                tt:AddLine("Counted in the math AND the sim. Start: same level 25%, raid boss 35%.", 0.91, 0.89, 0.78, true)
-                W.AddNote(tt, "Not measured in Forever yet. Your first meter screenshots had Stormstrikes about 15 to 25% under your character sheet damage. Turn on the fight log (/es log on) and kill some mobs, so we can measure it.")
-                tt:AddLine(("Click: +%s%% (up to %s%%, then back to 0)."):format(f(Ro.ARMOR.step), f(Ro.ARMOR.max)), 0.6, 0.6, 0.6, true)
+                tt:AddLine(("Auto (v0.44.0): the armor Forever's game files give a level %d mob (%s), and the share it takes off a level %d attacker: armor / (armor + 400 + 85 x your level). Raid boss = your level + 3."):format(mobLvl, f(mobArmor), p.level or 0), 0.91, 0.89, 0.78, true)
+                tt:AddLine("Your fight log (73 solo fights, 2026-12-08) backs this: the old 25% guess left every physical part too high.", 0.91, 0.89, 0.78, true)
+                tt:AddLine(auto and "Click: set your own number (starts at 0%, +5% a click)." or ("Click: +%s%% (past %s%% goes back to auto)."):format(f(Ro.ARMOR.step), f(Ro.ARMOR.max)), 0.6, 0.6, 0.6, true)
+            end }
+        local parry = Ro.ParryCut(p)
+        rows[#rows + 1] = { icon = "Interface\\Icons\\Ability_Parry", name = ("Parried from the front: -%s%% physical damage"):format(f(parry)),
+            sub = p.target == "boss" and "Raid boss: you stand behind it, so 0." or "Solo you face the mob. A guess. Click to change.", cols = { "", "", "" },
+            onClick = function()
+                local v = parry + Ro.PARRY.step
+                if v > Ro.PARRY.max + 1e-9 then v = 0 end
+                Ro.SetParryCut(v)
+                if T.page then T.Update(T.page) end
+            end,
+            tooltip = function(tt)
+                tt:AddLine("Mobs parry", 1, 1, 1)
+                tt:AddLine("Forever mobs parry your swings and Stormstrikes when you stand in front of them (Forever combat logs, via WoWSims Forever). Solo you always do. In a group, get behind the mob: then nothing is parried.", 1, 0.82, 0, true)
+                W.AddNote(tt, "How often hasn't been measured in Forever. 5% is Classic's number for a mob your level.")
+                tt:AddLine(("Click: +%s%% (up to %s%%, then back to 0)."):format(f(Ro.PARRY.step), f(Ro.PARRY.max)), 0.6, 0.6, 0.6, true)
             end }
     end
 

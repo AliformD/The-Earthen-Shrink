@@ -18,7 +18,11 @@ M.RULES = {
     recallRefund = 0.25,      -- ✅ Totemic Recall gives back 25% of the totems' mana
     searingInterval = 2.5,    -- 🔶 used only if the tooltip doesn't say how often it attacks
     magmaInterval = 2.0,      -- 🔶 used only if the tooltip doesn't say
-    totemCoef = 0.08,         -- 🔶 share of spell power per totem hit
+    totemCoef = 0.08,         -- 🔶 share of spell power per totem hit (other totems)
+    -- ✅ v0.44.0, from Forever's game files (via WoWSims Forever):
+    searingCoef = 0.017,      -- Searing Totem, per attack
+    magmaCoef = 0.033,        -- Magma Totem, per pulse
+    searingLogged = 2.425,    -- ✅ Searing attacks every 2.425 sec (Forever combat logs, EV-0011)
     partySize = 5,
 }
 
@@ -28,7 +32,8 @@ local function totemPulse(spell, rank, p)
     local avg = (t.min + t.max) / 2
     if spell.totem == "dmg" or spell.totem == "aoe" then
         local sp = ns.db().tooltipIncludesSpellPower and 0 or ((p.sp and p.sp[spell.school or "Fire"]) or 0)
-        avg = (avg + sp * M.RULES.totemCoef) * (1 + (p.spellCrit or 0) / 100 * ns.SpellMath.CritBonus(rank))
+        local coef = (spell.key == "ST" and M.RULES.searingCoef) or (spell.key == "MT" and M.RULES.magmaCoef) or M.RULES.totemCoef
+        avg = (avg + sp * coef) * (1 + (p.spellCrit or 0) / 100 * ns.SpellMath.CritBonus(rank))
     end
     return avg
 end
@@ -40,7 +45,7 @@ function M.SearingDps(p)
     local spell = ns.RANKS_BY_KEY.ST
     local rank = ns.SpellData.Best("ST", p.level or 1, p)
     if not (rank and rank.totem and rank.totem.min) then return nil end
-    return totemPulse(spell, rank, p) / (rank.totem.interval or M.RULES.searingInterval), rank
+    return totemPulse(spell, rank, p) / (M.RULES.searingLogged or rank.totem.interval or M.RULES.searingInterval), rank
 end
 
 -- Works out one totem rank. Returns a table the Totems tab shows:
