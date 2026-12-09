@@ -18,9 +18,9 @@ M.RULES = {
     --    duration ÷ 15 for damage over time,
     --    and half as much for spells that hit many enemies.
     directBase = 3.5, dotBase = 15, aoeFactor = 0.5,
-    -- 🔶 Ranks learned before level 20 get less spell power:
-    --    3.75% less for every level below 20.
-    lowLevelPenaltyStart = 20, lowLevelPenaltyPerLevel = 0.0375,
+    -- ✅ v0.44.0: NO low-rank penalty in Forever (Forever combat logs,
+    --    WoWSims evidence note EV-0246). Start 0 = never applies.
+    lowLevelPenaltyStart = 0, lowLevelPenaltyPerLevel = 0.0375,
     -- ✅ Earth, Flame and Frost Shock share ONE 6 sec cooldown (Angel, in
     --    game). Math/Rotation.lua has the same number for the Stat Lab.
     shockCooldown = 6,
@@ -78,8 +78,25 @@ end
 -- Works out the spell power coefficient for one rank with the old Classic
 -- rules (🔶). M.Coefficients below uses your own test result instead, if
 -- you saved one on the Spell Power Test tab.
+-- ✅ v0.44.0: the coefficients in Forever's game files (build 1.60.1.71309,
+-- read by WoWSims Forever, MIT license). They win over the Classic rule.
+-- dotTick = share per 3 sec tick, so a longer Flame Shock (Call of Flame)
+-- gets more. Angel's own Spell Power Test (2026-11-12) got Flame Shock
+-- 0.208 + 0.094 a tick: a match.
+M.GAME_COEF = {
+    LB = { direct = 0.714 }, CL = { direct = 0.714 },
+    ES = { direct = 0.386 }, FrS = { direct = 0.386 },
+    FlS = { direct = 0.214, dotTick = 0.10, tickEvery = 3 },
+}
 function M.RuleCoefficients(spell, rank)
     local R = M.RULES
+    local g = M.GAME_COEF[spell.key]
+    if g then
+        local d = rank.dmg or {}
+        local directC = (d.min and d.max and d.max > 0) and (g.direct or 0) or 0
+        local dotC = (d.dot and d.dotSec and g.dotTick) and g.dotTick * d.dotSec / (g.tickEvery or 3) or 0
+        return directC, dotC, 1
+    end
     local cast = math.max(rank.cast or 0, R.gcd)
     local d = rank.dmg or {}
     local directC = (d.min and d.max and d.max > 0) and cast / R.directBase or 0
@@ -102,7 +119,8 @@ end
 -- "rule" = old Classic rule).
 function M.Coefficients(spell, rank)
     local directC, dotC, penalty = M.RuleCoefficients(spell, rank)
-    local src = { direct = "rule", dot = "rule" }
+    local g = M.GAME_COEF[spell.key] and "game" or "rule"
+    local src = { direct = g, dot = g }
     local saved = ns.CoefTest and ns.CoefTest.Saved(spell.key, rank.rank) or {}
     if saved.direct and directC > 0 then
         directC, src.direct = saved.direct.coef, "test"
@@ -188,7 +206,7 @@ function M.Explain(spell, rank, c)
             f(c.inTip), f(c.inTip * c.directC, 1))
     end
     local src = c.coefSource or {}
-    local function tag(s) return s == "test" and " (your Forever test)" or " (old Classic rule)" end
+    local function tag(s) return s == "test" and " (your Forever test)" or s == "game" and " (Forever game files)" or " (old Classic rule)" end
     if c.sp > 0 and c.directC > 0 then
         lines[#lines + 1] = ("%s avg + %s spell power × %s%s = %s"):format(f(c.avgBase, 1), f(c.sp), f(c.directC, 3), tag(src.direct), f(c.direct, 1))
     end
@@ -393,7 +411,7 @@ end
 ---------------------------------------------------------------------------
 -- Lightning Shield and Stormstrike
 ---------------------------------------------------------------------------
-M.RULES.shieldCoef = 0.33     -- 🔶 share of spell power per Lightning Shield ball
+M.RULES.shieldCoef = 0.267    -- ✅ v0.44.0 game files (WoWSims Forever): share of spell power per Lightning Shield ball
 M.RULES.enemySwing = 2.0      -- 🔶 seconds between a mob's hits, if not set
 
 -- How often the mob hits you (each hit pops one ball). /es swing changes it.
@@ -458,10 +476,15 @@ function M.CalcStrike(spell, rank, p)
     local IR = ns.ImbueMath.RULES
     local pct = rank.strikePct or M.RULES.strikePct
     local weaponAvg = (w.min + w.max) / 2
-    local apPart = (p.ap or 0) / IR.apPerDps * w.speed
+    -- ✅ v0.44.0: Stormstrike uses NORMALIZED attack power (Forever game
+    -- files, via WoWSims Forever): a fixed speed by weapon kind, not your
+    -- weapon's real speed. Two-hander 3.3, dagger 1.7, other one-hander 2.4.
+    -- Guessed from the speed when the weapon kind isn't known.
+    local norm = w.normSpeed or (w.speed >= 2.9 and 3.3) or (w.speed <= 1.8 and 1.7) or 2.4
+    local apPart = (p.ap or 0) / IR.apPerDps * norm
     local hit = (weaponAvg + apPart) * pct
     local c = { mana = rank.mana, time = M.RULES.gcd, pct = pct, pctFromGame = rank.strikePct ~= nil }
-    c.weaponAvg, c.apPart, c.speed, c.ap = weaponAvg, apPart, w.speed, p.ap or 0
+    c.weaponAvg, c.apPart, c.speed, c.ap, c.normSpeed = weaponAvg, apPart, w.speed, p.ap or 0, norm
     c.normal = hit                                          -- a hit that doesn't crit
     c.crit = hit * (1 + IR.meleeCritBonus)                  -- a crit (🔶 +100%)
     c.critChance = p.meleeCrit or 0

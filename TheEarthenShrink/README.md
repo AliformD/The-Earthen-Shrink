@@ -88,6 +88,29 @@ The big window is too big to keep open in a fight. Totem mode shrinks the addon 
 - **Totemic Recall log:** every time you use it, the addon saves which totems came back, how much time they had left, and about how much mana you got back (25% of their cost). Every totem tooltip shows how often you used it and the totals. The log for each totem also says how many of its drops you picked up with Totemic Recall.
 - A totem doesn't vanish when you just walk out of its range. It only goes away if you go very far away, or it gets killed. Both show as "disappeared early" in the log.
 
+## Sim fixed by your fight log, and a cast timeline (v0.44.0)
+
+Angel logged about 150 fights (2026-12-08). Solo, the sim was 13 to 25% too high, and every part after the Flame Shock opener came out short. Changes:
+
+- **Enemy armor is now the game's own number** ("auto"): the armor Forever's game files give a mob of that level, and the share it takes off at your level. Level 57 vs a level 55 mob = about 39% (was a 25% guess). Click the row to set your own number; past 60% goes back to auto. The fight log uses each mob's real level.
+- **Parry:** a new row. Solo you face the mob, and Forever mobs parry from the front (seen in Forever combat logs). 5% is a guess (Classic's number); raid boss = 0 (you stand behind). Click to change.
+- **Windfury Totem gives no Maelstrom stacks** (Forever combat logs). Windfury Weapon still does.
+- **Windfury Weapon also procs off Stormstrike** (game files), with its 1.5 sec lockout. The Weapon Buffs tab already counted this; now the Stat Lab does too.
+- **Stormstrike uses normalized speed** (game files): 3.3 sec for a two-hander instead of your weapon's real speed.
+- **Spell power shares from Forever's game files:** Lightning Bolt and Chain Lightning 0.714, Earth and Frost Shock 0.386, Flame Shock 0.214 + 0.10 a tick (your own Spell Power Test got 0.208 + 0.094: a match), Lightning Shield 0.267, Searing Totem 0.017, Magma 0.033. No more low-rank penalty (Forever logs show none).
+- **Searing Totem attacks every 2.425 sec** (Forever combat logs).
+- Game file data and log findings come from the open source WoWSims Forever project (MIT license, github.com/wowsims/forever).
+
+Fight log:
+- **Cast timeline:** every spell you cast, with the second it went off (the Flame Shock pull is caught too). **Failed presses:** the red "not ready yet" / "out of range" errors, with the time. Addons can't see your keyboard, only what the game did with a press.
+- **Fears and stuns:** time you weren't in control (the game's loss of control list), added up per fight. **Debuffs** on you during the fight (diseases...) and the **buffs** you had when it started.
+- **Party fights** are marked (`group`), and the `/es log` summary only counts solo fights.
+- **No more double fights:** when the meter hands back the same fight as last time, it's saved as an error, not as a second fight.
+- The sim prediction uses the weapon buff that's **really on your weapon**, not the best one.
+- Keeps the newest **300** fights (was 100). The chat line shows the total count, so it keeps going up.
+- `/es log skip` = the last fight doesn't count (press again to undo). `/es log last` now also shows the first casts, failed presses and debuffs.
+- `/reload` is enough (no new files).
+
 ## Real fights in the sim, and a fight log (v0.43.0)
 
 Angel (2026-12-08): the Stat Lab's DPS was clearly higher than real DPS over ~20 sec solo kills. The damage per hit was about right; the addon didn't know how a fight plays out, and it didn't count mob armor.

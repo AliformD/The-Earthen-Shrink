@@ -237,18 +237,28 @@ function SU.Compare(q)
             if key then for _, x in ipairs(list) do if x.key == key then e = x end end end
             if key and not (e and e.calc) then return nil, e end
             local procs = {}
-            if choice.key == "WFT" and ctx.totem then procs[#procs + 1] = ctx.totem end
+            if choice.key == "WFT" and ctx.totem then
+                procs[#procs + 1] = setmetatable({ isTotem = true }, { __index = ctx.totem })
+            end
             local im = e and IM.Data(e.key, e.rank)
             if key == "WF" and im then procs[#procs + 1] = { chance = im.chance, attacks = im.attacks or 2 } end
             local fl, _, up = H.FlurryFactorWith(qc, crit0 + extra, procs, ctx.land)
             local sps = fl / w.speed
-            local perHit = 0
+            -- v0.44.0: Windfury Totem's extra attack gives NO Maelstrom
+            -- stack (Forever combat logs, WoWSims evidence note EV-0009).
+            -- Windfury Weapon's do. So two counts: all extra hits (for the
+            -- table) and the ones that can give a stack.
+            local perHit, perHitMW = 0, 0
             for _, pr in ipairs(procs) do
-                if pr.chance then perHit = perHit + ctx.land * pr.chance / 100 * (pr.attacks or 1) * ctx.land end
+                if pr.chance then
+                    local n = ctx.land * pr.chance / 100 * (pr.attacks or 1) * ctx.land
+                    perHit = perHit + n
+                    if not pr.isTotem then perHitMW = perHitMW + n end
+                end
             end
             local hits = (sps + strikeRate) * ctx.land
             local extraHits = perHit * (sps + strikeRate)
-            local bolts = mw and (hits + extraHits) * mw.chance / 100 / mw.stacks or 0
+            local bolts = mw and (hits + perHitMW * (sps + strikeRate)) * mw.chance / 100 / mw.stacks or 0
             last = {
                 ctx = ctx, e = e, im = im, qc = qc, procs = procs,
                 perSwing = ctx.base + (e and e.calc.perSwing or 0),
