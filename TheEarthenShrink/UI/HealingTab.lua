@@ -28,9 +28,19 @@ local COLS = {
     { title = "HPS", width = 50 },
 }
 
+-- The page's Help button (UI/Window.lua).
+T.HELP = {
+    "Every heal and rank you know, and how much healing each gives for your mana.",
+    "",
+    "BEST = the most healing for your mana. Grey = much weaker than your top rank. SKIP = another rank you know is better in every way.",
+    "Per Mana = healing for each point of mana. HPS = healing per second while you cast it.",
+    "",
+    "Click a spell's name to fold up its ranks. Hover any row to see the math.",
+}
+
 function T.Build(page)
     local width = ns.UI.CONTENT_W
-    page.chips = W.Chips(page, 3, width)
+    page.chips = W.Chips(page, 3, width, 2)
     page.list = W.List(page, width, 330, COLS, 5)
     page.list.frame:SetPoint("TOPLEFT", 0, -52)
     page.list:SetNameTitle("Heal")
@@ -69,6 +79,7 @@ local function makeRow(e, p, best, maxHpm)
     if spell.key == "CH" then sub = sub .. " · first target only" end
     return {
         icon = rank.icon, badge = isBest, dim = dim,
+        tag = isBest and "BEST" or (never and "SKIP") or nil,
         name = spell.name, nameColor = dim and DIM or (isBest and W.GREEN or nil),
         sub = sub,
         cols = {
@@ -172,7 +183,7 @@ function T.Update(page)
     end
     page.groups = groups
     local rows = W.FoldedRows("healing", groups, function() T.Update(page) end)
-    if #entries == 0 then rows[1] = { header = "No healing spells found yet. They show up a few seconds after you log in." } end
+    if #entries == 0 then rows[1] = { header = "Reading your heals from the game, one moment..." } end
     page.fold:SetShown(#entries > 0)
     page.fold:SetText(W.AnyOpen("healing", groups) and "Collapse all" or "Expand all")
     page.list:SetRows(rows)

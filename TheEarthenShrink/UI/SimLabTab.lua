@@ -242,26 +242,40 @@ local function buildItemBox(page, width)
     hot:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
     -- Row 2: the fight. Left to right: how you play, enemy, buffs, length.
-    page.styleButtons = buildStyleButtons(box, 48)
+    -- Each group of buttons has a small label in front, so you can tell
+    -- what it switches.
+    local function groupLabel(text, width, anchor, gap)
+        local t = W.Text(box, "GameFontDisableSmall", nil, "LEFT")
+        t:SetText(text)
+        t:SetWidth(width)
+        t:SetTextColor(0.66, 0.68, 0.71)
+        if anchor then t:SetPoint("LEFT", anchor, "RIGHT", gap, 0)
+        else t:SetPoint("BOTTOMLEFT", box, "BOTTOMLEFT", 8, 7) end
+        return t
+    end
+    local playLbl = groupLabel("Play", 24)
+    page.styleButtons = buildStyleButtons(box, 46)
     local prev
     for _, st in ipairs(ns.Rotation.STYLES) do
         local b = page.styleButtons[st.id]
         if prev then b:SetPoint("LEFT", prev, "RIGHT", 2, 0)
-        else b:SetPoint("BOTTOMLEFT", box, "BOTTOMLEFT", 8, 3) end
+        else b:SetPoint("LEFT", playLbl, "RIGHT", 2, 0) end
         prev = b
     end
+    local enemyLbl = groupLabel("Enemy", 34, prev, 6)
     page.enemyButtons = buildSwitch(box, {
-        { id = "same", label = "Same level", width = 70, tip = function(tt) T.TargetTooltip(tt, "same") end },
-        { id = "boss", label = "Raid boss", width = 64, tip = function(tt) T.TargetTooltip(tt, "boss") end },
+        { id = "same", label = "Same level", width = 66, tip = function(tt) T.TargetTooltip(tt, "same") end },
+        { id = "boss", label = "Raid boss", width = 60, tip = function(tt) T.TargetTooltip(tt, "boss") end },
     }, function(id) T.SetTarget(id) end)
-    page.enemyButtons.same:SetPoint("LEFT", prev, "RIGHT", 6, 0)
+    page.enemyButtons.same:SetPoint("LEFT", enemyLbl, "RIGHT", 2, 0)
     -- Buffs: what's on you now, gear only, or the buff kit.
+    local buffLbl = groupLabel("Buffs", 30, page.enemyButtons.boss, 6)
     page.buffButtons = buildSwitch(box, {
-        { id = "with", label = "On me now", width = 62, tip = function(tt) T.BuffTooltip(tt, T.buffInfo, "with") end },
-        { id = "gear", label = "Gear only", width = 58, tip = function(tt) T.BuffTooltip(tt, T.buffInfo, "gear") end },
-        { id = "kit", label = "Buff kit", width = 52, tip = function(tt) T.BuffTooltip(tt, T.buffInfo, "kit") end },
+        { id = "with", label = "On me now", width = 60, tip = function(tt) T.BuffTooltip(tt, T.buffInfo, "with") end },
+        { id = "gear", label = "Gear only", width = 56, tip = function(tt) T.BuffTooltip(tt, T.buffInfo, "gear") end },
+        { id = "kit", label = "Buff kit", width = 50, tip = function(tt) T.BuffTooltip(tt, T.buffInfo, "kit") end },
     }, function(id) T.SetBuffs(id) end)
-    page.buffButtons.with:SetPoint("LEFT", page.enemyButtons.boss, "RIGHT", 6, 0)
+    page.buffButtons.with:SetPoint("LEFT", buffLbl, "RIGHT", 2, 0)
     page.fight = buildFightStepper(box)
     page.fight:SetPoint("BOTTOMRIGHT", -8, 3)
 end
@@ -731,14 +745,27 @@ end
 -- the DPS view (its id stays "total" so saved settings keep working).
 -- The "Buffs" view (best weapon buff) is gone since v0.40.0: the Weapon
 -- Buffs tab does it, and the Stat Lab uses that tab's answer.
+-- The page's Help button (UI/Window.lua).
+T.HELP = {
+    "Try stats, gear and talents before you use them, and see how your numbers change.",
+    "",
+    "Top bar: shift-click items (bags, chat, loot lists) or drop them on a slot to try them. The line next to the slots says if they are worth it.",
+    "Play, Enemy, Buffs and Fight set the fight the numbers are for.",
+    "",
+    "Left box: Stats (sliders), Talents (try other points, Real puts yours back) or Buffs (the buff kit).",
+    "Right: Stats, DPS, Weights, Spells or Talents. Now = you today. With it = with your changes.",
+    "",
+    "Hover any row to see the math.",
+}
+
 local VIEWS = {
-    { id = "stats",  label = "Stats",   title = "Your stats",                  cols = { "Now", "Try", "Change" },
+    { id = "stats",  label = "Stats",   title = "Your stats",                  cols = { "Now", "With it", "Change" },
       note = "Hover a stat to see where it comes from." },
-    { id = "total",  label = "DPS",     title = "Your damage per second",      cols = { "Now", "Try", "Change" },
+    { id = "total",  label = "DPS",     title = "Your damage per second",      cols = { "Now", "With it", "Change" },
       note = "Everything you do in a fight, added up. Hover a row for the math." },
     { id = "weights", label = "Weights", title = "Stat weights",               cols = { "", "Per point", "Weight" },
       note = "How much 1 point adds. Tags show caps. Copy them at the bottom." },
-    { id = "spells", label = "Spells",  title = "Your spells (highest rank)",  cols = { "Now", "Try", "Change" },
+    { id = "spells", label = "Spells",  title = "Your spells (highest rank)",  cols = { "Now", "With it", "Change" },
       note = "Try = with your changes. Hover a row for the math." },
     { id = "talents", label = "Talents", title = "What each talent is worth",  cols = { "Points", "All pts", "Per pt" },
       note = "Click a talent to try one more point (it goes back to 0 after max)." },
@@ -839,7 +866,7 @@ function T.Build(page)
     end
 
     page.list = W.List(page, right, 312, {
-        { title = "Now", width = 54 }, { title = "Try", width = 54 }, { title = "Change", width = 56 },
+        { title = "Now", width = 54 }, { title = "With it", width = 54 }, { title = "Change", width = 56 },
     })
     page.list.frame:SetPoint("TOPLEFT", x, -86)
     page.listX = x
@@ -868,7 +895,9 @@ function T.Build(page)
     end)
     hot:SetScript("OnLeave", function() GameTooltip:Hide() end)
     page.noteHot = hot
-    page.note = W.OneLine(W.Text(page, "GameFontDisableSmall", nil, "LEFT"))
+    page.note = W.OneLine(W.Text(page, "GameFontHighlightSmall", nil, "LEFT"))
+    page.note:SetTextColor(0.78, 0.8, 0.83)
+    page.keepNote = true   -- this one stays: it says what "Now" means
     page.note:SetPoint("BOTTOMLEFT", page.list.frame, "BOTTOMLEFT", 0, -20)
     page.note:SetPoint("RIGHT", 0, 0)
     -- The saved test set comes back a moment after the page is built.
@@ -1264,7 +1293,7 @@ function T.HitsTooltip(tt)
     tt:AddLine("Hits on you per minute", 1, 1, 1)
     tt:AddLine("How often the enemy hits YOU. Each hit pops one Lightning Shield ball, can give a Water Shield globe, and a dodge or parry can reset Stormstrike (Improved Stormstrike).", 1, 0.82, 0, true)
     tt:AddLine(boss and "Raid boss: starts at 0, because the tank takes the hits. Raise it for a fight where you get hit (cleaves, adds)."
-        or ("Same level mob: starts at its swing speed (one hit every %s sec = %s a min, /es swing to change). Lower it when you kill mobs before they reach you."):format(
+        or ("Same level mob: starts at its swing speed (one hit every %s sec = %s a min, change it in Settings). Lower it when you kill mobs before they reach you."):format(
             ns.fmt(ns.SpellMath.EnemySwing(), 1), ns.fmt(60 / ns.SpellMath.EnemySwing())), 0.91, 0.89, 0.78, true)
     tt:AddLine("Each enemy keeps its own number.", 0.6, 0.6, 0.6, true)
 end
@@ -1423,6 +1452,15 @@ local function updateItemBox(page)
         txt = ("|cff3ddc5a%d test item%s|r"):format(n, n == 1 and "" or "s")
         if #bits > 0 then txt = txt .. ": " .. table.concat(bits, ", ") end
         if noteCount > 0 then txt = txt .. (" |cffff8a3d(%d not counted)|r"):format(noteCount) end
+    end
+    -- The answer first: does the change help? (T.answer, set in T.Update.)
+    if T.answer and not T.setError then
+        local a = T.answer
+        local d = a.with - a.now
+        local word = d > 0.05 and "|cff3ddc5aworth it|r" or d < -0.05 and "|cffff8a3dworse|r" or "no change"
+        local sign = d >= 0 and "+" or ""
+        local head = ("%s %s%s %s"):format(word, sign, f(d, 1), a.unit)
+        txt = n > 0 and (head .. " · " .. txt) or ("Your changes: " .. head)
     end
     page.setSummary:SetText(txt)
 end
@@ -1705,7 +1743,7 @@ function T.MixEntries(q, style)
             tip = function(tt)
                 tt:AddLine("Chain Lightning in your mix: " .. (clOn and "on" or "off"), 1, 1, 1)
                 tt:AddLine("On: Chain Lightning every time its cooldown is up, Lightning Bolt the rest of the time. With Lightning Mastery (Cooldowns on) its cooldown is gone, so it's cast all the time while that's up if it does more per second. Off: only Lightning Bolt, which costs much less mana.", 1, 0.82, 0, true)
-                tt:AddLine(("Enemies: %d (Enemies button on the Spells tab, or /es aoe 3)."):format(ns.SpellMath.Enemies()), 0.91, 0.89, 0.78, true)
+                tt:AddLine(("Enemies: %d (Enemies button on the Spells tab, or Settings)."):format(ns.SpellMath.Enemies()), 0.91, 0.89, 0.78, true)
             end }
     end
     if style.id ~= "resto" then
@@ -2993,8 +3031,8 @@ function T.Update(page)
     end
     page.list:SetNameTitle(view.title)
     local cols = view.cols
-    -- With a test set, "Try" is the set.
-    if T.SetCount() > 0 and cols[2] == "Try" then cols = { cols[1], "Test set", cols[3] } end
+    -- With a test set, "With it" is the set.
+    if T.SetCount() > 0 and cols[2] == "With it" then cols = { cols[1], "Test set", cols[3] } end
     page.list:SetColumnTitles(cols)
     page.metric:SetShown(viewId == "spells")
     page.metric:SetText("Show: " .. metric.name)
@@ -3092,9 +3130,29 @@ function T.Update(page)
     opts.weapon = T.SetWeapon()
     local q, why = S.Apply(p, T.add, opts)
     T.lastQ = q
+    -- The answer for the top bar: your whole mix now vs with your changes
+    -- (only when something is changed).
+    T.answer = nil
+    local changed = T.SetCount() > 0 or anyChanged or T.SetWeapon() ~= nil
+    if not changed then
+        for _, v in pairs(T.add) do
+            if type(v) == "number" and math.abs(v) >= 0.001 then changed = true break end
+        end
+    end
+    if changed then
+        local ok, a, b = pcall(function()
+            local Ro = ns.Rotation
+            return Ro.Total(p, { style = style, setup = T.setup }), Ro.Total(q, { style = style, setup = T.setup })
+        end)
+        if ok and a and b and a.total and b.total then
+            T.answer = { now = a.total, with = b.total, unit = style.unit }
+        end
+    end
+    updateItemBox(page)
     if mixShown then T.UpdateMix(page, q, style) end
-    -- The line under the list: what "Now" means, then the view's hint.
-    page.note:SetText(T.ContextText(buffInfo, p) .. ". " .. view.note)
+    -- The line under the list: what "Now" means. (The view's hint is in
+    -- the view button's tooltip and the Help button.)
+    page.note:SetText(T.ContextText(buffInfo, p) .. ".")
 
     local rows
     if viewId == "weights" then

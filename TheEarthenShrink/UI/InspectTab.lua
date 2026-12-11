@@ -15,9 +15,20 @@ ns.Tabs = ns.Tabs or {}
 ns.Tabs.inspect = T
 local f = function(...) return ns.fmt(...) end
 
+-- The page's Help button (UI/Window.lua).
+T.HELP = {
+    "Target a player and press Inspect target.",
+    "",
+    "A Shaman: their best weapon buff, worked out from their gear, level and talents.",
+    "Any other class: which of your totems help them most, and buffs to ask for.",
+    "",
+    "Their stats are worked out from their gear and level, because the game only tells an addon your own stats. Talents are theirs, not yours.",
+    "Post to chat puts the answer in your chat box.",
+}
+
 function T.Build(page)
     local width = ns.UI.CONTENT_W
-    page.chips = W.Chips(page, 3, width)
+    page.chips = W.Chips(page, 3, width, 2)
     page.list = W.List(page, width, 300, { { title = "Rank", width = 60 }, { title = "+DPS", width = 70 } }, 2)
     page.list.frame:SetPoint("TOPLEFT", 0, -52)
     page.list:SetNameTitle("Buff")

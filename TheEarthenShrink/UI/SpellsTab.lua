@@ -83,9 +83,20 @@ end
 -- Fire Nova, Magma Totem and Chain Lightning (their numbers change with enemies).
 local function multiTarget(spell) return spell.aoe or spell.key == "MT" or spell.key == "CL" end
 
+-- The page's Help button (UI/Window.lua).
+T.HELP = {
+    "Every damage spell and rank you know, and how much damage each gives for your mana.",
+    "",
+    "BEST = the most damage for your mana. Grey = much weaker than your top rank. SKIP = another rank you know is better in every way.",
+    "Per Mana = damage for each point of mana. DPS = damage per second if it was the only thing you pressed. Burst = damage per second of your own time.",
+    "",
+    "Enemies: how many enemies Fire Nova, Magma Totem and Chain Lightning hit.",
+    "Click a spell's name to fold up its ranks. Hover any row to see the math.",
+}
+
 function T.Build(page)
     local width = ns.UI.CONTENT_W
-    page.chips = W.Chips(page, 3, width)
+    page.chips = W.Chips(page, 3, width, 2)
     page.list = W.List(page, width, 330, COLS, 5)
     page.list.frame:SetPoint("TOPLEFT", 0, -52)
     page.list:SetNameTitle("Spell")
@@ -108,7 +119,7 @@ function T.Build(page)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:AddLine("Enemies in the fight", 1, 1, 1)
         GameTooltip:AddLine("Click to go 1, 2, 3, 4, 5. Fire Nova, Magma Totem and Chain Lightning then show the damage, per mana and DPS for all the enemies they hit together.", 1, 0.82, 0, true)
-        GameTooltip:AddLine("Also: /es aoe 3", 0.6, 0.6, 0.6, true)
+        GameTooltip:AddLine("Also in Settings.", 0.6, 0.6, 0.6, true)
         GameTooltip:Show()
     end)
     page.enemies:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -169,6 +180,7 @@ local function makeRow(e, p, best, maxDpm, refDmg)
     local grey = dim and DIM or nil
     return {
         icon = rank.icon, badge = isBest, dim = dim,
+        tag = isBest and "BEST" or (never and "SKIP") or nil,
         name = spell.name, nameColor = dim and DIM or (isBest and W.GREEN or nil),
         sub = sub,
         cols = {
@@ -204,7 +216,7 @@ local function makeRow(e, p, best, maxDpm, refDmg)
                     " ",
                 }
                 for _, l in ipairs(ns.SpellMath.ShieldSwingLines(c)) do L[#L + 1] = l end
-                L[#L + 1] = ("The DPS column uses one hit every %s sec. Change it with /es swing 1.7"):format(f(c.swing, 1))
+                L[#L + 1] = ("The DPS column uses one hit every %s sec. Change it in Settings."):format(f(c.swing, 1))
                 L[#L + 1] = " "
                 L[#L + 1] = "The buff lasts 10 min, so it's best when you have spare mana, or time to get mana back before the next fight."
                 W.AddMath(tt, L)
@@ -321,7 +333,7 @@ function T.Update(page)
 
     local rows = {}
     if #entries == 0 then
-        rows[1] = { header = "No spell data yet. It shows up a few seconds after you log in." }
+        rows[1] = { header = "Reading your spells from the game, one moment..." }
     elseif T.sortByDpm then
         table.sort(entries, function(a, b)
             return (a.c and a.c.dpm or -1) > (b.c and b.c.dpm or -1)

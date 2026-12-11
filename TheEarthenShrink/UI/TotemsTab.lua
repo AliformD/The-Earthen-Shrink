@@ -30,6 +30,16 @@ local COLS = {
     { title = "Break-even", width = 130 },
 }
 
+-- The page's Help button (UI/Window.lua).
+T.HELP = {
+    "Top: the totems you have down right now, with a timer. The white line on a bar is where that totem has paid back its mana.",
+    "",
+    "The list: every totem at your best rank, and how long it must stay down (or how many enemies it must hit) to be worth its mana next to your best spell.",
+    "GOOD = pays for itself in time. DEPENDS = worth it in the right fight (more enemies, or more people hurt). SKIP = your best spell is better.",
+    "",
+    "The button next to the window's X shrinks the addon to a small totem box. Hover any row to see the math.",
+}
+
 function T.Build(page)
     local width = ns.UI.CONTENT_W
     page.chips = W.Chips(page, 3, width)
@@ -297,10 +307,13 @@ function T.UpdateLive(page)
     page.logLine:SetText("|cff3fc7ebMana Spring:|r " .. (line or "no drops logged yet. Drop one and the timer starts on its own."))
 end
 
+local VERDICT_TAG = { ok = "GOOD", mid = "DEPENDS", bad = "SKIP" }
+
 local function row(name, rank, p, res, extraTooltip)
     local col = VERDICT_COLOR[res.verdict or "info"]
     return {
         icon = rank and rank.icon,
+        tag = VERDICT_TAG[res.verdict or "info"],
         name = name,
         sub = (rank and ("Rank " .. rank.rank) or "") .. (res.sub and (" · " .. res.sub) or ""),
         cols = {

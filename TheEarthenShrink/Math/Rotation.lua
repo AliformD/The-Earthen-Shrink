@@ -529,7 +529,7 @@ local function strikePart(q, out, strike)
     local per = c.expected * melee.land
     local resetLine = ""
     if strike and strike.rate and strike.rate > 0 then
-        resetLine = ("Improved Stormstrike: you dodge %s%% + parry %s%%, mob hits every %s sec (/es swing), %s%% reset chance = a reset every %s sec, so Stormstrike every %s sec instead of %s"):format(
+        resetLine = ("Improved Stormstrike: you dodge %s%% + parry %s%%, mob hits every %s sec (Settings), %s%% reset chance = a reset every %s sec, so Stormstrike every %s sec instead of %s"):format(
             f(strike.dodge, 1), f(strike.parry, 1), f(strike.swing, 1), f(strike.chance), f(1 / strike.rate), f(every, 1), f(cd))
     end
     out[#out + 1] = {

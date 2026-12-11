@@ -74,23 +74,40 @@ end
 -- Chips: the little boxes at the top with one big number each
 ---------------------------------------------------------------------------
 
-function W.Chips(parent, count, width)
+-- hero = the index of the chip that holds the page's answer (optional). It
+-- goes first, is wider, and gets a green edge, so the answer is the first
+-- thing you see. The other chips keep their order after it.
+function W.Chips(parent, count, width, hero)
     local chips = {}
-    local w = (width - (count - 1) * 6) / count
+    local gap = 6
+    local heroW = hero and math.floor(width * 0.44) or nil
+    local w = hero and (width - heroW - (count - 1) * gap) / (count - 1) or (width - (count - 1) * gap) / count
+    local x = hero and (heroW + gap) or 0
     for i = 1, count do
         local c = W.Panel(parent)
-        c:SetSize(w, 44)
-        c:SetPoint("TOPLEFT", (i - 1) * (w + 6), 0)
-        c.label = W.Text(c, "GameFontDisableSmall", nil, "LEFT")
+        local isHero = hero == i
+        c:SetSize(isHero and heroW or w, 44)
+        if isHero then
+            c:SetPoint("TOPLEFT", 0, 0)
+            if c.SetBackdrop then
+                c:SetBackdropColor(0.05, 0.13, 0.08, 0.95)
+                c:SetBackdropBorderColor(0.25, 0.55, 0.32, 1)
+            end
+        else
+            c:SetPoint("TOPLEFT", x, 0)
+            x = x + w + gap
+        end
+        c.label = W.Text(c, isHero and "GameFontNormalSmall" or "GameFontDisableSmall", nil, "LEFT")
         c.label:SetPoint("TOPLEFT", 8, -6)
         c.label:SetPoint("RIGHT", -6, 0)
+        if isHero then c.label:SetTextColor(0.62, 0.88, 0.68) end
         W.OneLine(c.label)
         c.value = W.Text(c, "GameFontHighlightLarge", nil, "LEFT")
         c.value:SetPoint("BOTTOMLEFT", 8, 6)
         c.value:SetPoint("RIGHT", -6, 0)
         W.OneLine(c.value)
         function c:Set(label, value, color)
-            self.label:SetText(label or "")
+            self.label:SetText(isHero and (label or ""):upper() or (label or ""))
             self.value:SetText(value or "")
             local col = color or W.WHITE
             self.value:SetTextColor(col[1], col[2], col[3])
@@ -99,6 +116,19 @@ function W.Chips(parent, count, width)
     end
     return chips
 end
+
+---------------------------------------------------------------------------
+-- Tags: a short word on a row ("BEST", "SKIP"), so you don't need to
+-- tell colours apart. Each tag also has its own lightness.
+---------------------------------------------------------------------------
+
+W.TAGS = {
+    BEST       = { bg = { 0.18, 0.42, 0.24 }, fg = { 0.85, 1, 0.88 } },
+    GOOD       = { bg = { 0.14, 0.28, 0.44 }, fg = { 0.84, 0.92, 1 } },
+    DEPENDS    = { bg = { 0.40, 0.33, 0.10 }, fg = { 1, 0.9, 0.6 } },
+    SKIP       = { bg = { 0.42, 0.24, 0.10 }, fg = { 1, 0.81, 0.6 } },
+    ["LOW RANK"] = { bg = { 0.22, 0.23, 0.26 }, fg = { 0.82, 0.84, 0.86 } },
+}
 
 ---------------------------------------------------------------------------
 -- The scrolling list of rows
@@ -216,6 +246,13 @@ function W.List(parent, width, height, columns, meterAfter)
         r.subRight = W.Text(r, "GameFontHighlightSmall", nil, "RIGHT")
         r.subRight:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT", -6, 4)
 
+        -- The tag ("BEST", "SKIP"): right end of the name area.
+        r.tag = W.Text(r, "GameFontNormalSmall", nil, "CENTER")
+        r.tagBg = r:CreateTexture(nil, "ARTWORK", nil, -1)
+        r.tagBg:SetPoint("TOPLEFT", r.tag, "TOPLEFT", -5, 3)
+        r.tagBg:SetPoint("BOTTOMRIGHT", r.tag, "BOTTOMRIGHT", 5, -3)
+        r.tag:Hide(); r.tagBg:Hide()
+
         r.cols = {}
         for c, col in ipairs(L.columns) do
             local t = W.Text(r, "GameFontHighlight", nil, "RIGHT")
@@ -237,14 +274,24 @@ function W.List(parent, width, height, columns, meterAfter)
         end
         -- Leftmost column limits how wide the name can be.
         local leftCol = L.meterAfter == 1 and r.meter or r.cols[1]
-        if leftCol then
-            r.name:SetPoint("RIGHT", leftCol, "LEFT", -8, 0)
-            r.sub:SetPoint("RIGHT", leftCol, "LEFT", -8, 0)
-        else
-            -- No columns: the name can use the whole row.
-            r.name:SetPoint("RIGHT", r, "RIGHT", -6, 0)
-            r.sub:SetPoint("RIGHT", r.subRight, "LEFT", -6, 0)
+        -- Where the name ends: before the tag if there is one, else at the
+        -- first column (or the row's end).
+        function r:PlaceName(hasTag)
+            if hasTag then
+                if leftCol then self.tag:SetPoint("RIGHT", leftCol, "LEFT", -14, 0)
+                else self.tag:SetPoint("RIGHT", self, "RIGHT", -12, 0) end
+                self.name:SetPoint("RIGHT", self.tagBg, "LEFT", -6, 0)
+                self.sub:SetPoint("RIGHT", self.tagBg, "LEFT", -6, 0)
+            elseif leftCol then
+                self.name:SetPoint("RIGHT", leftCol, "LEFT", -8, 0)
+                self.sub:SetPoint("RIGHT", leftCol, "LEFT", -8, 0)
+            else
+                -- No columns: the name can use the whole row.
+                self.name:SetPoint("RIGHT", self, "RIGHT", -6, 0)
+                self.sub:SetPoint("RIGHT", self.subRight, "LEFT", -6, 0)
+            end
         end
+        r:PlaceName(false)
 
         -- Section header look (used when a row is a title, not data)
         r.sectionIcon = r:CreateTexture(nil, "ARTWORK")
@@ -332,6 +379,20 @@ function W.List(parent, width, height, columns, meterAfter)
                 r.subRight:SetTextColor(1, 1, 1)
             end
             r.badge:SetShown(not isHeader and data.badge and true or false)
+            -- The word tag. A row marked best gets "BEST" unless it says otherwise.
+            local tag = not isHeader and (data.tag or (data.badge and "BEST")) or nil
+            local look = tag and W.TAGS[tag]
+            if look then
+                r.tag:SetText(tag)
+                r.tag:SetTextColor(look.fg[1], look.fg[2], look.fg[3])
+                r.tagBg:SetColorTexture(look.bg[1], look.bg[2], look.bg[3], 1)
+            end
+            r.tag:SetShown(look and true or false)
+            r.tagBg:SetShown(look and true or false)
+            if (look and true or false) ~= r.hasTag then
+                r.hasTag = look and true or false
+                r:PlaceName(r.hasTag)
+            end
             r.stripe:SetShown(not isHeader and i % 2 == 0)
             r.icon:SetShown(not isHeader)
             r.name:SetShown(not isHeader)
@@ -677,4 +738,31 @@ function W.StatSlider(parent, width, opts)
     s:SetValue(0)
     show(0)
     return row
+end
+
+---------------------------------------------------------------------------
+-- A tick box with a label. get() says if it's ticked, set(on) saves it.
+---------------------------------------------------------------------------
+
+function W.Check(parent, label, tip, get, set)
+    local cb = W.Create("CheckButton", nil, parent, { "UICheckButtonTemplate", "ChatConfigCheckButtonTemplate" })
+    cb:SetSize(24, 24)
+    cb.label = W.Text(cb, "GameFontHighlight", nil, "LEFT")
+    cb.label:SetPoint("LEFT", cb, "RIGHT", 4, 0)
+    cb.label:SetText(label)
+    cb:SetScript("OnClick", function(self)
+        set(self:GetChecked() and true or false)
+        if self.Refresh then self:Refresh() end
+    end)
+    if tip then
+        cb:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine(label, 1, 1, 1)
+            GameTooltip:AddLine(tip, 1, 0.82, 0, true)
+            GameTooltip:Show()
+        end)
+        cb:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    end
+    function cb:Refresh() self:SetChecked(get() and true or false) end
+    return cb
 end

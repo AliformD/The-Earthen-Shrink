@@ -41,6 +41,7 @@ local function groupRow(g, words, ncols, valueOf)
     colColors[ncols] = { 1, 0.35, 0.24 }
     return {
         icon = top.rank.icon,
+        tag = "SKIP",
         name = g.spell.name,
         sub = ("|cffff5a3cRank %s: never worth casting|r · use the higher rank"):format(rankList(never)),
         cols = cols, colColors = colColors,

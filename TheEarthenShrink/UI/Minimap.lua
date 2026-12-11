@@ -211,7 +211,7 @@ function MM.SetHidden(hide)
     if not button then return end
     button:SetShown(not hide)
     if hide then
-        ns.say("minimap button hidden. Type |cffffd100/es minimap|r to bring it back.")
+        ns.say("minimap button hidden. Bring it back in |cffffd100/es settings|r.")
     end
 end
 
