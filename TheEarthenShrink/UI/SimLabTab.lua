@@ -278,6 +278,62 @@ local function buildItemBox(page, width)
     page.buffButtons.with:SetPoint("LEFT", buffLbl, "RIGHT", 2, 0)
     page.fight = buildFightStepper(box)
     page.fight:SetPoint("BOTTOMRIGHT", -8, 3)
+
+    -- Make each button as wide as its words (v1.0.1). The widths above are
+    -- only a first guess: the game's font can come out wider, and then the
+    -- words spill off the button ("On me now" ran into "Gear only").
+    page.rowLabels = { playLbl, enemyLbl, buffLbl }
+    page.rowGroups = {
+        { page.styleButtons.enh, page.styleButtons.ele, page.styleButtons.resto },
+        { page.enemyButtons.same, page.enemyButtons.boss },
+        { page.buffButtons.with, page.buffButtons.gear, page.buffButtons.kit },
+    }
+    T.FitFightRow(page)
+    -- The font may not be ready the first time, so measure again on show.
+    box:HookScript("OnShow", function() T.FitFightRow(page) end)
+end
+
+-- How wide a piece of text really is on screen, or nil if the game can't
+-- tell us yet.
+local function textWidth(fs)
+    if not fs or not fs.GetStringWidth then return nil end
+    local w = fs:GetStringWidth()
+    if type(w) ~= "number" or w <= 0 then return nil end
+    return math.ceil(w)
+end
+
+-- Sizes the row-2 buttons and labels to fit their words. Room on the left
+-- of the Fight stepper is shared out: each button gets its words plus some
+-- space on each side (14 at most, 4 at least if the row is tight).
+function T.FitFightRow(page)
+    if not page or not page.rowGroups or not page.fight then return end
+    local labelW, textW, count = 0, 0, 0
+    local measured = {}
+    for _, lbl in ipairs(page.rowLabels) do
+        local w = textWidth(lbl)
+        if w then lbl:SetWidth(w + 2) end
+        labelW = labelW + (w and (w + 2) or (lbl:GetWidth() or 30))
+    end
+    for _, group in ipairs(page.rowGroups) do
+        for _, b in ipairs(group) do
+            local w = textWidth(b.GetFontString and b:GetFontString())
+            measured[b] = w
+            textW = textW + (w or (b:GetWidth() or 50))
+            count = count + 1
+        end
+    end
+    -- Room = left edge (8) to the Fight stepper, less the gaps: 2 after
+    -- each label, 2 between buttons, 6 in front of the next label, and 8
+    -- before Fight.
+    local boxW = page.itemBox and page.itemBox:GetWidth()
+    if type(boxW) ~= "number" or boxW <= 0 then boxW = ns.UI.CONTENT_W end
+    local room = boxW - 8 - (page.fight:GetWidth() or 122) - 8 - 8
+    local gaps = 3 * 2 + (count - 3) * 2 + 2 * 6
+    local pad = math.floor((room - labelW - textW - gaps) / count)
+    pad = math.max(4, math.min(14, pad))
+    for b, w in pairs(measured) do
+        if w then b:SetWidth(w + pad) end
+    end
 end
 
 -- A small "Melee / Caster / Healer" style picker: three buttons, the one
@@ -909,6 +965,7 @@ end
 function T.Resize(page, w, h)
     local width = ns.UI.CONTENT_W + w
     page.itemBox:SetWidth(width)
+    T.FitFightRow(page)
     local right = width - page.listX
     page.extraH = h
     page.list:Resize(right, page.list.baseH + h - (page.mixShown and T.MIX_H or 0))

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.1
+
+- Stat Lab: the top bar buttons (Melee/Caster/Healer, Same level/Raid boss, On me now/Gear only/Buff kit) now size themselves to fit their words, so the text no longer spills off the buttons.
+
 ## 1.0.0
 
 First public release.
