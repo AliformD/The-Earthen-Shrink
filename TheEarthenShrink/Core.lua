@@ -55,8 +55,8 @@ end
 ---------------------------------------------------------------------------
 
 local DEFAULTS = {
-    -- True when spell tooltips already include your spell power. Angel saw
-    -- this in Forever (2026-11-12), so it's on. See "/es sptooltip".
+    -- Forever's spell tooltips already include your spell power, so the
+    -- math takes that part out before adding spell power back.
     tooltipIncludesSpellPower = true,
     -- Ranks and levels learned from the class trainer window (real Forever data).
     trainer = {},
@@ -82,14 +82,14 @@ local DEFAULTS = {
     -- Beast (Dwarf Big Game Hunter, Troll Beast Slaying) or Elemental
     -- (Windshaper Skyborne). The name is from when it was only Beasts.
     simBeast = false,
-    -- weaponPick = the weapon buff the Stat Lab uses (v0.40.0): nil = the
+    -- weaponPick = the weapon buff the Stat Lab uses: nil = the
     -- Weapon Buffs tab's best setup, or "WF", "RB", "FT", "FB" (each with
     -- its own best totem). One setting for the whole Stat Lab.
     -- Who the Stat Lab fights: "same" (a mob your level) or "boss" (+3 levels).
     simTarget = "same",
     -- Stat Lab "Now": "with" = your stats as the game shows them (buffs
     -- included), "gear" = buffs you have on right now taken out, "kit" =
-    -- gear only plus the buff kit (v0.39.0). The kit's switches are saved
+    -- gear only plus the buff kit. The kit's switches are saved
     -- in kit = { [id] = true } (nil = start from the Dungeon preset), and
     -- numbers read from kit buffs seen on you in kitSeen (Math/Buffs.lua).
     -- kitPreset = the preset button last used ("solo", "dungeon", "raid",
@@ -114,22 +114,14 @@ local DEFAULTS = {
     -- Warn when Windfury Totem and Flametongue Totem are both down (one is
     -- wasted). Switch with /es wastedwarn.
     wastedWarn = true,
-    -- How many main-hand swings the comparison simulates (75 from v0.30.0,
-    -- Angel's ask; it only changes the "over N swings" lines and the luck
-    -- range, not the DPS numbers).
+    -- How many main-hand swings the comparison simulates (it only changes
+    -- the "over N swings" lines and the luck range, not the DPS numbers).
     swings = 75,
     -- How often the mob you fight hits you, in seconds. Each hit pops one
     -- Lightning Shield ball, so this sets how fast the shield does its
-    -- damage. 🔶 2.0 is our guess for a normal mob; fast ones hit about
-    -- every 1.7 sec (Angel, in game 2026-11-29). Change with /es swing 1.7.
+    -- damage. 2.0 sec is the default for a normal mob; fast ones hit about
+    -- every 1.7 sec. Change with /es swing 1.7.
     enemySwing = 2.0,
-
-    -- Spell Power Test tab: your Before/After hit lists, saved results,
-    -- ticks per cast, and which box typed numbers go into.
-    coefTests = {},
-    coefSaved = {},
-    coefTicks = {},
-    coefActive = "before",
 
     -- Minimap button: where it sits (angle), and if it's hidden or locked.
     -- Change it by right-clicking the button, or with /es minimap.
@@ -141,14 +133,14 @@ local DEFAULTS = {
     -- collapsed.spells.LB = true.
     collapsed = {},
     -- Stat Lab: which view is open ("stats", "total" = DPS, "weights",
-    -- "spells", "talents"). Opens on Stats (v0.38.0). "weapon" (Buffs) is
+    -- "spells", "talents"). Opens on Stats. "weapon" (Buffs) is
     -- gone since v0.40.0: a saved "weapon" opens Stats.
     simView = "stats",
     -- Totem timer log: totemLog.MST = the last 50 Mana Spring drops (how long
-    -- each stayed down, ticks seen, mana back). Clear with /es totemtest clear.
+    -- each stayed down, ticks seen, mana back). Clear it on the Totems tab.
     totemLog = {},
     -- Totem mode (the small totem box), one set of settings per character:
-    -- totemMode["Angel-Realm"] = { on, locked, scale, alpha, hideEmpty,
+    -- totemMode["Name-Realm"] = { on, locked, scale, alpha, hideEmpty,
     -- combatOnly, point }. See UI/TotemMode.lua.
     totemMode = {},
 }
@@ -160,12 +152,12 @@ function ns.db()
             EarthenShrinkDB[k] = type(v) == "table" and {} or v
         end
     end
-    -- v0.30.0: the old default was 50 swings; move it to 75 once.
+    -- the old default was 50 swings; move it to 75 once.
     if not EarthenShrinkDB.swings75 then
         if EarthenShrinkDB.swings == 50 then EarthenShrinkDB.swings = 75 end
         EarthenShrinkDB.swings75 = true
     end
-    -- v0.38.0: the Stat Lab opens on Stats now (Angel, 2026-12-07). Move
+    -- the Stat Lab opens on Stats now. Move
     -- the old default view once; after that it remembers your pick.
     if not EarthenShrinkDB.statLab38 then
         EarthenShrinkDB.simView = "stats"
@@ -177,6 +169,11 @@ end
 ---------------------------------------------------------------------------
 -- Events: other files call ns.on("EVENT_NAME", function(...) end)
 ---------------------------------------------------------------------------
+
+-- Saved data from removed tools (fight log, spell power test, game check,
+-- mana recorder) and old one-time moves.
+local OLD_KEYS = { "fightLog", "coefTests", "coefSaved", "coefTicks", "coefActive",
+    "gameSnapshot", "manaLog", "manaProbe", "migratedSpTooltip07" }
 
 local handlers = {}
 local eventFrame = CreateFrame("Frame")
@@ -206,9 +203,9 @@ function ns.refresh(reason)
 end
 
 ---------------------------------------------------------------------------
--- Quiet start (v0.36.1): logging in or /reload is when every addon does its
+-- Quiet start: logging in or /reload is when every addon does its
 -- work at once, which causes a lag spike. So the heavy work here (reading
--- every spell tooltip, the "what changed?" check) waits until things settle.
+-- every spell tooltip) waits until things settle.
 -- Code that needs it calls ns.whenReady(fn). Opening /es starts it right away.
 ---------------------------------------------------------------------------
 
@@ -241,12 +238,10 @@ end)
 ns.on("ADDON_LOADED", function(name)
     if name ~= ADDON then return end
     local db = ns.db()
-    -- v0.7.0: Angel saw Forever's tooltips (Lightning Bolt, Flametongue) go
-    -- up with spell power, so switch this on once. /es sptooltip off undoes it.
-    if not db.migratedSpTooltip07 then
-        db.tooltipIncludesSpellPower = true
-        db.migratedSpTooltip07 = true
-    end
+    db.tooltipIncludesSpellPower = true
+    -- Saved data from tools that are no longer in the addon. Clearing it
+    -- keeps the saved file small.
+    for _, k in ipairs(OLD_KEYS) do db[k] = nil end
     ns.whenReady(function()
         if ns.SpellData then ns.SpellData.Init() end
     end)
@@ -287,36 +282,18 @@ SlashCmdList.THEEARTHENSHRINK = function(msg)
     msg = (msg or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
     if msg == "" then
         ns.UI.Toggle()
-    elseif msg == "export" or msg:match("^export%s") then
-        -- Saves your spells, talents (every rank) and stats to a file.
-        ns.Export.Slash(msg:match("^export%s+(.*)$"))
-    elseif msg == "sim" or msg == "simlab" then
+    elseif msg == "sim" or msg == "simlab" or msg == "stats" then
         ns.UI.Show("simlab")
-    elseif msg == "test" or msg == "sptest" or msg == "coef" then
-        ns.UI.Show("coef")
-    elseif msg == "changes" then
-        ns.GameCheck.Print()
-    elseif msg == "meter" then
-        ns.CoefTest.DumpMeter()
-    elseif msg == "log" or msg:match("^log%s") then
-        ns.FightLog.Slash(msg:match("^log%s+(.*)$"))
     elseif msg == "spells" or msg == "weapon" or msg == "inspect" or msg == "totems" or msg == "healing" then
         ns.UI.Show(msg)
         if msg == "inspect" then ns.Inspect.Start("target") end
-    elseif msg:match("^sptooltip") then
-        local db = ns.db()
-        local arg = msg:match("^sptooltip%s+(%a+)")
-        if arg == "on" then db.tooltipIncludesSpellPower = true
-        elseif arg == "off" then db.tooltipIncludesSpellPower = false end
-        ns.say("spell tooltips include spell power: " .. (db.tooltipIncludesSpellPower and "|cff1eff00yes|r" or "|cffff4a3ano|r")
-            .. ". Change with /es sptooltip on or /es sptooltip off.")
-        ns.refresh("settings")
     elseif msg == "sound" or msg:match("^sound%s") then
         ns.Windfury.Slash(msg:match("^sound%s+(%a+)"))
-    elseif msg:match("^wftotem") or msg:match("^wfstack") or msg:match("^fttotem") or msg:match("^ftstack") or msg:match("^ftcoef") or msg:match("^swings") then
-        ns.ImbueMath.Slash(msg)
-    elseif msg == "setup" or msg:match("^aoe%s") or msg:match("^groupmelee%s") or msg:match("^searing") or msg:match("^stormstrike") or msg:match("^maelstrom") then
-        ns.Setup.Slash(msg)
+    elseif msg:match("^aoe") then
+        local n = tonumber(msg:match("^aoe%s+(%d+)"))
+        if n then ns.SpellMath.SetEnemies(n) end
+        ns.say(("enemies in the fight: |cff1eff00%d|r (Fire Nova, Magma Totem, Chain Lightning). Change with /es aoe 3"):format(ns.SpellMath.Enemies()))
+        ns.refresh("settings")
     elseif msg == "swing" or msg:match("^swing%s") then
         local v = tonumber(msg:match("^swing%s+([%d%.]+)"))
         if v and v >= 0.5 and v <= 6 then ns.db().enemySwing = v; ns.refresh("settings") end
@@ -327,19 +304,15 @@ SlashCmdList.THEEARTHENSHRINK = function(msg)
         ns.Minimap.Slash(msg:match("^minimap%s+(%a+)"))
     elseif msg == "tm" or msg:match("^tm%s") or msg == "totem" or msg:match("^totem%s") or msg == "totemmode" or msg:match("^totemmode%s") then
         ns.TotemMode.Slash(msg:match("^%a+%s+(.*)$"))
-    elseif msg == "manatest" or msg:match("^manatest%s") then
-        ns.TotemTracker.ManaTest(msg:match("^manatest%s+(%a+)"))
-    elseif msg == "totemtest" or msg:match("^totemtest%s") then
-        ns.TotemTracker.Slash(msg:match("^totemtest%s+(%a+)"))
-    elseif msg == "buffs" then
-        ns.BuffMath.Print()
-    elseif msg == "talents" then
-        ns.TalentMods.Print()
-    elseif msg == "check" then
-        ns.SpellData.PrintCheck()
-    elseif msg == "tuning" then
-        ns.Tuning.Print()
     else
-        ns.say("commands: /es (open), /es spells, /es weapon, /es totems, /es tm (Totem mode), /es tm options, /es healing, /es sim, /es test, /es meter, /es log on|off|last, /es changes, /es talents, /es tuning, /es buffs, /es inspect, /es check, /es minimap, /es minimap reset, /es sound, /es sound test, /es totemtest, /es totemtest clear, /es manatest, /es sptooltip on|off, /es swings 50, /es setup, /es aoe 3, /es wastedwarn on|off, /es swing 1.7")
+        ns.say("commands:")
+        ns.say("  /es  open or close the window")
+        ns.say("  /es weapon, /es spells, /es healing, /es totems, /es sim, /es inspect  open a page")
+        ns.say("  /es tm  Totem mode (the small totem box), /es tm options")
+        ns.say("  /es minimap  show or hide the minimap button, /es minimap reset")
+        ns.say("  /es sound on|off  sound when Windfury Weapon procs")
+        ns.say("  /es wastedwarn on|off  warn when two totems cancel each other out")
+        ns.say("  /es aoe 3  how many enemies you fight at once")
+        ns.say("  /es swing 1.7  how often the mob hits you (for Lightning Shield)")
     end
 end

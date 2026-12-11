@@ -7,17 +7,17 @@
 --   * for Mana Spring Totem: how many mana ticks you really got (so you can
 --     see if you stayed in range), and if it paid back its own mana cost.
 --
--- How the game tells us things (all of these exist in Forever's function
--- list, build 69893; whether they give real numbers IN COMBAT is untested):
+-- How the game tells us things:
 --   1. "UNIT_SPELLCAST_SUCCEEDED": you cast a spell. If it's a totem, the
 --      stopwatch starts. (The same event the Windfury sound uses.)
 --   2. "PLAYER_TOTEM_UPDATE" + GetTotemInfo(slot): the game's own totem
 --      timer (the little icons under your portrait). It tells us when a
 --      totem appears or disappears, and how long it lasts.
 --   3. "UNIT_POWER_UPDATE" + UnitPower: your mana went up. If it went up by
---      exactly the amount Mana Spring gives, we count that as one tick.
---   4. C_UnitAuras.GetAuraDataBySpellName: is there a "Mana Spring" buff on
---      you? (We don't know yet if Forever shows one. If yes, we time it.)
+--      exactly the amount Mana Spring gives, we count that as one tick
+--      (only on clients that show your mana to addons).
+--   4. C_UnitAuras.GetAuraDataBySpellName: the "Mana Spring" buff on you.
+--      Forever shows it while you're in range, so we time it.
 -- Forever can hide numbers in combat ("secret values"). When that happens
 -- we just skip that piece of information instead of guessing.
 --
@@ -28,17 +28,12 @@ local _, ns = ...
 local T = {}
 ns.TotemTracker = T
 
-T.debug = false          -- /es totemtest switches on chat messages for every step
 T.KEEP = 50              -- how many drops we remember per totem
 
 local active = {}        -- active["Water"] = the record of the totem down right now
 local slotOf = {}        -- slotOf["Water"] = 3 (learned from the game, not assumed)
 local lastMana           -- your mana the last time we looked (to see how much it went up)
 local lastManaAt         -- and when (GetTime)
-
-local function note(msg)
-    if T.debug then ns.say("|cff9d9d9d[totem test]|r " .. msg) end
-end
 
 -- Saved history: db.totemLog["MST"] = { record, record, ... } newest last.
 local function log(key)
@@ -72,7 +67,7 @@ local function rankFor(spell, spellID)
     for _, r in ipairs(ranks) do
         if spellID and r.id == spellID then return r end
     end
-    -- We don't know which rank (for example the totem came from Call of the
+    -- The game didn't say which rank (for example the totem came from Call of the
     -- Elements). Take the highest rank you really know whose tooltip we could
     -- read. Before v0.26.0 we took "highest rank for your level", which can
     -- be a rank you haven't bought yet: then we had no tick amount at all.
@@ -108,14 +103,14 @@ T.REASONS = {
 ---------------------------------------------------------------------------
 -- Wasted totem warning
 ---------------------------------------------------------------------------
--- Since the shaman patch (Angel, in game 2026-11-13) a player only gets ONE
+-- Since the shaman patch a player only gets ONE
 -- of Windfury Totem or Flametongue Totem, even with both on the ground. The
 -- game still lets you drop both, but the totem you drop LAST overwrites the
--- other one's buff (Angel, in game 2026-11-13). Both stay on the floor, so
+-- other one's buff. Both stay on the floor, so
 -- the older one is wasted mana (for you and for your party). We warn once
 -- each time this happens, and again if you re-drop and the active one
 -- changes.
--- 🔶 We only see YOUR totems, not another Shaman's in your group.
+-- We only see YOUR totems, not another Shaman's in your group.
 
 local wastedShownFor = nil   -- key of the active totem we last warned about
 
@@ -193,16 +188,15 @@ local function finish(el, reason)
     local list = log(rec.key)
     list[#list + 1] = rec
     while #list > T.KEEP do table.remove(list, 1) end
-    note(("%s ended: %s after %.1f sec, %d ticks, +%d mana"):format(rec.name, reason, rec.lived, rec.ticks, rec.gained))
     checkWasted()
     ns.refresh("totemlog")
 end
 
 ---------------------------------------------------------------------------
--- Totem buffs (v0.28.0): is the buff of this totem on you right now?
+-- Totem buffs: is the buff of this totem on you right now?
 ---------------------------------------------------------------------------
 -- Forever hides your mana from addons, but it shows totem buffs on you
--- (Angel's log: a "Mana Spring" buff while in range). So for every totem
+-- (a "Mana Spring" buff while in range). So for every totem
 -- that gives a buff, we time how long its buff was really on you.
 -- The buff's name is not always the totem's name ("Mana Spring Totem" gives
 -- "Mana Spring"), so we try the totem name, then the name without "Totem",
@@ -240,7 +234,6 @@ local function findBuff(rec)
         local n = ns.clean(a.name)
         if type(n) == "string" and n:find(base, 1, true) then
             db.totemBuffName[rec.key] = n
-            note(("%s gives the buff \"%s\""):format(rec.name, n))
             return true
         end
     end
@@ -249,7 +242,7 @@ end
 T.FindBuff = findBuff
 
 ---------------------------------------------------------------------------
--- Totemic Recall log (v0.28.0)
+-- Totemic Recall log
 ---------------------------------------------------------------------------
 -- Every Totemic Recall: when, which totems came back, how much of their time
 -- was left, and about how much mana you got back (25% of their cost, see
@@ -271,7 +264,6 @@ function T.LogRecall()
     local L = db.recallLog
     L[#L + 1] = e
     while #L > T.KEEP do table.remove(L, 1) end
-    note(("Totemic Recall: %d totems back, about %d mana back"):format(#e.totems, e.refund))
     return e
 end
 
@@ -328,8 +320,6 @@ local function start(spell, rank, how, gameStart, gameDuration)
     end
     active[el] = rec
     lastMana, lastManaAt = mana(), GetTime()
-    note(("%s started (found by: %s). Lasts %s sec (%s)."):format(spell.name, how,
-        tostring(rec.duration or "?"), rec.durationFrom or "unknown"))
     T.EnsureTicker()
     checkWasted()
     ns.refresh("totemlog")
@@ -379,8 +369,7 @@ ns.on("PLAYER_TOTEM_UPDATE", function(slot)
     slot = ns.clean(slot)
     if type(slot) ~= "number" then return end
     local info = readSlot(slot)
-    if not info then note("totem slot " .. slot .. " changed, but the game hid the details.") return end
-    note(("totem slot %d: %s"):format(slot, info.have and (tostring(info.name) .. ", " .. tostring(info.duration) .. " sec") or "empty"))
+    if not info then return end
 
     if info.have then
         local spell = totemSpellFromName(info.name)
@@ -443,51 +432,15 @@ local function looksLikeTick(extra, perTick)
     return extra >= perTick * 0.95 - 1 and extra <= perTick * 1.3 + 1
 end
 
--- Mana recorder (v0.26.1). While a mana totem is down, every mana change
--- the addon sees is written to db.manaLog (last 150), so after a /reload we
--- can read exactly what the game told the addon. /es manatest prints it.
 local function anyManaTotem()
     for _, rec in pairs(active) do if rec.isMana then return rec end end
 end
-
-local function rawMana()
-    -- What UnitPower really gives back, without hiding secrets: "secret",
-    -- "nil", "error" or the number.
-    if type(UnitPower) ~= "function" then return "missing" end
-    local ok, v = pcall(UnitPower, "player", 0)
-    if not ok then return "error" end
-    if issecretvalue and issecretvalue(v) then return "secret" end
-    if v == nil then return "nil" end
-    return v
-end
-T.rawMana = rawMana
-
-local function record(source, value, up)
-    -- Only while /es manatest record is on (v0.27.0: we know the answer now).
-    if not T.recording then return end
-    local rec = anyManaTotem()
-    local db = ns.db()
-    db.manaLog = db.manaLog or {}
-    local L = db.manaLog
-    L[#L + 1] = {
-        t = math.floor((GetTime() - (rec and rec.start or 0)) * 100 + 0.5) / 100,
-        src = source, mana = value, up = up,
-        combat = InCombatLockdown and InCombatLockdown() and true or nil,
-    }
-    while #L > 150 do table.remove(L, 1) end
-end
-T.record = record
 
 local function onPower(unit, powerType, source)
     if unit ~= "player" then return end
     if powerType and ns.clean(powerType) and ns.clean(powerType) ~= "MANA" then return end
     local now = mana()
     local t = GetTime()
-    if anyManaTotem() then
-        local raw = rawMana()
-        record(source or "event " .. tostring(ns.clean(powerType) or "?"), raw,
-            (type(raw) == "number" and lastMana) and (raw - lastMana) or nil)
-    end
     if not now then
         -- The game hides your mana right now (combat): we can't see ticks.
         for _, rec in pairs(active) do if rec.isMana then rec.manaHidden = true end end
@@ -517,10 +470,7 @@ local function onPower(unit, powerType, source)
                 rec.gained = rec.gained + (extra or up)
                 rec.lastTickAt = t
                 if extra then rec.seenPerTick = math.floor(extra + 0.5) end
-                note(("%s tick %d: +%d mana (regen guess %.1f/sec)"):format(rec.name, rec.ticks, up, regen))
             else
-                note(("mana +%d: not a %s tick (wanted about %d extra, regen %.1f/sec%s)"):format(
-                    up, rec.name, rec.perTick, regen, gap < minGap and ", too soon after the last tick" or ""))
             end
         end
     end
@@ -564,9 +514,8 @@ local function onUpdate(_, elapsed)
             rec.buffChecked = (rec.buffChecked or 0) + dt
         end
         if rec.perTick then
-            -- v0.27.0: count ticks from the buff. Forever hides your mana
-            -- number from addons (Angel's /es manatest: UnitPower is secret,
-            -- even out of combat), but it does show a "Mana Spring" buff
+            -- Count ticks from the buff. Forever hides your mana number
+            -- from addons (UnitPower is secret, even out of combat), but it does show a "Mana Spring" buff
             -- while you're in the totem's range. The totem gives mana every
             -- 2 sec after it lands: at each of those moments, if the buff is
             -- on you, that's one tick you got.
@@ -629,7 +578,7 @@ function T.Summary(key)
     s.buffSec, s.buffLived, s.buffDrops = 0, 0, 0
     for _, r in ipairs(list) do
         s.lived = s.lived + (r.lived or 0)
-        -- Buff time: only drops where we looked for the buff (v0.28.0, or
+        -- Buff time: only drops where we looked for the buff(or
         -- Mana Spring since v0.13 which always looked).
         if r.buffChecked or r.auraSeen or (r.key == "MST" and r.auraSec) then
             s.buffDrops = s.buffDrops + 1
@@ -652,7 +601,7 @@ function T.Summary(key)
             r.payoffSec or s.payoffSec, r.payoffTicks or s.payoffTicks, r.perTick or s.perTick, r.interval or s.interval, r.cost or s.cost
     end
     s.avgLived = s.lived / s.n
-    -- If we never saw a single tick, tick counting probably doesn't work
+    -- If we never saw a single tick, tick counting doesn't work here
     -- (hidden mana, always full mana, or ticks merged with normal regen).
     s.ticksWork = s.tickDrops > 0
     return s
@@ -709,7 +658,7 @@ function T.TooltipLines(key)
             L[#L + 1] = { "Mana back / mana spent", f(s.gained) .. " / " .. f(s.spent) }
             L[#L + 1] = "Fewer ticks than time means you were out of range, or the game hid your buffs in combat."
         else
-            L[#L + 1] = "|cffff8000No ticks counted yet.|r Ticks are counted from the Mana Spring buff on you (from v0.27.0). Older drops show 0 because Forever hides your mana number from addons."
+            L[#L + 1] = "|cffff8000No ticks counted yet.|r Ticks are counted from the Mana Spring buff on you, so stay in its range."
         end
     end
     L[#L + 1] = " "
@@ -734,55 +683,4 @@ function T.Clear(key)
     local db = ns.db()
     if key then (db.totemLog or {})[key] = nil else db.totemLog = {} end
     ns.refresh("totemlog")
-end
-
--- /es manatest: what can the addon see of your mana right now?
-function T.ManaTest(arg)
-    local db = ns.db()
-    if arg == "clear" then db.manaLog = {} ns.say("mana log cleared.") return end
-    if arg == "record" then
-        T.recording = not T.recording
-        ns.say("mana recorder " .. (T.recording and "on (until /reload)." or "off."))
-        return
-    end
-    local function show(label, fn, ...)
-        if type(fn) ~= "function" then return label .. ": missing" end
-        local ok, v = pcall(fn, ...)
-        if not ok then return label .. ": error" end
-        if issecretvalue and issecretvalue(v) then return label .. ": secret" end
-        return label .. ": " .. tostring(v)
-    end
-    local S = C_Secrets or {}
-    local lines = {
-        show("UnitPower", UnitPower, "player", 0),
-        show("UnitPowerMax", UnitPowerMax, "player", 0),
-        show("UnitPowerMissing", UnitPowerMissing, "player", 0),
-        show("ShouldUnitPowerBeSecret", S.ShouldUnitPowerBeSecret, "player", 0),
-        show("in combat", InCombatLockdown),
-        show("regen", GetManaRegen),
-    }
-    db.manaProbe = { when = time and time() or nil, lines = lines }
-    ns.say("mana test: " .. table.concat(lines, ", "))
-    local L = db.manaLog or {}
-    ns.say(("mana log: %d changes saved while a Mana Spring was down (newest last):"):format(#L))
-    for i = math.max(1, #L - 14), #L do
-        local e = L[i]
-        ns.say(("  %.1fs %s mana %s%s%s"):format(e.t or 0, tostring(e.src), tostring(e.mana),
-            e.up and (" (+" .. e.up .. ")") or "", e.combat and " combat" or ""))
-    end
-end
-
-function T.Slash(arg)
-    if arg == "clear" then
-        T.Clear()
-        ns.say("totem log cleared.")
-        return
-    end
-    T.debug = not T.debug
-    ns.say("totem test mode " .. (T.debug and "|cff1eff00on|r. Drop a totem and watch the chat. Type /es totemtest again to stop." or "|cffff4a3aoff|r."))
-    if T.debug then
-        ns.say("  totem timer (GetTotemInfo): " .. (type(GetTotemInfo) == "function" and "found" or "|cffff4a3amissing|r")
-            .. ", buff check: " .. ((C_UnitAuras and C_UnitAuras.GetAuraDataBySpellName) and "found" or "|cffff4a3amissing|r")
-            .. ", mana now: " .. tostring(mana() or "hidden"))
-    end
 end

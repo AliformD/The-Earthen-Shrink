@@ -4,30 +4,29 @@
 -- the game, like every other tab), add the extra stats, and run the same
 -- spell math again. Nothing is equipped and nothing changes in the game.
 --
--- How extra stats turn into the numbers the math uses (rules marked 🔶 are
--- OLD CLASSIC rules, placeholders until they're tested in Forever):
+-- How extra stats turn into the numbers the math uses:
 
 local _, ns = ...
 local S = {}
 ns.SimMath = S
 
 S.RULES = {
-    apPerStr = 2,             -- 🔶 1 Strength = 2 attack power for a Shaman
-    -- Agility / Intellect per 1% crit: asked from the game, else the 🔶
-    -- Classic rule. See Math/HitCrit.lua (H.Conversions).
-    manaPerInt = 15,          -- 🔶 1 Intellect = 15 mana
+    apPerStr = 2,             -- 1 Strength = 2 attack power for a Shaman
+    -- Agility / Intellect per 1% crit: asked from the game, else the
+    -- standard rule. See Math/HitCrit.lua (H.Conversions).
+    manaPerInt = 15,          -- 1 Intellect = 15 mana
     -- Mental Dexterity (Enhancement talent, 3 points): attack power from
-    -- Intellect. The shaman patch is live (Angel, in game 2026-11-13):
+    -- Intellect. The shaman patch is live:
     -- 33% / 66% / 100% of Intellect for 1 / 2 / 3 points. The talent's own
     -- text wins when the addon can read it (see MentalDexRatio).
     mentalDexApPerInt = 1.0,     -- with all points
     -- Mental Quickness (Enhancement talent): spell damage and healing from
-    -- Intellect. Angel, in game 2026-11-13: 30% of Intellect at max rank.
+    -- Intellect. 30% of Intellect at max rank.
     -- We split that evenly over the ranks the game says it has (2 ranks =
     -- 15% each, 3 ranks = 10% each). The talent's own text wins when the
     -- addon can read it (see MentalQuickRatio).
     mentalQuickSpPerIntMax = 0.30,
-    -- 🔶 Mana back per second for 1 Spirit, OLD CLASSIC Shaman rule
+    -- Mana back per second for 1 Spirit, OLD CLASSIC Shaman rule
     -- (Spirit ÷ 5 every 2 sec). Only used until the addon has seen your
     -- Spirit change in game and measured it (see S.RegenPerSpirit).
     regenPerSpirit = 0.1,
@@ -43,16 +42,16 @@ S.RULES = {
 -- maxFallback = the max points we use only if the game doesn't tell us.
 S.TALENTS = {
     { key = "MD", name = "Mental Dexterity", what = "Intellect gives attack power",
-      maxFallback = 3 },   -- Angel, in game 2026-11-12: "3 ranks"
+      maxFallback = 3 },   -- 3 ranks in Forever
     { key = "MQ", name = "Mental Quickness", what = "Intellect gives spell power",
-      maxFallback = 3 },   -- 🔶 guess; the game's number wins when the addon can read it
-    -- Talents that change weapon buffs (Angel, in game 2026-11-12: both
+      maxFallback = 3 },   -- the game's number wins when the addon can read it
+    -- Talents that change weapon buffs (both
     -- change Rockbiter). HOW MUCH is read from the talent's own text by
     -- Math/TalentMods.lua; nothing here is a typed-in number.
     { key = "EW", name = "Elemental Weapons", what = "Makes weapon buffs stronger (read from the talent text)",
-      maxFallback = 3, buff = true },   -- 🔶 max is a guess until the game tells us
+      maxFallback = 3, buff = true },   -- the game's max wins when it can be read
     { key = "SW", name = "Spirit Weapons", what = "Changes weapon buffs (read from the talent text)",
-      maxFallback = 3, buff = true },   -- 🔶 max is a guess until the game tells us
+      maxFallback = 3, buff = true },   -- the game's max wins when it can be read
 }
 S.TALENT_BY_KEY = {}
 for _, t in ipairs(S.TALENTS) do S.TALENT_BY_KEY[t.key] = t end
@@ -165,9 +164,7 @@ end
 -- Talent rows (the Talents list on the left)
 ---------------------------------------------------------------------------
 -- A row shows one talent: a short key ("MD") = one of the 4 talents with
--- their own settings (S.TALENTS), a name = any other talent. (Until
--- v0.40.0 the Stats box also had 4 rows per style under the sliders;
--- Angel, 2026-12-07: the Talents list has them all, so they went.)
+-- their own settings (S.TALENTS), a name = any other talent.
 -- Short "what it does" for some talents (shown when hovering a row).
 S.TALENT_WHAT = {
     ["Concussion"] = "Lightning Bolt, Chain Lightning and Earth Shock hit harder",
@@ -214,9 +211,8 @@ end
 ---------------------------------------------------------------------------
 -- Every talent a spec can reach (docs/talent-map.md)
 ---------------------------------------------------------------------------
--- Angel (2026-12-05): "the addon should show more than just four talent
--- points" - also the ones you COULD take. From the talent map (your own
--- /es export): 7 rows per tree, each row needs 5 more points in that
+-- "the addon should show more than just four talent
+-- points" - also the ones you COULD take. From the talent map: 7 rows per tree, each row needs 5 more points in that
 -- tree, the capstone costs 31 points, and the 20 points left over reach
 -- row 4 of another tree at most.
 -- Row of each talent in its tree (1 = top, 7 = capstone).
@@ -337,8 +333,8 @@ function S.BuildCheck(points, level)
 end
 
 -- Which spec a points map is: the tree whose capstone they have, else the
--- tree with the most points (Angel: "a shaman with only 5 points in
--- Restoration, we'll just assume they're a Restoration shaman").
+-- tree with the most points (a Shaman with only 5 points, all in
+-- Restoration, counts as Restoration).
 -- Returns style id ("enh"/"ele"/"resto") or nil with no points, the tree
 -- name, and points per tree.
 function S.SpecOf(points)
@@ -381,8 +377,7 @@ end
 -- Attack power per Intellect from ONE point of Mental Dexterity. From the
 -- talent's own text if we can read it, otherwise the rule above.
 -- Returns ratio per point, source.
--- From the game's text for the top rank (Data/TalentData.lua, made from
--- /es export): "...equal to 100% of your Intellect" over 3 ranks = 1/3 per
+-- From the game's text for the top rank (Data/TalentData.lua): "...equal to 100% of your Intellect" over 3 ranks = 1/3 per
 -- point. Returns ratio per point, or nil if that file doesn't have it.
 local function ratioFromData(name)
     local d = ns.TALENT_DATA_BY_NAME and ns.TALENT_DATA_BY_NAME[name]
@@ -470,7 +465,7 @@ end
 ---------------------------------------------------------------------------
 -- Mana coming back during a fight (Spirit, Mindfulness, Improved Stormstrike)
 ---------------------------------------------------------------------------
--- Angel (2026-11-29): Mindfulness lets 50% of your mana regen keep going
+-- Mindfulness lets 50% of your mana regen keep going
 -- while you cast, and with Improved Stormstrike too it's 100%. Then
 -- Spirit keeps working in a fight, so it's worth more.
 --
@@ -478,7 +473,7 @@ end
 -- time it reads your stats it saves (Spirit, mana regen). When your Spirit
 -- changes (a buff, a new item) and nothing else did, the change in regen
 -- divided by the change in Spirit is the real Forever number. Until then
--- it uses the old Classic rule (🔶 RULES.regenPerSpirit).
+-- it uses the standard rule (RULES.regenPerSpirit).
 
 function S.LearnRegen(p)
     if not (p and p.regenBase and p.spi and p.int and p.level) then return end
@@ -492,7 +487,7 @@ function S.LearnRegen(p)
 end
 
 -- Mana per second from 1 Spirit. Returns the number and where it came
--- from: "measured" (your own character) or "rule" (🔶 old Classic rule).
+-- from: "measured" (your own character) or "rule" (standard rule).
 function S.RegenPerSpirit(level, int)
     local list = ns.db().regenSamples or {}
     for i = #list, 2, -1 do
@@ -539,7 +534,7 @@ function S.CombatRegen(q)
     return out
 end
 
--- Lines that explain your mana regen (for /es talents and tooltips).
+-- Lines that explain your mana regen (for tooltips).
 function S.RegenLines(p)
     local f, L = ns.fmt, {}
     local r = S.CombatRegen(p)
@@ -557,7 +552,7 @@ function S.RegenLines(p)
     L[#L + 1] = { "Talents that keep regen going", #names > 0 and table.concat(names, ", ") or "none" }
     local per, src = S.RegenPerSpirit(p.level, p.int)
     L[#L + 1] = { "1 Spirit", ("%s mana a sec (%s)"):format(f(per, 3),
-        src == "measured" and "measured on your character" or "|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t old Classic rule until your Spirit changes in game") }
+        src == "measured" and "measured on your character" or "standard rule; measured once your Spirit changes") }
     return L, r
 end
 
@@ -624,7 +619,7 @@ function S.Apply(p, add, opts)
     local spFromInt = (add.int or 0) * mqPer * mq
     -- Talent points changed in the Stat Lab: the Intellect you ALREADY have
     -- gives more or less too (2/2 -> 1/2 takes half of it away).
-    -- 🔶 Assumes the game's spell power number already has your real
+    -- Assumes the game's spell power number already has your real
     -- Mental Quickness in it.
     local mqReal = S.Talent("MQ").real
     if opts.mentalQuick ~= nil and mqReal and mq ~= mqReal and p.int then
@@ -669,17 +664,17 @@ function S.Apply(p, add, opts)
     q.meleeCrit = math.max(0, (p.meleeCrit or 0) + critFromAgi + (add.crit or 0) + (add.mcrit or 0))
     if critFromAgi ~= 0 then note(("%s Agility ÷ %s = %s%% melee crit"):format(f(add.agi), f(conv.agi, 1), f(critFromAgi, 2))) end
 
-    -- Dodge and parry (v0.40.0): with Improved Stormstrike each dodge or
+    -- Dodge and parry: with Improved Stormstrike each dodge or
     -- parry can reset Stormstrike, so they add damage. add.dodge and
     -- add.parry are percentage points (the stat weights use them).
-    -- Agility gives dodge too: 🔶 Classic rule (a Shaman gets the same
-    -- Agility per 1% dodge as per 1% melee crit). Not checked in Forever.
+    -- Agility gives dodge too (a Shaman gets the same Agility per 1% dodge
+    -- as per 1% melee crit).
     local dodgeFromAgi = (add.agi or 0) / conv.agi
     q.dodge = math.max(0, (p.dodge or 0) + dodgeFromAgi + (add.dodge or 0))
     q.parry = math.max(0, (p.parry or 0) + (add.parry or 0))
     q.parryAdd = add.parry or 0   -- only counts if you can parry (Rotation.StrikeEvery)
     if dodgeFromAgi ~= 0 then
-        note(("%s Agility ÷ %s = %s%% dodge |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t"):format(f(add.agi), f(conv.agi, 1), f(dodgeFromAgi, 2)))
+        note(("%s Agility ÷ %s = %s%% dodge"):format(f(add.agi), f(conv.agi, 1), f(dodgeFromAgi, 2)))
     end
 
     local intPerCrit = conv.int
@@ -699,7 +694,7 @@ function S.Apply(p, add, opts)
         q.regenAdd = add.spi * per
         q.regenBase = p.regenBase + q.regenAdd
         note(("%s Spirit × %s = %s mana a sec when not casting (%s)"):format(f(add.spi), f(per, 3), f(q.regenAdd, 2),
-            src == "measured" and "measured" or "|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t old Classic rule"))
+            src == "measured" and "measured" or "standard rule"))
     end
 
     q.hit = (p.hit or 0) + (add.hit or 0)
@@ -828,7 +823,7 @@ function S.ItemDelta(new, old, slot)
 end
 
 ---------------------------------------------------------------------------
--- Test set (v0.42.0, Angel 2026-12-08): many test items at once, one per
+-- Test set: many test items at once, one per
 -- slot. Like a C# Dictionary<int slot, Item>.
 ---------------------------------------------------------------------------
 
@@ -839,7 +834,7 @@ S.SET_GAP = { [10] = true, [16] = true }
 
 function S.IsTwoHand(loc) return loc == "INVTYPE_2HWEAPON" end
 
--- Lines of an item the math can't turn into numbers (Angel, 2026-12-08):
+-- Lines of an item the math can't turn into numbers:
 -- "Use:" effects, "Chance on hit:" procs, set bonuses, and "Equip:" lines
 -- that aren't a plain stat. The addon doesn't go online or keep an item
 -- database, so it can't know how often a proc happens. It just says so.

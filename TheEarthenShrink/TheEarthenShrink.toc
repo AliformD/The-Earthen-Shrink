@@ -1,17 +1,16 @@
 ## Interface: 16001
 ## Title: The Earthen Shrink
-## Notes: Shaman helper: weapon buffs, spell damage per mana, totems, a Stat Lab to try stats and gear, a spell power test, a totem timer, and inspect. Type /es.
-## Author: The Earthen Shrink
-## Version: 0.44.0
+## Notes: Shaman helper for all three specs: best weapon buff, spell damage per mana, totems and a totem timer, a Stat Lab for stats, gear and talents, and Inspect. Type /es.
+## Author: Aliform
+## Version: 1.0.0
 ## Category: Shaman
 ## IconTexture: Interface\Icons\Spell_Nature_Lightning
 ## AddonCompartmentFunc: TheEarthenShrink_OnCompartmentClick
 ## AddonCompartmentFuncOnEnter: TheEarthenShrink_OnCompartmentEnter
 ## AddonCompartmentFuncOnLeave: TheEarthenShrink_OnCompartmentLeave
-## SavedVariables: EarthenShrinkDB, EarthenShrinkExportDB
+## SavedVariables: EarthenShrinkDB
 
 Core.lua
-Export.lua
 Data/Ranks.lua
 Data/TalentData.lua
 Data/SpellData.lua
@@ -29,13 +28,9 @@ Math/Buffs.lua
 Math/Rotation.lua
 Math/FightSim.lua
 Math/Setup.lua
-Math/CoefTest.lua
 Chat.lua
-FightLog.lua
 WindfuryAlert.lua
 TotemTracker.lua
-CoefTest.lua
-GameCheck.lua
 UI/Widgets.lua
 UI/RankRows.lua
 UI/Window.lua
@@ -46,5 +41,4 @@ UI/HealingTab.lua
 UI/TotemsTab.lua
 UI/TotemMode.lua
 UI/SimLabTab.lua
-UI/CoefTab.lua
 UI/InspectTab.lua

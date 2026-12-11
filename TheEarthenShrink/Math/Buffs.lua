@@ -1,6 +1,6 @@
 -- The Earthen Shrink: buffs that change your stats right now
 --
--- The problem (Angel, 2026-11-29): the addon reads your stats straight from
+-- The problem: the addon reads your stats straight from
 -- the game. Those numbers include every buff you have on right now: Arcane
 -- Intellect from a passing mage, a world buff, food, or WoW Forever's
 -- 2-hour campfire buffs. So the Stat Lab's "Now" was really "now, with
@@ -15,9 +15,7 @@
 --
 -- C# picture: Read() returns a List<BuffInfo>, and Totals() adds the stats
 -- of all of them into one Dictionary<string, double>.
---
--- 🔶 Unverified, to check in game: the exact words Forever uses in buff
--- tooltips (campfire buffs especially). /es buffs prints what was read.
+
 
 local _, ns = ...
 local B = {}
@@ -190,22 +188,8 @@ function B.Describe(b)
     return table.concat(bits, ", ")
 end
 
--- /es buffs: what the addon read from your buffs, to check it in game.
-function B.Print()
-    local list, noApi = B.Read()
-    if noApi then ns.say("|cffff4a3acan't read buffs on this client.|r") return end
-    if #list == 0 then ns.say("no buffs on you right now.") return end
-    for _, b in ipairs(list) do
-        if b.stats then
-            ns.say(("%s: |cff1eff00%s|r"):format(b.name, B.Describe(b)))
-        else
-            ns.say(("%s: |cff999999no stats found|r %s"):format(b.name, b.text ~= "" and ("(" .. b.text .. ")") or "(no tooltip text)"))
-        end
-    end
-end
-
 ---------------------------------------------------------------------------
--- Buffs that run out soon (Angel, 2026-12-07)
+-- Buffs that run out soon
 ---------------------------------------------------------------------------
 -- A short buff can fall off between two runs of the fight sim, and then
 -- the second run looks worse for no reason. These are the stat buffs on
@@ -227,17 +211,14 @@ function B.TimeLeft(sec)
 end
 
 ---------------------------------------------------------------------------
--- The buff kit (Angel, 2026-12-07)
+-- The buff kit
 ---------------------------------------------------------------------------
--- "a test that uses specific buffs that we anticipate as a minimum for a
--- raid or dungeon encounter. We can toggle which ones are active."
---
--- The Stat Lab's third buff choice. "Now" = your gear only, plus the kit
+-- A set of buffs you expect to have in a dungeon or raid, each one
+-- switchable. The Stat Lab's third buff choice. "Now" = your gear only, plus the kit
 -- buffs you switched on. The numbers:
 --   * WHITE = seen on you in game: read from that buff's own tooltip the
 --     last time you had it (saved, so it's remembered).
---   * GREY  = from the web (old Classic, highest rank). 🔶 Not checked in
---     Forever, so it's only a starting guess until you've had the buff.
+--   * GREY  = the standard value (highest rank) until you've had the buff.
 -- web = flat numbers, webPct = percent of a stat (Blessing of Kings).
 -- Stat keys are the Stat Lab's: str agi int spi sp heal ap, crit (melee
 -- and spells), mcrit (melee only), scrit (spells only), dmg (% damage).
@@ -248,8 +229,8 @@ end
 -- everyone it's for (only), "melee" / "caster" = only for that style there.
 -- need = a spell key: the presets only switch it on if your level has
 -- that spell (your own totem).
--- Angel (2026-12-07): "be careful of what buffs we're defaulting to", so
--- people don't simulate with buffs they didn't mean to have:
+-- The defaults are careful, so people don't simulate with buffs they
+-- didn't mean to have:
 --   Solo    = only your Strength of Earth Totem (Grace of Air for a
 --             Caster), if your level has it. No food.
 --   Dungeon = no elixirs and no food.

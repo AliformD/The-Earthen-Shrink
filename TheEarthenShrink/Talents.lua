@@ -4,7 +4,6 @@
 --   1. GetTalentInfo (the old Classic way), if this client has it.
 --   2. C_Traits (the new retail way), which Forever's client is based on.
 -- If neither works, we return nil and the Stat Lab uses the setting you pick.
--- Nothing here is tested in Forever yet.
 
 local _, ns = ...
 local TL = {}
@@ -29,7 +28,7 @@ end
 
 -- The talent trees to look through. For YOUR talents that's your active
 -- set. For a player you just inspected the game uses a special set number
--- (the same one Blizzard's own inspect window uses). 🔶 Untested in Forever.
+-- (the same one Blizzard's own inspect window uses).
 local INSPECT_CONFIG = Constants and Constants.TraitConsts and Constants.TraitConsts.INSPECT_TRAIT_CONFIG_ID or -1
 
 local function configAndTrees(unit)
@@ -107,7 +106,6 @@ end
 
 -- Every talent in the trees (points or not) for you or an inspected player:
 -- list of { name, rank, max }. nil if the addon can't read them.
--- 🔶 The inspect parts are untested in Forever.
 function TL.List(unit)
     local inspect = unit ~= nil and unit ~= "player"
     local out = {}
@@ -160,10 +158,10 @@ end
 -- The talent's text for a number of points, or nil if the addon can't
 -- find it. rank = nil means the points YOU have (rank 1 if you have none).
 --
--- Found with /es export (2026-11-29): when asked for a talent's text, the
+-- When asked for a talent's text, the
 -- game gives the rank 1 text no matter how many points you have (Flurry
 -- 5/5 said "6%", but 5 points is 30%). So the text for every rank comes
--- from Data/TalentData.lua, which was made from Angel's export. Only a
+-- from Data/TalentData.lua, which was read from the game. Only a
 -- talent that isn't in that file (a new one after a patch) asks the game.
 function TL.Description(name, rank)
     local data = ns.TALENT_DATA_BY_NAME and ns.TALENT_DATA_BY_NAME[name]

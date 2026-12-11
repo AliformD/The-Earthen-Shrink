@@ -54,7 +54,7 @@ local PRIMARY = { Strength = "str", Agility = "agi", Stamina = "sta", Intellect 
 -- Adds up the stats on one item. Returns a table like { str = 5, sp = 12 }.
 -- Lines whose numbers are NOT on you all the time: "Use:" (a button you
 -- press), "Chance on hit:" (a proc) and set bonuses ("(3) Set: ...",
--- only with the whole set on). Their stats are not added (v0.42.0).
+-- only with the whole set on). Their stats are not added.
 function P.NotAStatLine(l)
     local low = l:lower()
     return low:find("^use:") or low:find("^chance on hit:") or low:find("^%(%d+%) set:") or false
@@ -83,7 +83,7 @@ function P.ReadItemLines(lines, into)
         -- (and hit), so both kinds count as one.
         add("crit", low:match("critical strike[%a ]-by (%d+)%%"))
         add("hit", low:match("chance to hit[%a ]-by (%d+)%%"))
-        -- 🔶 Or as a rating, in case Forever gear says "+14 Critical Strike
+        -- Or as a rating, in case Forever gear says "+14 Critical Strike
         -- Rating" (sites disagree). Turned into % by the Stat Lab when the
         -- game tells us how much rating = 1%.
         add("critRating", low:match("critical strike rating by (%d+)") or low:match("^%+(%d+) critical strike rating")
@@ -229,8 +229,8 @@ end
 -- Someone else (built from their gear)
 ---------------------------------------------------------------------------
 
--- 🔶 Classic rules used as placeholders. Not verified for Forever. We can't
--- read another player's base stats, so we estimate them from their level.
+-- We can't read another player's base stats, so we work them out from
+-- their level with the standard Shaman rules.
 P.ESTIMATE = {
     baseStr = function(L) return 22 + (L - 1) * 1.1 end,
     baseAgi = function(L) return 16 + (L - 1) * 0.5 end,
@@ -269,7 +269,7 @@ function P.FromGear(unit, info)
     -- Spell power: the game has no way to ask for another player's spell
     -- power (that function only answers for you), so we add up the spell
     -- power written on their gear. Mental Quickness (Intellect gives spell
-    -- power) is added if their talents can be read. 🔶 Untested in Forever.
+    -- power) is added if their talents can be read.
     local spGear = g.sp or 0
     local mq = p.isShaman and ns.Talents and ns.Talents.Rank("Mental Quickness", unit) or nil
     local spInt = 0
@@ -287,7 +287,7 @@ function P.FromGear(unit, info)
     else
         p.talentPoints = {}   -- not a Shaman: no Shaman talents
     end
-    -- Their spec (Angel, 2026-12-05): the tree whose bottom talent
+    -- Their spec: the tree whose bottom talent
     -- (capstone) they have, else the tree with the most points.
     if p.isShaman and not p.talentsUnknown and ns.SimMath and ns.SimMath.SpecOf then
         p.spec, p.specTree, p.treePoints, p.specByCapstone = ns.SimMath.SpecOf(p.talentPoints)

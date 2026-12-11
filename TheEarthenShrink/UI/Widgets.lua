@@ -212,7 +212,7 @@ function W.List(parent, width, height, columns, meterAfter)
         r.sub = W.OneLine(W.Text(r, "GameFontDisableSmall", nil, "LEFT"))
         r.sub:SetPoint("BOTTOMLEFT", r.icon, "BOTTOMRIGHT", 8, -1)
         -- Small text at the right end of the grey line (used by lists with
-        -- no columns, like the SP Test list).
+        -- no columns).
         r.subRight = W.Text(r, "GameFontHighlightSmall", nil, "RIGHT")
         r.subRight:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT", -6, 4)
 
@@ -453,7 +453,7 @@ end
 -- stats away, right adds them. The coloured bar shows how far from 0 you are.
 
 -- A small "Label [-] value [+]" stepper with no slider bar (v0.40.0,
--- Angel: the Fight length bar was too small to use; its knob was wider
+-- The Fight length bar was too small to use; its knob was wider
 -- than the bar, so it seemed to move the wrong way). The mouse wheel works
 -- anywhere on it. Same calls as StatSlider: Set(v, notify), Get(),
 -- SetRange(lo, hi), and opts.step can change later.

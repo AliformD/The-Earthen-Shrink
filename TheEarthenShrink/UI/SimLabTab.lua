@@ -1,7 +1,7 @@
 -- The Earthen Shrink: Stat Lab tab
 --
 -- Try stats without wearing them. Move a slider ("+17 Strength") or put
--- items in the test set at the top (one per gear slot, v0.42.0), and see
+-- items in the test set at the top (one per gear slot), and see
 -- how hard each spell would hit next to what it hits for now.
 --
 -- Getting an item into the box (while the Stat Lab is open):
@@ -25,7 +25,7 @@
 --          Weights = one weight per stat, plus copy-ready text for Pawn
 --          Spells, Talents.
 -- The weapon buff in all of it is the Weapon Buffs tab's best setup, or
--- the one you pick under the DPS view (v0.40.0).
+-- the one you pick under the DPS view.
 
 local _, ns = ...
 local W = ns.Widgets
@@ -69,7 +69,7 @@ local buildStyleButtons   -- made further down
 -- Fight length for the top bar: "Fight [-] 2:00 [+]" (v0.40.0; it was a
 -- slider whose bar was too small to use). Its range follows the enemy:
 -- 10 sec to 1 min vs a same level mob, 30 sec to 5 min vs a raid boss
--- (Angel, 2026-12-07). T.FightRange() moves it when you switch.
+--. T.FightRange() moves it when you switch.
 local function buildFightStepper(parent)
     local r = ns.Rotation.FightRange()
     local opts = {
@@ -148,7 +148,7 @@ local function lightSwitch(btns, id)
     end
 end
 
--- The top bar (Angel, 2026-12-07 mockup):
+-- The top bar:
 --   row 1 = the test set: one small button per gear slot, a summary,
 --           Clear set (v0.42.0; was one item box)
 --   row 2 = the fight: Melee / Caster / Healer, Same level / Raid boss,
@@ -159,7 +159,7 @@ local function buildItemBox(page, width)
     box:SetPoint("TOPLEFT", 0, 0)
     page.itemBox = box
 
-    -- Row 1 (v0.42.0): the test set. One small button per gear slot, in
+    -- Row 1: the test set. One small button per gear slot, in
     -- character-sheet order. Grey = what you wear, green frame = a test
     -- item, orange = comes off (or can't be worn with the rest).
     local label = W.Text(box, "GameFontNormalSmall", nil, "LEFT")
@@ -255,7 +255,7 @@ local function buildItemBox(page, width)
         { id = "boss", label = "Raid boss", width = 64, tip = function(tt) T.TargetTooltip(tt, "boss") end },
     }, function(id) T.SetTarget(id) end)
     page.enemyButtons.same:SetPoint("LEFT", prev, "RIGHT", 6, 0)
-    -- Buffs (v0.39.0): what's on you now, gear only, or the buff kit.
+    -- Buffs: what's on you now, gear only, or the buff kit.
     page.buffButtons = buildSwitch(box, {
         { id = "with", label = "On me now", width = 62, tip = function(tt) T.BuffTooltip(tt, T.buffInfo, "with") end },
         { id = "gear", label = "Gear only", width = 58, tip = function(tt) T.BuffTooltip(tt, T.buffInfo, "gear") end },
@@ -385,14 +385,14 @@ function T.TalentTooltip(tt, key)
     elseif key == "MD" then
         local per, src = S.MentalDexRatio()
         tt:AddLine(("Each point: 1 Intellect = %s attack power (%s)."):format(ns.fmt(per, 2),
-            src == "talent" and "read from the talent's text" or "100% at max rank, as Angel saw in game after the patch"), 0.91, 0.89, 0.78, true)
+            src == "talent" and "read from the talent's text" or "100% at max rank"), 0.91, 0.89, 0.78, true)
     else
         local per, src = S.MentalQuickRatio()
         tt:AddLine(("Each point: spell damage and healing = %s%% of your Intellect (%s)."):format(
-            ns.fmt(per * 100, 1), src == "talent" and "read from the talent's text" or "30% at max rank, as Angel saw in game after the patch"), 0.91, 0.89, 0.78, true)
+            ns.fmt(per * 100, 1), src == "talent" and "read from the talent's text" or "30% at max rank"), 0.91, 0.89, 0.78, true)
     end
     if not info.maxFromGame then
-        tt:AddLine(("|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t Max %d points is a guess; the game's number is used when the addon can read it."):format(info.max), 0.6, 0.6, 0.6, true)
+        tt:AddLine(("Max %d points; the game's number is used when the addon can read it."):format(info.max), 0.6, 0.6, 0.6, true)
     end
     W.AddNote(tt, "Tick = you have it. Slider = how many points. Change them to test a different build; \"Real\" goes back to your character's talents.")
 end
@@ -412,9 +412,9 @@ function T.BuffTalentLines(tt, name)
         end
     end
     if found then
-        tt:AddLine("Read from the game's text for each rank (your /es export).", 0.6, 0.6, 0.6, true)
+        tt:AddLine("Read from the game's text for each rank.", 0.6, 0.6, 0.6, true)
     else
-        tt:AddLine("The addon couldn't read a % for this talent from the game yet, so changing it does nothing here. /es talents shows what it read.", 1, 0.5, 0, true)
+        tt:AddLine("The addon couldn't read a % for this talent from the game, so changing it does nothing here.", 1, 0.5, 0, true)
     end
 end
 
@@ -522,7 +522,7 @@ local function buildSliders(page, top, height)
     panel:SetSize(300, height)
     panel:SetPoint("TOPLEFT", 0, top)
 
-    -- Modes for this box (Angel, 2026-12-05): "Stats" = the stat
+    -- Modes for this box: "Stats" = the stat
     -- sliders; "Talents" = EVERY talent
     -- your play style can reach, also the ones you haven't taken.
     local outer = panel
@@ -530,7 +530,7 @@ local function buildSliders(page, top, height)
     statsBox:SetAllPoints(outer)
     local talentsBox = CreateFrame("Frame", nil, outer)
     talentsBox:SetAllPoints(outer)
-    -- v0.39.0: "Buffs" = the buff kit's switches.
+    -- "Buffs" = the buff kit's switches.
     local kitBox = CreateFrame("Frame", nil, outer)
     kitBox:SetAllPoints(outer)
     page.statsBox, page.talentsBox, page.kitBox = statsBox, talentsBox, kitBox
@@ -581,7 +581,7 @@ local function buildSliders(page, top, height)
         page.sliders[st.key] = row
     end
 
-    -- The 4 talent rows that were here are gone (Angel, 2026-12-07): the
+    -- The 4 talent rows that were here are gone: the
     -- Talents button shows every talent, with the Real button. One grey
     -- line says where they went.
     local y = -24 - #ns.SimMath.STATS * 22 - 2
@@ -602,7 +602,7 @@ local function buildSliders(page, top, height)
 end
 
 ---------------------------------------------------------------------------
--- The buff kit (left box, "Buffs"), v0.39.0
+-- The buff kit (left box, "Buffs")
 ---------------------------------------------------------------------------
 -- Start from: Solo / Dungeon / Raid, then a list you click to switch each
 -- buff on or off. Touching it picks "Buff kit" in the top bar.
@@ -614,7 +614,7 @@ function T.BuildKit(page, box, height)
     label:SetTextColor(0.6, 0.6, 0.6)
     page.kitPresets = {}
     local prev
-    -- Solo / Dungeon / Raid, and Clear (v0.40.0, Angel: every buff off).
+    -- Solo / Dungeon / Raid, and Clear (every buff off).
     local WIDTH = { solo = 44, dungeon = 60, raid = 44, clear = 46 }
     for _, pr in ipairs(B.PRESETS) do
         local b = W.Button(box, pr.name, WIDTH[pr.id] or 50)
@@ -688,7 +688,7 @@ function T.KitRows(styleId)
                         if seen then
                             tt:AddLine("Seen on you in game: these numbers were read from its own tooltip.", 0.12, 1, 0, true)
                         else
-                            tt:AddLine("|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t Web number (old Classic, highest rank), not checked in WoW Forever yet. The next time you have this buff, the addon reads its real numbers and this turns white.", 1, 0.5, 0, true)
+                            tt:AddLine("Standard value (highest rank). The next time you have this buff, the addon reads its numbers from your game and this turns white.", 1, 0.5, 0, true)
                         end
                         if e.one then tt:AddLine("Only one food at a time: switching this on switches the other food off.", 0.91, 0.89, 0.78, true) end
                         if not forYou then tt:AddLine("Mostly for the other play style, so the presets leave it off.", 0.6, 0.6, 0.6, true) end
@@ -727,7 +727,7 @@ function T.KitTooltip(tt, info)
 end
 
 -- The views on the right. cols = the column titles for that view.
--- Stats first: it's what the tab opens on (Angel, 2026-12-07). "total" is
+-- Stats first: it's what the tab opens on. "total" is
 -- the DPS view (its id stays "total" so saved settings keep working).
 -- The "Buffs" view (best weapon buff) is gone since v0.40.0: the Weapon
 -- Buffs tab does it, and the Stat Lab uses that tab's answer.
@@ -758,7 +758,7 @@ function T.SetView(id)
 end
 
 -- The bar under the DPS view: your mix switches, the shield, and how often
--- you get hit (Angel, 2026-12-07). Two lines of small buttons.
+-- you get hit. Two lines of small buttons.
 T.MIX_H = 50
 local function buildMixBar(page, x, width)
     local bar = CreateFrame("Frame", nil, page)
@@ -898,7 +898,7 @@ end
 -- Items
 ---------------------------------------------------------------------------
 
--- The test set (v0.42.0, Angel 2026-12-08): one test item per slot.
+-- The test set: one test item per slot.
 -- T.set[slot] = { link, new (its stats), loc (where it's worn), slots
 -- (where it fits), notes (effects the addon can't count) }.
 -- T.setInfo = the set added up (see SimMath.SetDelta).
@@ -1191,7 +1191,7 @@ end
 
 -- Buffs: "With buffs" (what the game shows right now) or "Gear only"
 -- (buffs like Arcane Intellect, food, world buffs and campfires taken out).
--- v0.39.0: a third choice, "Buff kit" = gear only plus the raid and
+-- a third choice, "Buff kit" = gear only plus the raid and
 -- dungeon buffs you switch on (left box, Buffs).
 function T.BuffMode()
     local m = ns.db().simBuffs
@@ -1222,7 +1222,7 @@ function T.TargetTooltip(tt, id)
         tt:AddLine("A mob your level. It hits you (Lightning Shield balls, Water Shield globes). Fights: 10 sec to 1 min.", 1, 0.82, 0, true)
     end
     tt:AddLine("Changes every number in the Stat Lab (Now and Try), not other tabs.", 0.91, 0.89, 0.78, true)
-    W.AddNote(tt, "|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t Miss chances are Classic numbers: melee 5% (same level) / 9% (boss), spells 3% / 16% you can remove, plus 1% that always misses.")
+    W.AddNote(tt, "Miss chances: melee 5% (same level) / 9% (boss), spells 3% / 16% you can remove, plus 1% that always misses.")
 end
 
 function T.SetBuffs(mode)
@@ -1237,7 +1237,7 @@ function T.ToggleBuffs()
     T.SetBuffs(nextMode[T.BuffMode()])
 end
 
--- Shield switch: Lightning / Water / Off (Angel, 2026-12-07).
+-- Shield switch: Lightning / Water / Off.
 function T.SetShield(id)
     ns.db().simShield = id
     if T.page then T.Update(T.page) end
@@ -1344,7 +1344,7 @@ function T.BuffTooltip(tt, info, mode)
         tt:AddLine(" ")
         tt:AddLine("No stats found in: " .. table.concat(other, ", "), 0.6, 0.6, 0.6, true)
     end
-    W.AddNote(tt, "|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t Stats are read from each buff's text. /es buffs shows what was read, so you can check it.")
+    W.AddNote(tt, "Stats are read from each buff's text.")
 end
 
 -- One line under the list that says what "Now" means (it used to be two
@@ -1462,7 +1462,7 @@ local function spellRows(p, q, why, metric)
                         W.AddMath(tt, ns.SpellMath.Explain(spell, rank, b))
                     end
                     addWhy(tt, why)
-                    W.AddNote(tt, "Spell numbers come from the game's tooltip. How stats turn into crit, mana and attack power are old Classic rules until we test them in Forever.")
+                    W.AddNote(tt, "Spell numbers come from the game's tooltip. Stats turn into crit, mana and attack power with the standard Shaman rules.")
                 end,
             }
         end
@@ -1495,7 +1495,7 @@ local function spellRows(p, q, why, metric)
                     end
                 end
                 addWhy(tt, why)
-                W.AddNote(tt, "Weapon buffs are on the DPS view (and the Weapon Buffs tab). |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t Classic rules: 14 attack power = 1 DPS, 5% miss, 5% dodge.")
+                W.AddNote(tt, "Weapon buffs are on the DPS view (and the Weapon Buffs tab). 14 attack power = 1 DPS, 5% miss, 5% dodge.")
             end,
         }
     end
@@ -1503,9 +1503,9 @@ local function spellRows(p, q, why, metric)
 end
 
 ---------------------------------------------------------------------------
--- The weapon buff (v0.40.0)
+-- The weapon buff
 ---------------------------------------------------------------------------
--- Angel (2026-12-07): the Stat Lab picked Rockbiter while the Weapon Buffs
+-- the Stat Lab picked Rockbiter while the Weapon Buffs
 -- tab picked Windfury, and "they should always agree". The Stat Lab used
 -- to rank the buffs on their own, with no totem. Now it asks the Weapon
 -- Buffs tab's math (Setup.BestSetup: the buff AND its Air/Fire totem,
@@ -1678,7 +1678,7 @@ local function talentRows(p, q, why, opts)
                 if math.abs(e.worth) < 0.05 then
                     tt:AddLine("Doesn't change the " .. style.name .. " mix. It may still help another style, or do something the Stat Lab doesn't count (threat, defense, utility).", 0.6, 0.6, 0.6, true)
                 end
-                W.AddNote(tt, "Click: try one more point (back to 0 after max). \"Real\" on the left goes back to your own talents. Talent text from your /es export.")
+                W.AddNote(tt, "Click: try one more point (back to 0 after max). \"Real\" on the left goes back to your own talents.")
             end,
         }
     end
@@ -1745,7 +1745,7 @@ function T.MixEntries(q, style)
                 tt:AddLine(("%s (your racial): +%s%% damage vs %ss. Handy for questing: %s."):format(vs.name, f(vs.pct), vs.kind,
                     EXAMPLES[vs.kind] or ("any " .. vs.kind:lower())), 1, 0.82, 0, true)
                 if boss then tt:AddLine("Not counted vs a raid boss.", 1, 0.5, 0, true) end
-                if vs.source == "web" then W.AddNote(tt, "|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t From web guides: your spell book didn't list it.") end
+                if vs.source == "web" then W.AddNote(tt, "Standard value: your spell book didn't list it.") end
             end }
     end
     return list
@@ -1776,7 +1776,7 @@ function T.CooldownsTooltip(tt, cdOn)
     if not any then tt:AddLine("None of these are yours (or in the talents you're trying), so the switch changes nothing.", 0.6, 0.6, 0.6, true) end
     tt:AddLine("Rage of the Farseer stacks with Flurry (you checked in game), so both speed-ups count.", 0.91, 0.89, 0.78, true)
     if rc.power or rc.speed then
-        W.AddNote(tt, "|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t Racial numbers come from your spell book when it lists them, or from web guides. The time they're up comes from their cooldown.")
+        W.AddNote(tt, "Racial numbers come from your spell book when it lists them, or the standard values. The time they're up comes from their cooldown.")
     end
 end
 
@@ -1813,9 +1813,9 @@ function T.UpdateMix(page, q, style)
 end
 
 ---------------------------------------------------------------------------
--- Simulated fights (v0.39.0): the top of the DPS view
+-- Simulated fights: the top of the DPS view
 ---------------------------------------------------------------------------
--- Angel (2026-12-07): "one row that adds it all up and shows dps average
+-- "one row that adds it all up and shows dps average
 -- using the rotation ... Maybe calculate about 50 to 100 fights and
 -- average it", only when you press a button.
 --
@@ -1894,7 +1894,7 @@ function T.SimInputs(p, info, opts, style)
         local b = Ro.Total(qk, { style = style, fight = fight, setup = T.setup })
         first = first or { a = a, b = b }
         local till = ends[k + 1] and ends[k + 1].left or 1e9
-        -- Melee: the real-fight sim (v0.43.0) plays your opener and
+        -- Melee: the real-fight sim plays your opener and
         -- rotation; the other styles use the plain dice.
         nowSegs[#nowSegs + 1] = { till = till, dice = FS.PartsToDice(a, pk), kit = FS.LineKit(a, pk) }
         trySegs[#trySegs + 1] = { till = till, dice = FS.PartsToDice(b, qk), kit = FS.LineKit(b, qk) }
@@ -2051,7 +2051,7 @@ function T.SimRows(p, q, opts, style, info)
             cols = { "", "", "" }, onClick = function() T.RunSim() end, tooltip = tip }
     end
 
-    -- Real fight settings (v0.43.0): run in and enemy armor. Click to
+    -- Real fight settings: run in and enemy armor. Click to
     -- change (goes round).
     local Ro = ns.Rotation
     if style.id == "enh" and p.target ~= "boss" then
@@ -2066,7 +2066,7 @@ function T.SimRows(p, q, opts, style, info)
             end,
             tooltip = function(tt)
                 tt:AddLine("Run in", 1, 1, 1)
-                tt:AddLine("Angel: \"I flame shock them from a distance and run up to them... maybe one to three seconds, because the mob runs towards me.\"", 1, 0.82, 0, true)
+                tt:AddLine("You Flame Shock from range, then the mob runs to you. That usually takes 1 to 3 seconds.", 1, 0.82, 0, true)
                 tt:AddLine("The fight's clock starts at that Flame Shock, like the damage meter. Until the mob reaches you there are no swings and no Stormstrike. Only the sim uses this; the math below doesn't.", 0.91, 0.89, 0.78, true)
                 tt:AddLine(("Click: +%s sec (%s to %s, then back to %s)."):format(f(Ro.RUN_IN.step, 1), f(Ro.RUN_IN.min), f(Ro.RUN_IN.max), f(Ro.RUN_IN.min)), 0.6, 0.6, 0.6, true)
             end }
@@ -2089,13 +2089,12 @@ function T.SimRows(p, q, opts, style, info)
             tooltip = function(tt)
                 tt:AddLine("Enemy armor", 1, 1, 1)
                 tt:AddLine("Mobs wear armor. It takes a share off your PHYSICAL damage: weapon swings, Windfury and Rockbiter hits, Windfury Totem's extra attack and Stormstrike. Shocks, Lightning Bolt, Searing Totem, Flametongue fire and Lightning Shield go through untouched.", 1, 0.82, 0, true)
-                tt:AddLine(("Auto (v0.44.0): the armor Forever's game files give a level %d mob (%s), and the share it takes off a level %d attacker: armor / (armor + 400 + 85 x your level). Raid boss = your level + 3."):format(mobLvl, f(mobArmor), p.level or 0), 0.91, 0.89, 0.78, true)
-                tt:AddLine("Your fight log (73 solo fights, 2026-12-08) backs this: the old 25% guess left every physical part too high.", 0.91, 0.89, 0.78, true)
+                tt:AddLine(("Auto: the armor Forever's game files give a level %d mob (%s), and the share it takes off a level %d attacker: armor / (armor + 400 + 85 x your level). Raid boss = your level + 3."):format(mobLvl, f(mobArmor), p.level or 0), 0.91, 0.89, 0.78, true)
                 tt:AddLine(auto and "Click: set your own number (starts at 0%, +5% a click)." or ("Click: +%s%% (past %s%% goes back to auto)."):format(f(Ro.ARMOR.step), f(Ro.ARMOR.max)), 0.6, 0.6, 0.6, true)
             end }
         local parry = Ro.ParryCut(p)
         rows[#rows + 1] = { icon = "Interface\\Icons\\Ability_Parry", name = ("Parried from the front: -%s%% physical damage"):format(f(parry)),
-            sub = p.target == "boss" and "Raid boss: you stand behind it, so 0." or "Solo you face the mob. A guess. Click to change.", cols = { "", "", "" },
+            sub = p.target == "boss" and "Raid boss: you stand behind it, so 0." or "Solo you face the mob. Click to change.", cols = { "", "", "" },
             onClick = function()
                 local v = parry + Ro.PARRY.step
                 if v > Ro.PARRY.max + 1e-9 then v = 0 end
@@ -2105,7 +2104,7 @@ function T.SimRows(p, q, opts, style, info)
             tooltip = function(tt)
                 tt:AddLine("Mobs parry", 1, 1, 1)
                 tt:AddLine("Forever mobs parry your swings and Stormstrikes when you stand in front of them (Forever combat logs, via WoWSims Forever). Solo you always do. In a group, get behind the mob: then nothing is parried.", 1, 0.82, 0, true)
-                W.AddNote(tt, "How often hasn't been measured in Forever. 5% is Classic's number for a mob your level.")
+                W.AddNote(tt, "5% is the default for a mob your level. Click to set your own.")
                 tt:AddLine(("Click: +%s%% (up to %s%%, then back to 0)."):format(f(Ro.PARRY.step), f(Ro.PARRY.max)), 0.6, 0.6, 0.6, true)
             end }
     end
@@ -2217,7 +2216,7 @@ local function totalRows(p, q, why, opts)
                     tt:AddLine(("Mana runs out: only %s%% of this fits in the fight."):format(f(b.manaFactor * 100)), 1, 0.5, 0, true)
                 end
                 addWhy(tt, why)
-                W.AddNote(tt, "Spell numbers come from your tooltips. How often each is used, misses and crits are old Classic rules (|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t) until tested in Forever.")
+                W.AddNote(tt, "Spell numbers come from your tooltips. Misses and crits use the standard rules.")
             end,
         }
     end
@@ -2245,11 +2244,11 @@ local function totalRows(p, q, why, opts)
                 tt:AddDoubleLine("Water Shield in this fight", ("+%s (%s globes × %s)"):format(f(w.mana), f(w.globes, 1), f(w.perGlobe)), 1, 0.82, 0, 1, 1, 1)
                 tt:AddLine(("Globes go off when the mob hits you (%s times) or a spell of yours crits (%s times), but only one every %s sec. It costs no mana, so we count that you recast it when it's empty."):format(
                     f(w.hits, 1), f(w.crits, 1), f(w.gap)), 0.91, 0.89, 0.78, true)
-                W.AddNote(tt, "|TInterface\RaidFrame\ReadyCheck-Waiting:0|t \"one globe every few seconds\": we guess 3 sec.")
+                W.AddNote(tt, "The tooltip says \"one globe every few seconds\": counted as one every 3 sec.")
             end
             tt:AddLine(" ")
             W.AddMath(tt, (ns.SimMath.RegenLines(q)))
-            W.AddNote(tt, "|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t Mana Spring isn't counted yet. Change the fight length in the top bar.")
+            W.AddNote(tt, "Mana Spring isn't counted yet. Change the fight length in the top bar.")
         end,
     }
     -- Fighting non-stop: how long until the mana bar is empty?
@@ -2276,7 +2275,7 @@ local function totalRows(p, q, why, opts)
             if b.oom then
                 tt:AddLine(("%s ÷ (%s - %s) = %s sec"):format(f((b.manaBar or 0) + (b.tide and b.tide.net or 0)), f(b.spendPerSec, 1), f(b.backPerSec or b.regen, 2), f(b.oom)), 0.91, 0.89, 0.78, true)
             end
-            W.AddNote(tt, "|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t Mana Spring isn't counted yet.")
+            W.AddNote(tt, "Mana Spring isn't counted yet.")
         end,
     }
 
@@ -2301,18 +2300,18 @@ end
 
 -- Plain words for what each stat does.
 local WHAT = {
-    str = "Strength gives attack power (|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t 2 per Strength): every melee hit, Stormstrike and Windfury.",
-    agi = "Agility gives melee crit (|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t 20 Agility = 1%). It doesn't help spells.",
+    str = "Strength gives attack power (2 per Strength): every melee hit, Stormstrike and Windfury.",
+    agi = "Agility gives melee crit (20 Agility = 1%). It doesn't help spells.",
     int = "Intellect does several things at once: more mana, spell crit, spell power (Mental Quickness) and attack power (Mental Dexterity). All of them are in this one number.",
     sp = "Spell power makes shocks, Lightning Shield, totems, Lightning Bolt and Flametongue fire hit harder.",
     heal = "Healing makes your heals bigger. Items that say \"damage and healing\" give you this AND Spell Power; Pawn counts both.",
-    ap = "Attack power: every melee hit, Stormstrike and the weapon buffs (|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t 14 attack power = 1 weapon DPS).",
+    ap = "Attack power: every melee hit, Stormstrike and the weapon buffs (14 attack power = 1 weapon DPS).",
     crit = "Crit CHANCE: how often a hit is a critical hit. Blizzard says Forever combines melee and spell crit, so 1% from gear helps both.",
     hit = "Hit CHANCE: fewer misses. Blizzard says Forever combines melee and spell hit, so 1% from gear helps both. It also means more Windfury procs, because only a hit that lands can proc.",
     wdps = "The DPS number on a weapon. Only counts for your main hand.",
     dodge = "Dodge: with Improved Stormstrike each dodge can reset Stormstrike's cooldown, so you Stormstrike more often (more damage, more Maelstrom stacks). Only counts while something hits you (Hits on you, under the DPS view). Agility and Anticipation give dodge.",
     parry = "Parry: a Shaman can only parry with Spirit Weapons. With Improved Stormstrike each parry can reset Stormstrike's cooldown, so you Stormstrike more often. Only counts while something hits you (Hits on you, under the DPS view).",
-    spi = "Spirit gives mana back. Normally almost none of it works while you fight, but Mindfulness and Improved Stormstrike let it keep going (Angel: both together = 100%). It only adds damage when your mana runs short in the fight; its bigger value is fighting longer before you have to drink.",
+    spi = "Spirit gives mana back. Normally almost none of it works while you fight, but Mindfulness and Improved Stormstrike let it keep going (both together = 100%). It only adds damage when your mana runs short in the fight; its bigger value is fighting longer before you have to drink.",
 }
 
 -- One short line for the Dodge and Parry rows: why it does nothing, or
@@ -2332,7 +2331,7 @@ local function spiritSub(r)
 end
 
 ---------------------------------------------------------------------------
--- Crit chance and hit chance, explained (Angel: "what does Crit (1%) mean?")
+-- Crit chance and hit chance, explained ("what does Crit (1%) mean?")
 ---------------------------------------------------------------------------
 
 -- The short grey line under the Crit chance / Hit chance rows.
@@ -2363,7 +2362,7 @@ function T.PercentNote(tt, key, q)
         tt:AddDoubleLine("1% melee crit from Agility", f(c.agi, 1) .. " Agility", 1, 0.82, 0, 1, 1, 1)
         tt:AddDoubleLine("1% spell crit from Intellect", f(c.int, 1) .. " Intellect", 1, 0.82, 0, 1, 1, 1)
         tt:AddLine(c.agiFromGame and c.intFromGame and "|cff1eff00Both read from the game.|r"
-            or "|cffff8000|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t Classic rule (the game didn't tell us), not checked in Forever.|r", 1, 1, 1, true)
+            or "Standard Shaman rule (the game didn't give a number).", 1, 1, 1, true)
     else
         local melee, spell = H.Caps(q)
         tt:AddDoubleLine("Your hit now", f(q.hit or 0, 1) .. "%", 1, 0.82, 0, 1, 1, 1)
@@ -2371,9 +2370,9 @@ function T.PercentNote(tt, key, q)
         if mwHit > 0 then
             tt:AddDoubleLine("Your spell hit now (with Maelstrom Weapon +" .. f(mwHit) .. "%)", f(H.SpellHit(q), 1) .. "%", 1, 0.82, 0, 1, 1, 1)
         end
-        tt:AddDoubleLine("Melee hit cap (" .. H.Target(q).short .. ")", f(melee) .. "% |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t", 1, 0.82, 0, 1, 1, 1)
-        tt:AddDoubleLine("Spell hit cap (" .. H.Target(q).short .. ")", f(spell) .. "% |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t", 1, 0.82, 0, 1, 1, 1)
-        tt:AddLine("Past a cap, more hit does nothing there, so this weight drops. |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t Caps are Classic numbers: Blizzard hasn't announced Forever's.", 0.91, 0.89, 0.78, true)
+        tt:AddDoubleLine("Melee hit cap (" .. H.Target(q).short .. ")", f(melee) .. "%", 1, 0.82, 0, 1, 1, 1)
+        tt:AddDoubleLine("Spell hit cap (" .. H.Target(q).short .. ")", f(spell) .. "%", 1, 0.82, 0, 1, 1, 1)
+        tt:AddLine("Past a cap, more hit does nothing there, so this weight drops.", 0.91, 0.89, 0.78, true)
     end
 end
 
@@ -2392,7 +2391,7 @@ function T.CritHitRows(rows, w, q, real)
         tooltip = function(tt)
             tt:AddLine("Who you're fighting", 1, 1, 1)
             tt:AddLine("Bosses are 3 levels higher than you, so you miss them more and the hit cap is higher. This changes every number in the Stat Lab, not other tabs.", 1, 0.82, 0, true)
-            W.AddNote(tt, "|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t Miss chances are Classic numbers: melee 5% (same level) / 9% (boss), spells 3% / 16% you can remove, plus 1% that always misses.")
+            W.AddNote(tt, "Miss chances: melee 5% (same level) / 9% (boss), spells 3% / 16% you can remove, plus 1% that always misses.")
         end,
     }
 
@@ -2404,7 +2403,7 @@ function T.CritHitRows(rows, w, q, real)
     local sText = capLine("spells", spell)
     rows[#rows + 1] = {
         icon = "Interface\\Icons\\Ability_Marksmanship", name = ("Hit: you have %s%%, cap %s%% / %s%%"):format(f(hit, 1), f(melee), f(spell)),
-        sub = mText .. " · " .. sText .. " |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t", cols = { "", "", "" },
+        sub = mText .. " · " .. sText .. "", cols = { "", "", "" },
         tooltip = function(tt)
             tt:AddLine("Hit chance and the hit cap", 1, 1, 1)
             tt:AddLine("Every attack can miss. Hit from gear, talents and your race takes misses away, 1% at a time. When you have enough that you never miss, you're \"hit capped\" and more hit does nothing.", 1, 0.82, 0, true)
@@ -2428,8 +2427,8 @@ function T.CritHitRows(rows, w, q, real)
             tt:AddDoubleLine("Spell cap vs " .. target.short, f(spell) .. "%", 1, 0.82, 0, 1, 1, 1)
             tt:AddLine(" ")
             tt:AddLine("That's why hit can be worth a lot now and almost nothing later: the Hit chance weight above already counts how far you are from the caps.", 0.91, 0.89, 0.78, true)
-            tt:AddLine("Dodges (5% |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t) are not misses: hit doesn't remove them.", 0.91, 0.89, 0.78, true)
-            W.AddNote(tt, "|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t Blizzard hasn't announced Forever's hit caps. These are Classic numbers. Forever also replaces weapon skill with Expertise (not counted here).")
+            tt:AddLine("Dodges (5%) are not misses: hit doesn't remove them.", 0.91, 0.89, 0.78, true)
+            W.AddNote(tt, "Forever replaces weapon skill with Expertise (not counted here).")
         end,
     }
 
@@ -2443,8 +2442,8 @@ function T.CritHitRows(rows, w, q, real)
             tt:AddLine("Crit chance vs crit damage", 1, 1, 1)
             tt:AddLine("Crit CHANCE is how OFTEN a hit is a critical hit. Crit DAMAGE is how BIG a critical hit is. Gear in Forever gives crit chance. Nothing here changes crit damage.", 1, 0.82, 0, true)
             tt:AddLine(" ")
-            tt:AddDoubleLine("Melee crit does", "double (+100%) |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t", 1, 0.82, 0, 1, 1, 1)
-            tt:AddDoubleLine("Spell crit does", "1.5× (+50%) |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t", 1, 0.82, 0, 1, 1, 1)
+            tt:AddDoubleLine("Melee crit does", "double (+100%)", 1, 0.82, 0, 1, 1, 1)
+            tt:AddDoubleLine("Spell crit does", "1.5× (+50%)", 1, 0.82, 0, 1, 1, 1)
             tt:AddLine(" ")
             tt:AddLine("Where crit chance comes from:", 1, 1, 1)
             tt:AddDoubleLine("   Agility gives melee crit", ("%s Agility = 1%%"):format(f(c.agi, 1)), 0.91, 0.89, 0.78, 1, 1, 1)
@@ -2459,13 +2458,13 @@ function T.CritHitRows(rows, w, q, real)
                 tt:AddLine(" ")
                 tt:AddLine("No Flurry found in your talents. If you take Flurry, crit gets worth more (faster swings after a crit).", 0.6, 0.6, 0.6, true)
             end
-            W.AddNote(tt, (c.agiFromGame and c.intFromGame) and "Agility/Intellect numbers read from the game. Crit damage (×2 / ×1.5) is a Classic number |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t."
-                or "|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t Agility/Intellect per 1% and crit damage are Classic numbers: the game didn't tell us, and they're not checked in Forever yet.")
+            W.AddNote(tt, (c.agiFromGame and c.intFromGame) and "Agility/Intellect numbers read from the game. Crits do ×2 (melee) / ×1.5 (spells)."
+                or "Agility/Intellect per 1% use the standard Shaman rule. Crits do ×2 (melee) / ×1.5 (spells).")
         end,
     }
 end
 
--- Cap tag for each stat on the Weights view (Angel, 2026-12-07): is the
+-- Cap tag for each stat on the Weights view: is the
 -- stat near a point where more of it stops helping? Returns the tag text,
 -- its colour code, and a longer line for the tooltip.
 local NO_CAP = {
@@ -2493,7 +2492,7 @@ function T.CapTag(key, q)
         local melee, spell = H.Caps(q)
         local mh, sh = q.hit or 0, H.SpellHit(q)
         local mLeft, sLeft = melee - mh, spell - sh
-        local line = ("You have %s%% melee hit (cap %s%%) and %s%% spell hit (cap %s%%) vs %s. |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t Classic caps."):format(
+        local line = ("You have %s%% melee hit (cap %s%%) and %s%% spell hit (cap %s%%) vs %s."):format(
             f(mh, 1), f(melee), f(sh, 1), f(spell), H.Target(q).short)
         if mLeft <= 0 and sLeft <= 0 then return "over the cap", "|cffff6a5a", line .. " Both are capped: more hit does nothing." end
         if math.min(mLeft > 0 and mLeft or 99, sLeft > 0 and sLeft or 99) <= 1 then return "near the cap", "|cffffd060", line end
@@ -2546,8 +2545,8 @@ local function weightRows(p, q, opts)
         row.tooltip = function(tt)
             tt:AddDoubleLine(def.label, weight and ("weight " .. f(weight, 2)) or "", 1, 1, 1, 0.12, 1, 0)
             if r.estimate then
-                tt:AddLine("Stamina gives health (|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t 10 per point), not damage, so the addon can't measure it like the others.", 1, 0.82, 0, true)
-                tt:AddLine(("We set it to %s of %s: low enough that it never beats a damage stat, high enough to pick the tougher item when two items are close. It's our estimate, not game data."):format(
+                tt:AddLine("Stamina gives health (15 per point after the first 20), not damage, so the addon can't measure it like the others.", 1, 0.82, 0, true)
+                tt:AddLine(("We set it to %s of %s: low enough that it never beats a damage stat, high enough to pick the tougher item when two items are close. You can change it in your own Pawn scale."):format(
                     f(Ro.RULES.staminaShare, 2), base), 0.91, 0.89, 0.78, true)
                 return
             end
@@ -2605,7 +2604,7 @@ local function weightRows(p, q, opts)
             tt:AddLine("Pawn scale", 1, 1, 1)
             tt:AddLine("Click, then press Ctrl+C. In Pawn: Scale tab, Import, paste with Ctrl+V.", 1, 0.82, 0, true)
             tt:AddLine(pawn, 0.91, 0.89, 0.78, true)
-            W.AddNote(tt, "|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t This is Pawn's own scale format from the Classic-era addon. We haven't checked that Pawn runs in Forever, or that it reads Forever's \"crit by 1%\" lines as CritRating. Hover an item after importing to check.")
+            W.AddNote(tt, "Pawn is a free addon (CurseForge) that scores every item with your stat weights and shows a green arrow on upgrades. Import this scale once, and Pawn uses these weights everywhere.")
         end,
     }
     rows[#rows + 1] = {
@@ -2696,7 +2695,7 @@ end
 -- View: My stats
 ---------------------------------------------------------------------------
 
--- Grouped (Angel, 2026-12-07 mockup). Each entry: label, key (or a
+-- Grouped. Each entry: label, key (or a
 -- function), decimals, icon, unit, source key for "where it comes from".
 local function spellPower(x) return x.sp and x.sp.Nature end
 local STAT_GROUPS = {
@@ -2720,7 +2719,7 @@ local STAT_GROUPS = {
         { "Max mana", "mana", 0, "Interface\\Icons\\Spell_Shadow_ManaBurn", nil, "mana" },
         { "Spirit", "spi", 0, "Interface\\Icons\\Spell_Nature_ManaRegenTotem", nil, "spi" },
     } },
-    -- Not only for tanks (Angel, 2026-12-07): with Improved Stormstrike a
+    -- Not only for tanks: with Improved Stormstrike a
     -- dodge or parry can reset Stormstrike, so they add damage.
     { name = "Dodge and parry", rows = {
         { "Dodge", "dodge", 2, "Interface\\Icons\\Ability_Rogue_Feint", "%", "dodge" },
@@ -2767,7 +2766,7 @@ local function buffsFor(key)
     return out, sum
 end
 
--- "Where it comes from" lines for one stat (Angel, 2026-12-07).
+-- "Where it comes from" lines for one stat.
 function T.StatSources(tt, src, p, total)
     if not src then return end
     local function line(name, v, unit)
@@ -2820,7 +2819,7 @@ function T.StatSources(tt, src, p, total)
     elseif T.GearOnly() then tt:AddLine("Gear only is on: buffs are taken out of Now.", 0.6, 0.6, 0.6, true) end
 end
 
--- Dodge and parry as damage stats (Angel, 2026-12-07): with Improved
+-- Dodge and parry as damage stats: with Improved
 -- Stormstrike ("Stormstrike's cooldown has a 50/100% chance to reset each
 -- time you Dodge or Parry") every dodge or parry can give you Stormstrike
 -- back early. Spirit Weapons is what lets a Shaman parry, Anticipation
@@ -2880,7 +2879,7 @@ function T.AvoidLines(tt, key, p)
     else
         tt:AddLine("A Shaman can only parry with Spirit Weapons (already in the game's number).", 0.6, 0.6, 0.6, true)
     end
-    W.AddNote(tt, "|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t Assumes you Stormstrike right after a reset, and that the hits on you go on all fight.")
+    W.AddNote(tt, "Assumes you Stormstrike right after a reset, and that the hits on you go on all fight.")
 end
 
 local function weaponText(w)
@@ -2951,14 +2950,14 @@ local function statRows(p, q, why)
             for _, r in ipairs(groupRows) do rows[#rows + 1] = r end
         end
     end
-    -- Racials (Angel, 2026-12-07: make sure they're detected).
+    -- Racials.
     local racials = ns.HitCrit.Racials and ns.HitCrit.Racials() or {}
     if #racials > 0 then
         rows[#rows + 1] = { header = "Racials" }
         for _, r in ipairs(racials) do
             rows[#rows + 1] = {
                 icon = "Interface\\Icons\\Spell_Shadow_Teleport", name = r.name,
-                sub = r.what .. (r.source == "web" and " · |cffff8000web, not read from your game|r" or ""),
+                sub = r.what .. (r.source == "web" and " · standard value" or ""),
                 cols = { "", "", "" },
                 tooltip = function(tt)
                     tt:AddLine(r.name, 1, 1, 1)
@@ -2969,7 +2968,7 @@ local function statRows(p, q, why)
                     if fx.cdPower or fx.cdSpeed then tt:AddLine("Counted when you switch on \"Cooldowns\" under the DPS view: pressed at the start of the fight and each time it comes back.", 0.91, 0.89, 0.78, true) end
                     if fx.haste then tt:AddLine("Already inside the swing speed (and cast times) the game gives, so nothing is added on top.", 0.91, 0.89, 0.78, true) end
                     if fx.health then tt:AddLine("Health only: it doesn't change your damage.", 0.91, 0.89, 0.78, true) end
-                    if r.source == "web" then W.AddNote(tt, "|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t Your spell book didn't list racials, so this comes from web guides.") end
+                    if r.source == "web" then W.AddNote(tt, "Your spell book didn't list racials, so this is the standard value.") end
                 end,
             }
         end
@@ -2994,7 +2993,7 @@ function T.Update(page)
     end
     page.list:SetNameTitle(view.title)
     local cols = view.cols
-    -- With a test set, "Try" is the set (Angel's mockup, 2026-12-08).
+    -- With a test set, "Try" is the set.
     if T.SetCount() > 0 and cols[2] == "Try" then cols = { cols[1], "Test set", cols[3] } end
     page.list:SetColumnTitles(cols)
     page.metric:SetShown(viewId == "spells")

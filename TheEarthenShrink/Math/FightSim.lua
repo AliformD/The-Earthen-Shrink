@@ -5,7 +5,7 @@
 -- crits, Windfury goes off three times in a row, the fight ends just
 -- before your next Stormstrike.
 --
--- This file plays out 100 fights (Angel, 2026-12-07) and rolls the dice
+-- This file plays out 100 fights and rolls the dice
 -- for every single swing and cast:
 --   * does it happen? (Windfury's chance on each swing)
 --   * does it land?   (miss, dodge)
@@ -19,7 +19,7 @@
 -- the same random numbers, so the difference between them is your change,
 -- not luck.
 --
--- Short buffs (Angel: "they could fall off in between two tests"): a buff
+-- Short buffs: a buff
 -- with less time left than the fight is only counted until it runs out.
 --
 -- C# picture: Dice(res) turns each part of your mix into a small class
@@ -146,12 +146,11 @@ function FS.Fight(segs, fight, seed)
 end
 
 ---------------------------------------------------------------------------
--- The real fight (v0.43.0, Melee style)
+-- The real fight (Melee style)
 ---------------------------------------------------------------------------
--- Angel (2026-12-08): "the add on is probably pretty good at estimating
--- damage. But it may not be understanding how a fight typically breaks
--- out." So for Melee, the sim now PLAYS the fight in steps of 0.1 sec,
--- the way Angel plays it, instead of spreading the average over it:
+-- Damage per hit alone doesn't tell you how a real fight plays out. So for
+-- Melee, the sim PLAYS the fight in steps of 0.1 sec, the way a questing
+-- Shaman plays it, instead of spreading the average over it:
 --
 --   0 sec       Flame Shock from range. The fight's clock starts here
 --               (the game's damage meter starts at your first hit too).
@@ -164,8 +163,8 @@ end
 --                 2. Lightning Bolt, at 5 Maelstrom stacks (free, instant)
 --                 3. a shock, when the shared shock cooldown is ready:
 --                    Flame Shock if its burn has run out AND the fight has
---                    a whole burn left (Angel's rule: 12 sec burn in a 20
---                    sec fight = only one Flame Shock; 25 sec = two);
+--                    a whole burn left (12 sec burn in a 20 sec fight =
+--                    only one Flame Shock; 25 sec = two);
 --                    otherwise Earth Shock.
 --   Stormstrike's buff (+20% on your next Lightning Bolt or Earth Shock,
 --   12 sec) goes to whichever of those comes first. The bolt comes before
@@ -182,7 +181,7 @@ end
 -- at" fields (like a tiny game loop), and one System.Random per part.
 
 FS.STEP = 0.1         -- seconds per step
-FS.TICK = 3           -- 🔶 Flame Shock burn: one tick every 3 sec (Classic)
+FS.TICK = 3           -- Flame Shock burn: one tick every 3 sec
 FS.BUFF_SECS = 12     -- Stormstrike's buff lasts 12 sec (its Forever tooltip)
 local PRESSED = { SS = true, ES = true, FlS = true, MWLB = true }
 

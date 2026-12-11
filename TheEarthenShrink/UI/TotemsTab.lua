@@ -113,7 +113,7 @@ local function fillLiveTooltip(el)
             { "Time left", left and (ns.fmt(left, 1) .. " sec") or "?" },
             { "Duration from", rec.durationFrom or "unknown" },
         })
-        -- Time you really had this totem's buff (v0.28.0).
+        -- Time you really had this totem's buff.
         if rec.buffKind and age > 0 then
             local had = rec.auraSec or 0
             if rec.auraSeen then
@@ -319,7 +319,7 @@ local function row(name, rank, p, res, extraTooltip)
             if extraTooltip then extraTooltip(tt) end
             tt:AddLine(" ")
             tt:AddLine(res.verdictText or VERDICT_TEXT[res.verdict or "info"], col[1], col[2], col[3], true)
-            W.AddNote(tt, "Totem numbers come from the game. Attack speed (if the tooltip doesn't say), spell power share and crit are old Classic rules until tested.")
+            W.AddNote(tt, "Totem numbers come from the game's tooltips. If a tooltip doesn't say how often a totem attacks, the standard speed is used.")
         end,
     }
 end

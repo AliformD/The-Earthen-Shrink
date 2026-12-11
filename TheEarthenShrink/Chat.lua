@@ -96,7 +96,7 @@ end
 
 -- listWith (optional) = the same list with Strength of Earth Totem down.
 -- tag (optional) goes after the level, e.g. "SoE down" when list already
--- has Strength of Earth in it (Weapon Buffs tab, v0.37.0).
+-- has Strength of Earth in it (Weapon Buffs tab).
 function C.Build(p, list, listWith, tag)
     local parts = {}
     for _, e in ipairs(list) do

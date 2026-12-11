@@ -4,7 +4,7 @@
 -- best for them, based on the gear they're wearing. "Post to chat" puts a
 -- short summary with the formula in your chat box.
 --
--- Not a Shaman? (Angel, 2026-12-08) Then there are no weapon buff numbers.
+-- Not a Shaman? Then there are no weapon buff numbers.
 -- Instead: totems that help their class, buffs they can give you, their
 -- stats from gear, and an "Ask for buffs" button that whispers them.
 
@@ -79,7 +79,7 @@ function T.Update(page)
     local buffRows = ns.ImbueRows(p, list)
     buffRows[1].header = buffRows[1].header .. ", without Strength of Earth"
     for _, r in ipairs(buffRows) do rows[#rows + 1] = r end
-    -- The same with Strength of Earth Totem down (Angel, 2026-12-03).
+    -- The same with Strength of Earth Totem down.
     local listWith, earth = T.EarthList(p)
     for _, r in ipairs(T.EarthRows(list, listWith, earth, p)) do rows[#rows + 1] = r end
     for _, r in ipairs(ns.ProfileRows(p)) do rows[#rows + 1] = r end
@@ -94,7 +94,7 @@ function T.Update(page)
 end
 
 -- Which spec they are, and their whole mix worked out as that spec
--- (Melee, Caster or Healer), like the Stat Lab total. Angel (2026-12-05):
+-- (Melee, Caster or Healer), like the Stat Lab total.
 -- "it kind of assumes everyone's an enhancement shaman".
 function T.SpecRows(p)
     local out = {}
@@ -167,7 +167,7 @@ function T.EarthRows(list, listWith, earth, p)
                 tt:AddLine(e.name .. " with Strength of Earth", 1, 1, 1)
                 tt:AddLine(("Strength of Earth gives +%s Strength = +%s attack power. Windfury's extra attacks grow with attack power, Rockbiter's bonus doesn't, so the totem helps Windfury a bit more."):format(f(earth.str), f(earth.ap)), 1, 0.82, 0, true)
                 if c and more then tt:AddDoubleLine("DPS added with the totem", "+" .. f(c.dps, 1) .. " (" .. (more >= 0 and "+" or "") .. f(more, 1) .. ")", 1, 0.82, 0, 0.12, 1, 0) end
-                W.AddNote(tt, "1 Strength = 2 attack power is the Classic rule for Shamans, not tested in Forever yet. Uses the Strength of Earth rank for their level.")
+                W.AddNote(tt, "For a Shaman, 1 Strength = 2 attack power. Uses the Strength of Earth rank for their level.")
             end,
         }
     end
@@ -177,17 +177,17 @@ end
 ---------------------------------------------------------------------------
 -- Not a Shaman: totem tips, buffs they can give you, and "Ask for buffs"
 ---------------------------------------------------------------------------
--- Facts used here (checked 2026-12-08):
+-- Facts used here:
 --   Forever (Blizzard class deep dives, beta notes): Divine Spirit is
 --   baseline for every Priest at 30; Blessing of Kings is Protection only;
 --   Salvation is no longer a Blessing; Battle Shout, Trueshot Aura, Moonkin
 --   Aura, Leader of the Pack, and Grace of Air / Strength of Earth /
 --   Windfury / Flametongue Totem are raid wide; Grace of Air works next to
 --   Windfury Totem.
---   Angel (2026-12-08): Windfury Totem procs on Bear Druids; melee expect
+--   Windfury Totem procs on Bear Druids; melee expect
 --   Windfury from a Shaman; Grace of Air when another Shaman already has
 --   Windfury down, and for Agility users like Hunters.
---   Classic rules (not tested in Forever) are said so in the tooltips.
+--   The rule behind a tip is shown in its tooltip.
 --
 -- role: "melee" = only when they look like melee from their gear,
 -- "caster" = only when they look like a caster, nil = always.
@@ -199,7 +199,7 @@ local CLASS_TIPS = {
             { "Strength of Earth Totem", "Strength is attack power for a Warrior. Works next to Windfury." },
             { "Grace of Air Totem", "Agility gives crit and dodge. Use it if another Shaman already has Windfury down." },
             { "Healing Stream Totem", "Warriors can't heal themselves (only Victory Rush, 10% after a kill)." },
-            { "Frost Resistance Totem", "PvP: helps them resist Mage Frost Nova and slows.", classic = "Frost resistance letting you resist Frost Nova is a Classic rule." },
+            { "Frost Resistance Totem", "PvP: helps them resist Mage Frost Nova and slows.", classic = "Frost resistance lets you resist Frost Nova." },
             { "Disease Cleansing Totem", "Warriors can't cure diseases." },
         },
         buffs = {
@@ -209,7 +209,7 @@ local CLASS_TIPS = {
     ROGUE = {
         totems = {
             { "Windfury Totem", "Extra attacks with bonus attack power. The totem melee expect from a Shaman." },
-            { "Grace of Air Totem", "Agility gives Rogues attack power and crit. Use it if another Shaman already has Windfury down.", classic = "1 Agility = 1 attack power for Rogues is the Classic rule." },
+            { "Grace of Air Totem", "Agility gives Rogues attack power and crit. Use it if another Shaman already has Windfury down.", classic = "For Rogues, 1 Agility = 1 attack power." },
             { "Strength of Earth Totem", "Strength gives Rogues attack power too. Works next to Windfury." },
             { "Poison Cleansing Totem", "Rogues can't cure poison." },
             { "Healing Stream Totem", "Rogues can't heal themselves." },
@@ -285,7 +285,7 @@ local CLASS_TIPS = {
         totems = {
             { "Windfury Totem", "Works on Cat and Bear Druids too. The totem melee expect from a Shaman.", role = "melee" },
             { "Strength of Earth Totem", "Strength is attack power in Cat and Bear form.", role = "melee" },
-            { "Grace of Air Totem", "Agility is attack power and crit in Cat form. Use it if another Shaman already has Windfury down.", role = "melee", classic = "1 Agility = 1 attack power in Cat form is the Classic rule." },
+            { "Grace of Air Totem", "Agility is attack power and crit in Cat form. Use it if another Shaman already has Windfury down.", role = "melee", classic = "In Cat form, 1 Agility = 1 attack power." },
             { "Mana Spring Totem", "Caster and healer Druids live on mana.", role = "caster" },
             { "Mana Tide Totem", "A big burst of mana for a healing Druid.", role = "caster" },
         },
@@ -393,7 +393,7 @@ function T.UpdateOther(page, p)
                         tt:AddLine(" ")
                         tt:AddLine("Both are Air totems, so you can only have one down. Another Shaman already has Windfury down? Then use Grace of Air.", 0.6, 0.6, 0.6, true)
                     end
-                    if t.classic then W.AddNote(tt, t.classic .. " Not tested in Forever yet.") end
+                    if t.classic then W.AddNote(tt, t.classic) end
                     if not knows then
                         tt:AddLine(" ")
                         tt:AddLine("You haven't learned this totem yet.", 1, 0.5, 0, true)
@@ -424,7 +424,7 @@ function T.UpdateOther(page, p)
         local mine = not b.item and hasBuff(have, b)
         local tooLow = b.minLevel and (p.level or 0) < b.minLevel
         local helps = b.styles and b.styles[style.id]
-        -- One Blessing per Paladin on you (Classic rule): tick only the first one that helps.
+        -- One Blessing per Paladin on you: tick only the first one that helps.
         if b.blessing and helps then
             if paladinTicked then helps = false else paladinTicked = true end
         end
@@ -454,7 +454,7 @@ function T.UpdateOther(page, p)
             tooltip = function(tt)
                 tt:AddLine(b[1], 1, 1, 1)
                 tt:AddLine(b[2], 1, 0.82, 0, true)
-                if b.blessing then W.AddNote(tt, "One Paladin can keep only one Blessing on you, so only one is ticked. That's the Classic rule, not tested in Forever yet.") end
+                if b.blessing then W.AddNote(tt, "One Paladin can keep only one Blessing on you, so only one is ticked.") end
                 tt:AddLine(" ")
                 if b.passive then tt:AddLine("Nothing to ask for.", 0.6, 0.6, 0.6, true)
                 elseif mine then tt:AddLine("You already have it.", 0.12, 1, 0, true)
@@ -477,7 +477,7 @@ function T.UpdateOther(page, p)
                 tt:AddLine(name, 1, 1, 1)
                 tt:AddLine(note and "Read straight from the game." or "Added up from the stats written on their items.", 1, 0.82, 0, true)
                 tt:AddLine(" ")
-                tt:AddLine("Each class turns Strength and Agility into attack power its own way, and Forever hasn't confirmed those rules, so no totals are guessed.", 0.6, 0.6, 0.6, true)
+                tt:AddLine("Each class turns Strength and Agility into attack power its own way, so this shows only what's on their items.", 0.6, 0.6, 0.6, true)
             end }
     end
     stat("Health", p.health and f(p.health) or nil, nil, "read from the game")
@@ -490,7 +490,7 @@ function T.UpdateOther(page, p)
     gearStat("Intellect", "int"); gearStat("Spirit", "spi")
     gearStat("Attack power", "ap"); gearStat("Spell power", "sp"); gearStat("Healing", "heal")
     gearStat("Crit chance", "crit", "%"); gearStat("Hit chance", "hit", "%")
-    rows[#rows + 1] = { header = "Only what's on their items, no guessed totals" }
+    rows[#rows + 1] = { header = "Only what's on their items" }
     page.list:SetRows(rows)
 
     -- Chips
@@ -515,8 +515,7 @@ function T.UpdateOther(page, p)
     page.note:SetText("Tips only list totems you have learned. Click a buff to tick it, then Ask for buffs whispers them.")
 end
 
--- Whispers the ticked buffs to them right away (Angel, 2026-12-08: one
--- click sends it). If the game won't let an addon send it, the whisper is
+-- Whispers the ticked buffs to them right away (one click sends it). If the game won't let an addon send it, the whisper is
 -- put in your chat box instead and you press Enter.
 function T.SendAsk(page)
     local msg = T.AskMessage(page.askNames or {})

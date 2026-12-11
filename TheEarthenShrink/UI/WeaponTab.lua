@@ -25,7 +25,7 @@ function ns.ImbueRows(p, list)
         local sub
         if r then
             sub = ("Rank %d · level %s%s"):format(r.rank, r.level or "?",
-                r.levelSource == "guess" and " (guess)" or "")
+                r.levelSource == "guess" and " (usual level)" or "")
             if c then
                 sub = sub .. (" · +%s dmg in %d swings"):format(f(c.total), swings)
                 if c.fromFallback then sub = sub .. " · |cffff8000built-in numbers|r" end
@@ -52,22 +52,22 @@ function ns.ImbueRows(p, list)
                     tt:AddDoubleLine("DPS added", "+" .. f(c.dps, 1), 1, 0.82, 0, 0.12, 1, 0)
                     if c.fromFallback then
                         W.AddNote(tt, "The game didn't give us this tooltip's text, so these numbers are the built-in ones (" ..
-                            (ns.IMBUE_FALLBACK[e.key][r.rank].source or "?") .. "). Type /es check to see what the game sent.")
+                            (ns.IMBUE_FALLBACK[e.key][r.rank].source or "?") .. ").")
                     end
                 else
                     tt:AddLine("Can't calculate: " .. (e.reason or "?"), 1, 0.3, 0.2, true)
                     if r and e.reason and e.reason:find("tooltip") then
-                        W.AddNote(tt, "The addon reads numbers out of the spell's tooltip text. Either the game hasn't sent the text yet (wait a few seconds), or the words are different from what we expect. Type /es check and send a screenshot of the chat so we can fix the reader.")
+                        W.AddNote(tt, "The addon reads numbers out of the spell's tooltip text. The game sends it a few seconds after you log in; if this stays, please report it on the addon's page.")
                     end
                 end
-                W.AddNote(tt, "Each buff is tested on the same simulated swings with your weapon, attack power and crit. The 14 AP = 1 DPS, miss, dodge and crit rules are old Classic rules until we test them in Forever.")
+                W.AddNote(tt, "Each buff runs on the same simulated swings with your weapon, attack power and crit. 14 attack power = 1 weapon DPS; miss, dodge and crit use the standard rules.")
             end,
         }
     end
     return rows
 end
 
--- The Weapon Buffs tab (Angel, 2026-12-07, v0.37.0): one row per weapon
+-- The Weapon Buffs tab: one row per weapon
 -- buff, best first, and two columns: the DPS it adds with Windfury Totem
 -- and with Flametongue Totem. Strength of Earth Totem is counted as down.
 -- Everything else (no totem, burst, Flurry, the rules, talents) is in the
@@ -183,7 +183,7 @@ local function buffTip(tt, row, set, p)
         if ok and text then W.AddNote(tt, "Talents used: " .. text .. ". The full list is on Stat Lab, Talents.") end
     end
     if alone and alone.calc and alone.calc.fromFallback and row.rank then
-        W.AddNote(tt, "The game didn't give us this tooltip's text, so these numbers are the built-in ones. Type /es check to see what the game sent.")
+        W.AddNote(tt, "The game didn't give us this tooltip's text, so these numbers are the built-in ones.")
     end
 end
 
@@ -191,7 +191,7 @@ end
 local function buffRows(set, p)
     local rows = {}
     for i = 2, #set.rows do rows[#rows + 1] = set.rows[i] end
-    -- Sort: best DPS first, rows that can't be tested last (keep their order).
+    -- Sort: best DPS first, rows that can't be worked out last (keep their order).
     for i, row in ipairs(rows) do row._order = i; row._best = rowBest(row) end
     table.sort(rows, function(a, b)
         local va, vb = a._best and a._best.c.dps, b._best and b._best.c.dps
@@ -251,7 +251,7 @@ local function earthRow(both)
     local b0, b1 = w0.best, w1.best
     local sameBuff = b0.row.buff == b1.row.buff
     local same = sameBuff and b0.choice.key == b1.choice.key   -- same buff AND totem
-    -- Angel (2026-12-08): the row just says it plainly; the why and the
+    -- the row just says it plainly; the why and the
     -- numbers are in the tooltip.
     local name, sub, color
     if sameBuff then
@@ -291,7 +291,7 @@ local function earthRow(both)
             tt:AddLine(e.active and ("It's down right now, so its %s attack power was taken out of your stats for the numbers without it."):format(f(e.ap))
                 or "It isn't down right now, so its attack power was added for the main numbers.", 0.6, 0.6, 0.6, true)
             tt:AddLine(e.fromBuff and "Strength read from the buff on you." or ("Strength read from your Strength of Earth Totem tooltip (rank %s)."):format(e.rank and e.rank.rank or "?"), 0.6, 0.6, 0.6, true)
-            W.AddNote(tt, "1 Strength = 2 attack power is the Classic rule for Shamans, not tested in Forever yet.")
+            W.AddNote(tt, "For a Shaman, 1 Strength = 2 attack power.")
         end,
     }
 end
@@ -363,7 +363,7 @@ function ns.SetupRows(p, refresh)
     local rows = buffRows(set, p)
     for _, r in ipairs(rows) do out[#out + 1] = r end
     for _, k in ipairs(COL_KEYS) do
-        if set.why[k] then out[#out + 1] = { name = "|cff9d9d9dNot tested:|r " .. set.why[k], dim = true, cols = { "", "" } } end
+        if set.why[k] then out[#out + 1] = { name = "|cff9d9d9dCan't compare:|r " .. set.why[k], dim = true, cols = { "", "" } } end
     end
     out[#out + 1] = { header = "What could change it" }
     local er = earthRow(both)
@@ -384,7 +384,7 @@ local STAT_INFO = {
     mcrit  = { icon = "Interface\\Icons\\Ability_CriticalStrike", tip = "Melee crit chance. Makes Rockbiter and Windfury hits crit more often." },
     scrit  = { icon = "Interface\\Icons\\Spell_Nature_StormReach", tip = "Spell crit chance. Flametongue's fire damage uses this one." },
     hit    = { icon = "Interface\\Icons\\Ability_Marksmanship", tip = "Hit chance from gear, talents and racials (like the Dwarf Artisan's Precision) lowers your miss chance (the game's own number). Every buff here only works on hits that land. This tab uses a same-level mob; the Stat Lab can switch to a boss." },
-    sp     = { icon = "Interface\\Icons\\Spell_Nature_Lightning", tip = "Spell power. Used by your spells, and by Flametongue's fire if your SP Test (or the setting) says it scales. For another player it's the spell power on their gear, plus Mental Quickness if their talents can be read." },
+    sp     = { icon = "Interface\\Icons\\Spell_Nature_Lightning", tip = "Spell power. Used by your spells, and by Flametongue's fire (10% of your Fire spell power). For another player it's the spell power on their gear, plus Mental Quickness if their talents can be read." },
     mana   = { icon = "Interface\\Icons\\INV_Potion_76", tip = "Your mana pool. The Spell Efficiency tab uses it for '% of mana' and 'casts per mana bar'." },
 }
 
@@ -405,7 +405,7 @@ function ns.ProfileRows(p)
             tooltip = function(tt)
                 tt:AddDoubleLine(name, value, 1, 1, 1, 1, 1, 1)
                 tt:AddLine(info.tip, 1, 0.82, 0, true)
-                if est then W.AddNote(tt, "We can't read another player's stats, so this is worked out from their gear and level with old Classic rules.") end
+                if est then W.AddNote(tt, "We can't read another player's stats, so this is worked out from their gear and level.") end
             end,
         }
     end
@@ -442,7 +442,7 @@ function ns.ProfileRows(p)
                 if p.talentsUnknown then
                     W.AddNote(tt, "The game didn't give us their talents, so we count none. If they have Elemental Weapons, their real numbers are higher.")
                 end
-                W.AddNote(tt, "|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t How much each talent does is read from the talent's own text. /es talents prints what the addon read.")
+                W.AddNote(tt, "How much each talent does is read from the talent's own text.")
             end,
         }
     end

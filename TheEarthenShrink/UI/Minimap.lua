@@ -243,7 +243,7 @@ end)
 ---------------------------------------------------------------------------
 -- The game's "addon compartment": the little dropdown of addons near the
 -- minimap. The .toc file names these functions, and the game calls them.
--- 🔶 The TOC wiki says Forever has this list. Not seen in game yet.
+-- The TOC wiki says Forever has this list. Not seen in game yet.
 ---------------------------------------------------------------------------
 
 function TheEarthenShrink_OnCompartmentClick()

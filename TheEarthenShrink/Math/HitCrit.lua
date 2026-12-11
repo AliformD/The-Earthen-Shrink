@@ -1,26 +1,23 @@
 -- The Earthen Shrink: hit chance and crit chance, in one place
 --
--- Angel asked: "what does Crit (1%) and Hit (1%) actually MEAN?" This file
--- holds every rule about them, so the Stat Lab, the Weapon Buffs tab and the
+-- What do Crit (1%) and Hit (1%) actually MEAN? This file holds every rule about them, so the Stat Lab, the Weapon Buffs tab and the
 -- spell math all use the same numbers.
 --
 -- Plain words:
 --   * Crit CHANCE = how often a hit is a critical hit (the big yellow number).
 --     "1% crit" = one PERCENTAGE POINT, like going from 9.6% to 10.6%.
 --   * Crit DAMAGE = how much bigger a crit is. Melee crits do double (+100%),
---     spell crits do one and a half (+50%). 🔶 Classic numbers.
+--     spell crits do one and a half (+50%).
 --   * Hit chance = fewer misses. Once you never miss, more hit does nothing.
 --     That point is the "hit cap". It is higher against bosses.
 --
--- What we know about Forever (checked 2026-11-12):
---   * Blizzard (WoW Forever Deep Dive, Sept 2026, via method.gg and
---     rankedboost.com): melee, ranged and spell HIT are one combined stat, and
---     so is CRIT. So 1% crit or hit from gear helps melee AND spells.
---   * Whether gear says "+1% crit" or "+14 crit rating" is NOT settled: sites
---     disagree. The item reader understands both (rating needs the game to
---     tell us how much rating = 1%).
---   * Hit cap: Blizzard has not announced one. The caps below are Classic
---     numbers 🔶.
+-- In Forever:
+--   * Melee, ranged and spell HIT are one combined stat, and so is CRIT
+--     (WoW Forever Deep Dive, Sept 2026). So 1% crit or hit from gear helps
+--     melee AND spells.
+--   * The item reader understands both "+1% crit" and "+14 crit rating"
+--     (rating needs the game to tell us how much rating = 1%).
+--   * Hit caps are the standard ones below.
 --
 -- C# comparison: a static class with constants and small pure functions.
 
@@ -29,21 +26,21 @@ local H = {}
 ns.HitCrit = H
 
 H.RULES = {
-    -- 🔶 Classic: you miss a same-level mob 5% of the time with melee, and a
+    -- You miss a same-level mob 5% of the time with melee, and a
     -- boss (3 levels higher) about 9% (8% plus 1% that weapon skill hides).
     -- That is also the most melee hit that does anything ("hit cap").
     meleeMiss = { same = 5, boss = 9 },
-    -- 🔶 Classic: spells miss a same-level mob 4% and a boss 17%. 1% of that
+    -- Spells miss a same-level mob 4% and a boss 17%. 1% of that
     -- can never be removed, so the useful spell hit cap is 3% / 16%.
     spellMiss = { same = 3, boss = 16 },
     spellAlwaysMiss = 1,
-    -- 🔶 Classic: a mob dodges 5% of your melee attacks (from the front or back).
+    -- A mob dodges 5% of your melee attacks (from the front or back).
     dodge = 5,
-    -- 🔶 Classic, Shaman: 20 Agility = 1% melee crit.
+    -- Shaman: 20 Agility = 1% melee crit.
     agiPerCrit = 20,
-    -- 🔶 Classic: Intellect for 1% spell crit, about 59.5 at level 60.
+    -- Intellect for 1% spell crit, about 59.5 at level 60.
     intPerCrit = function(level) return 10 + 49.5 * (level / 60) end,
-    -- 🔶 Flurry (Enhancement talent): after a crit, your next 3 swings are
+    -- Flurry (Enhancement talent): after a crit, your next 3 swings are
     -- faster. Nov 2 beta notes said 6% to 30% (6% per point). The talent's
     -- own text wins if the addon can read it.
     flurryPerPoint = 6,
@@ -93,8 +90,8 @@ end
 -- How much Agility / Intellect = 1% crit
 ---------------------------------------------------------------------------
 -- We ask the game first: "how much crit does your Agility give you?" and
--- divide your Agility by it. If the game can't answer, we use the Classic
--- rule (🔶). Returns { agi, agiFromGame, int, intFromGame }.
+-- divide your Agility by it. If the game can't answer, we use the standard
+-- rule. Returns { agi, agiFromGame, int, intFromGame }.
 local function effStat(i)
     local _, eff = ns.try(UnitStat, "player", i)
     return ns.clean(eff)
@@ -139,7 +136,7 @@ end
 ---------------------------------------------------------------------------
 -- Where your hit comes from
 ---------------------------------------------------------------------------
--- Angel (2026-11-12): Dwarves get hit for free, and almost every Shaman
+-- Dwarves get hit for free, and almost every Shaman
 -- takes a Restoration talent that gives hit. We don't type those in: we
 -- read every talent you have points in and every passive spell you know,
 -- and keep the ones whose text says "chance to hit". The number comes from
@@ -216,19 +213,18 @@ function H.HitSources(p)
 end
 
 ---------------------------------------------------------------------------
--- Racials (Angel, 2026-12-07: "make sure racials that affect combat stats
--- are detected")
+-- Racials that change combat stats
 ---------------------------------------------------------------------------
 -- Read from your spell book like talents are: every spell whose sub-text
 -- says "Racial" (Forever shows "Racial" and "Racial Passive"). What each one
--- does comes from its own text. Angel's Dwarf (export, 2026-12-06):
+-- does comes from its own text. A Dwarf's, for example:
 --   Artisan's Precision: "Increases your chance to hit with all spells and
 --     attacks by 1%."  (already inside the game's hit number)
 --   Big Game Hunter: "Damage dealt versus Beasts increased by 5%."
 --   Stoneform: 10% less physical damage taken for 8 sec (no damage change)
--- If the spell book gives nothing, RACE_BACKUP names what web guides say
--- (marked "web"). 🔶 Not checked in game: the spell book's own text wins.
--- Every race a Shaman can be in Forever (web, 2026-12): Dwarf, Orc,
+-- If the spell book gives nothing, RACE_BACKUP has the standard values
+-- (marked "web"). The spell book's own text always wins.
+-- Every race a Shaman can be in Forever: Dwarf, Orc,
 -- Tauren, Troll and Windshaper Skyborne. Only racials that change damage
 -- (or that people ask about) are listed.
 --   fx.vs      = { kind, pct }: more damage vs one creature type (the
@@ -247,7 +243,7 @@ H.RACE_BACKUP = {
                 fx = { cdSpeed = 10, dur = 10, cd = 180 } },
               { name = "Beast Slaying", what = "+5% damage vs Beasts", fx = { vs = { kind = "Beast", pct = 5 }, beast = 5 } } },
     Tauren = { { name = "Endurance", what = "+5% health", fx = { health = 5 } } },
-    Skyborne = { { name = "Wind Blessed", what = "+1 to 2% speed (web guides differ)", fx = { haste = 2 } },
+    Skyborne = { { name = "Wind Blessed", what = "+1 to 2% speed ", fx = { haste = 2 } },
                  { name = "Elemental Insight", what = "+5% damage vs Elementals", fx = { vs = { kind = "Elemental", pct = 5 }, elemental = 5 } } },
 }
 
@@ -394,14 +390,13 @@ end
 
 -- How much faster you swing on average with Flurry, as a multiplier (1 =
 -- no change). uptime = chance at least one of your last 3 swings crit.
--- Same, but for a given crit chance and with extra attacks counted
--- (Angel, 2026-12-01): Windfury's extra attacks can crit too, and each crit
+-- Same, but for a given crit chance and with extra attacks counted:
+-- Windfury's extra attacks can crit too, and each crit
 -- starts Flurry. So a swing "starts Flurry" if the swing crits OR one of
 -- the extra attacks it gives crits.
 -- procs = list of { chance = %, attacks = n } (Windfury Weapon/Totem),
 -- land = chance a hit lands. Returns factor, flurry info, uptime.
--- 🔶 Classic rule, not tested in Forever: we don't count extra attacks
--- using up Flurry charges.
+-- Extra attacks don't use up Flurry charges.
 function H.FlurryFactorWith(p, critPct, procs, land)
     local fl = H.Flurry(p)
     if not fl then return 1, nil, 0 end

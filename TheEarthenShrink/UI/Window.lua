@@ -25,7 +25,6 @@ local TAB_ORDER = {
     { id = "healing", title = "Healing",      head = "Healing Per Mana", icon = "Interface\\Icons\\Spell_Nature_MagicImmunity" },
     { id = "totems",  title = "Totems",       head = "Totems",           icon = "Interface\\Icons\\Spell_Nature_ManaRegenTotem" },
     { id = "simlab",  title = "Stat Lab",      head = "Stat Lab",          icon = "Interface\\Icons\\INV_Misc_Gear_01" },
-    { id = "coef",    title = "SP Test",      head = "Spell Power Test", icon = "Interface\\Icons\\Trade_Alchemy" },
     { id = "inspect", title = "Inspect",      head = "Inspect",          icon = "Interface\\Icons\\INV_Misc_Spyglass_03" },
 }
 
@@ -34,8 +33,8 @@ local frame, current
 -- How big the window can be made with the corner grip (1 = normal size).
 UI.MIN_SCALE = 0.65
 UI.MAX_SCALE = 1.6
--- How much wider / taller the right and bottom edges can make it (Angel,
--- 2026-12-05). This adds room; it doesn't make things bigger.
+-- How much wider / taller the right and bottom edges can make it. This adds
+-- room; it doesn't make things bigger.
 UI.MAX_EXTRA_W = 560
 UI.MAX_EXTRA_H = 400
 

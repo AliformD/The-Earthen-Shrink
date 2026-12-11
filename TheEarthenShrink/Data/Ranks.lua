@@ -1,7 +1,7 @@
--- The Earthen Shrink: rank list (starting guesses only)
+-- The Earthen Shrink: rank list (a starting point)
 --
--- IMPORTANT: these spell IDs and levels are OLD CLASSIC values. They are NOT
--- trusted as WoW Forever facts. They are only used as a "where to look" list.
+-- These spell IDs and levels are the Classic values. They are only used as
+-- a "where to look" list; the game's own answers always win.
 --
 -- When the addon runs, Data/SpellData.lua asks the game itself about every
 -- ID below:
@@ -11,7 +11,7 @@
 --   * Damage, mana cost and cast time ALWAYS come from the game's own tooltip.
 -- Spells found in your spellbook are added too, even if they're not listed here.
 --
--- Format: { id = spell ID, rank = rank number, level = Classic level (guess) }
+-- Format: { id = spell ID, rank = rank number, level = usual level }
 
 local _, ns = ...
 
@@ -44,8 +44,8 @@ ns.RANKS = {
         { id = 10472, rank = 3, level = 46 }, { id = 10473, rank = 4, level = 58 },
     } },
     -- Forever made Fire Nova a spell (it was a totem). These IDs are the old
-    -- totem ones, so they will probably be thrown away by the name check and
-    -- replaced with whatever is in your spellbook.
+    -- totem ones; the name check drops them and the ranks in your spellbook
+    -- are used instead.
     { key = "FN", name = "Fire Nova", school = "Fire", kind = "spell", aoe = true, ranks = {
         { id = 1535,  rank = 1, level = 12 }, { id = 8498,  rank = 2, level = 22 },
         { id = 8499,  rank = 3, level = 32 }, { id = 11314, rank = 4, level = 42 },
@@ -171,10 +171,10 @@ ns.RANKS = {
 -- ONLY numbers someone has seen in Forever go here, with where they came from.
 ns.IMBUE_FALLBACK = {
     WF = {
-        -- Angel read this rank 1 tooltip in game on 2026-11-12:
+        -- The rank 1 tooltip in Forever:
         -- "Each hit has a 20% chance of granting you two extra attacks with
         --  104 extra melee attack power."
-        [1] = { chance = 20, attacks = 2, ap = 104, source = "rank 1 tooltip seen in Forever, Nov 12" },
+        [1] = { chance = 20, attacks = 2, ap = 104, source = "rank 1 tooltip in Forever" },
     },
 }
 

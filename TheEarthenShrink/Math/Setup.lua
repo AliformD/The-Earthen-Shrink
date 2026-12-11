@@ -1,6 +1,6 @@
 -- The Earthen Shrink: best weapon buff + totem setup
 --
--- Angel's question: "If I run around the world with Rockbiter, Windfury or
+-- The question: "If I run around the world with Rockbiter, Windfury or
 -- Flametongue Weapon, which one adds the most to my damage?"
 --
 -- So this ONLY counts what the weapon buff and the Air/Fire buff totem
@@ -8,12 +8,11 @@
 --   * your auto-attack swings (and the extra attacks Windfury gives you)
 --   * Stormstrike's weapon hit (always counted). Stormstrike hits
 --     with your weapon, so Rockbiter's attack power makes it bigger, and
---     (🔶 Classic rule, not tested in Forever) Flametongue fire and
---     Windfury can go off on it like on a swing.
---   * NOT Searing Totem (Angel, 2026-12-07): it does the same damage
+--     Flametongue fire and Windfury can go off on it like on a swing.
+--   * NOT Searing Totem: it does the same damage
 --     whatever buff you use, so it's left out.
 --   * More Maelstrom bolts (always counted; needs the Maelstrom
---     Weapon talent). Angel (2026-12-01): Windfury's extra attacks are
+--     Weapon talent). Windfury's extra attacks are
 --     melee hits too, so each one can give a Maelstrom stack. More stacks
 --     = more free, instant Lightning Bolts. We assume you cast the bolt as
 --     soon as you have 5 stacks and never waste one. Only the EXTRA bolts
@@ -27,7 +26,7 @@
 -- Earth Shock, Flame Shock, Lightning Shield and your normal Lightning
 -- Bolts' own damage is NOT counted: it's the same whichever buff you pick.
 --
--- The totem rules (✅ Angel, in game; settled now the game has released):
+-- The totem rules:
 --   * Windfury Totem stacks with Windfury Weapon (totem = 1 extra attack,
 --     weapon = 2), and Flametongue Totem stacks with Flametongue Weapon.
 --   * A player only gets ONE of Windfury Totem / Flametongue Totem. The one
@@ -56,7 +55,7 @@ SU.CHOICES = {
     { key = "FTT",  flag = "ftTotem", name = "Flametongue Totem" },
 }
 
--- No switches any more (Angel, 2026-12-07, v0.37.0): Stormstrike's weapon
+-- No switches any more: Stormstrike's weapon
 -- hit and the extra Maelstrom bolts are always counted (you press
 -- Stormstrike on cooldown), and Searing Totem never is (it does the same
 -- damage with any weapon buff). Old saved settings are just ignored.
@@ -87,7 +86,7 @@ function SU.Searing(q)
     return { dps = dps * ns.HitCrit.SpellHitChance(q), rank = rank }
 end
 
--- Elemental Devastation (Angel, 2026-12-01): "Your Critical Strikes with
+-- Elemental Devastation: "Your Critical Strikes with
 -- direct damage spells increase your chance to get a Critical Strike with
 -- melee attacks by 3/6/9% for 10 sec." The direct damage spells here:
 --   * Earth Shock, pressed on about 70% of its cooldowns (SU.ES_SHARE:
@@ -122,7 +121,7 @@ local function devCrit(dev, boltsPerSec)
     return dev.pct * uptime, uptime
 end
 
--- Strength of Earth Totem (Angel, 2026-12-03): "it's expensive to use,
+-- Strength of Earth Totem: "it's expensive to use,
 -- but ideally you'd have it down all the time, and it's important to see
 -- how different your damage is without it." So the main tables are worked
 -- out WITHOUT it, and a second table shows the same setups WITH it.
@@ -130,8 +129,8 @@ end
 -- Windfury's extra attacks bigger while Rockbiter's bonus stays the same.
 --   * The Strength comes from your Strength of Earth tooltip (highest rank
 --     for your level), or from the buff itself if it's on you right now.
---   * 🔶 1 Strength = 2 attack power for a Shaman (Classic rule, the same
---     one the Stat Lab uses). Not tested in Forever.
+--   * 1 Strength = 2 attack power for a Shaman (the same rule the Stat
+--     Lab uses).
 --   * If the totem is down right now, its attack power is already in your
 --     stats: we take it out for the "without" numbers.
 SU.AP_PER_STR = 2
@@ -189,7 +188,7 @@ end
 --          Flurry/Devastation, more of them). maelstrom = DPS from the
 --          extra free bolts. extraHits = extra attacks that land a second.
 --   best = { row, choice, cell } (highest steady DPS added, a weapon buff row)
---   why  = { WFT = "...", FTT = "..." } for totems that couldn't be tested
+--   why  = { WFT = "...", FTT = "..." } for totems that couldn't be compared
 --   info = { strike, strikeWhy, searing, searingWhy, maelstrom, maelstromWhy,
 --            dev, devWhy, base = the no buff/no totem cell's numbers }
 --
@@ -244,7 +243,7 @@ function SU.Compare(q)
             if key == "WF" and im then procs[#procs + 1] = { chance = im.chance, attacks = im.attacks or 2 } end
             local fl, _, up = H.FlurryFactorWith(qc, crit0 + extra, procs, ctx.land)
             local sps = fl / w.speed
-            -- v0.44.0: Windfury Totem's extra attack gives NO Maelstrom
+            -- Windfury Totem's extra attack gives NO Maelstrom
             -- stack (Forever combat logs, WoWSims evidence note EV-0009).
             -- Windfury Weapon's do. So two counts: all extra hits (for the
             -- table) and the ones that can give a stack.
@@ -369,7 +368,7 @@ function SU.Cell(set, buff, choiceKey)
     end
 end
 
--- What it takes to change the best weapon buff (Angel, 2026-12-07):
+-- What it takes to change the best weapon buff:
 -- "how much attack power, gaining or losing, would change the best buff,
 -- and what that new best would be", and the same for spell power (more
 -- spell power makes Flametongue's fire bigger).
@@ -464,8 +463,7 @@ function SU.Tipping(q)
     return out
 end
 
--- The Weapon Buffs tab's answer, for the Stat Lab (Angel, 2026-12-07:
--- "they should always agree"). Same math as the tab: your real stats, every
+-- The Weapon Buffs tab's answer, for the Stat Lab (the two always agree). Same math as the tab: your real stats, every
 -- weapon buff with every Air/Fire buff totem, Strength of Earth down.
 -- p = your real profile (ns.Profile.Player()).
 -- Returns nil (no weapon / nothing learned) or {
@@ -543,47 +541,4 @@ function SU.OneIn(chance)
     if n >= 100000 then return "less than 1 in 100,000 swings" end
     if n >= 1000 then return ("about 1 in %s swings"):format(f(math.floor(n / 100 + 0.5) * 100)) end
     return ("about 1 in %s swings"):format(f(n))
-end
-
----------------------------------------------------------------------------
--- /es setup (chat), /es searing, /es stormstrike, /es maelstrom, /es aoe N
----------------------------------------------------------------------------
-function SU.Slash(msg)
-    local cmd, arg = msg:match("^(%a+)%s*(.-)$")
-    local n = tonumber(arg)
-    local set = db()
-    if cmd == "aoe" and n then ns.SpellMath.SetEnemies(n) end
-    if cmd == "groupmelee" then ns.say("Party melee isn't counted any more: only your own damage is.") end
-    if cmd == "searing" or cmd == "stormstrike" or cmd == "maelstrom" then
-        ns.say("That switch is gone (v0.37.0): Stormstrike's weapon hit and the extra Maelstrom bolts are always counted, Searing Totem never is (it does the same damage with any weapon buff).")
-    end
-    local p = ns.Profile.Player()
-    local both = SU.CompareEarth(p)
-    local main = both.with or both.without
-    local rows, best = main.rows, main.best
-    if not best then ns.say("best setup: can't compare yet.") ns.refresh("settings") return end
-    ns.say(("best setup%s (DPS your weapon buff + totem add, Stormstrike hits and extra Maelstrom bolts counted):"):format(
-        both.with and ", with Strength of Earth down" or ""))
-    local all = {}
-    for i = 2, #rows do
-        local row = rows[i]
-        for _, choice in ipairs(SU.CHOICES) do
-            local cell = row.cells[choice.key]
-            if cell then all[#all + 1] = { label = SU.Label(row, choice, cell), cell = cell } end
-        end
-    end
-    table.sort(all, function(a, b) return a.cell.dps > b.cell.dps end)
-    for i = 1, math.min(5, #all) do
-        local c = all[i].cell
-        ns.say(("  %d. %s: +%s DPS · burst %s good, %s best"):format(i, all[i].label, f(c.dps, 1),
-            c.burst and f(c.burst.good) or "-", c.burst and f(c.burst.best) or "-"))
-    end
-    local e, ob = both.earth, both.with and both.without.best
-    if e and ob then
-        ns.say(("without Strength of Earth (earth slot free, -%s AP): best is %s, +%s DPS."):format(
-            f(e.ap), SU.Label(ob.row, ob.choice, ob.cell), f(ob.cell.dps, 1)))
-    elseif both.earthWhy then
-        ns.say("Strength of Earth: " .. both.earthWhy)
-    end
-    ns.refresh("settings")
 end

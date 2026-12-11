@@ -14,7 +14,7 @@ local SD = {}
 ns.SpellData = SD
 
 SD.byKey = {}       -- SD.byKey.LB = { {rank record}, {rank record}, ... }
-SD.discarded = {}   -- IDs whose name didn't match (so we know the guess was wrong)
+SD.discarded = {}   -- IDs whose name didn't match the game's
 
 ---------------------------------------------------------------------------
 -- Reading text
@@ -69,7 +69,7 @@ SD.FindAP = findAP
 local WORDS = { one = 1, two = 2, three = 3, an = 1, a = 1 }
 
 -- Reads the numbers out of a weapon imbue description.
--- The Forever rank 1 Windfury text (from Angel, 2026-11-12) is:
+-- The Forever rank 1 Windfury text is:
 --   "Each hit has a 20% chance of granting you two extra attacks with 104
 --    extra melee attack power."
 -- Older versions of this code missed the word "melee" and gave up.
@@ -106,7 +106,7 @@ function SD.ParseImbue(key, text)
         local n = t:match(NUM .. " extra attack") or t:match("(%a+) extra attack")
             or t:match(NUM .. " additional attack") or t:match("(%a+) additional attack")
         -- If the text doesn't say how many: the weapon gives two, and since
-        -- the shaman patch (Angel, in game 2026-11-13) the totem gives one.
+        -- the shaman patch the totem gives one.
         out.attacks = tonumber(n) or WORDS[n or ""] or (key == "WFT" and 1 or 2)
         out.attacksGuessed = not (tonumber(n) or WORDS[n or ""])
         if not out.chance or not out.ap then return nil end
@@ -255,15 +255,15 @@ local function readRank(spell, id, rank, guessLevel)
     local info = C_Spell and ns.try(C_Spell.GetSpellInfo, id)
     local gameName = type(info) == "table" and ns.clean(info.name) or nil
     if gameName ~= spell.name then
-        -- The game says this ID is something else (or doesn't exist), so our
-        -- Classic guess was wrong for Forever. Skip it.
+        -- The game says this ID is something else (or doesn't exist) in
+        -- Forever. Skip it.
         SD.discarded[#SD.discarded + 1] = ("%s rank %d (ID %d is %s in this game)"):format(
             spell.name, rank, id, gameName and ("'" .. gameName .. "'") or "unknown")
         return nil
     end
     rec.nameOK = true
     -- Your spell power when this tooltip was read. Forever's tooltips go up
-    -- with your spell power (Angel saw it on Flametongue), so the math
+    -- with your spell power, so the math
     -- needs to know how much is already inside the numbers.
     local idx = ns.Profile and ns.Profile.SCHOOL_INDEX[spell.school or (spell.key:match("^FT") and "Fire") or "Nature"]
     rec.spRead = idx and ns.clean(ns.try(GetSpellBonusDamage, idx)) or nil
@@ -330,11 +330,6 @@ end
 ---------------------------------------------------------------------------
 -- Building the full list
 ---------------------------------------------------------------------------
-
--- Reads one rank again right now (used by the SP Test "Read tooltip").
-function SD.ReadRank(spell, rank)
-    return readRank(spell, rank.id, rank.rank, rank.level)
-end
 
 -- Spells in your spellbook that match one of our spell names.
 local function spellbookRanks()
@@ -475,28 +470,3 @@ ns.on("SPELLS_CHANGED", queueRebuild)
 -- New gear = new spell power = new tooltip numbers.
 ns.on("PLAYER_EQUIPMENT_CHANGED", queueRebuild)
 ns.on("TRAINER_SHOW", function() C_Timer.After(1, readTrainer) end)
-
--- /es check: shows what the addon could read, so we can spot problems.
-function SD.PrintCheck()
-    for _, s in ipairs(ns.RANKS) do
-        local list, parsed, fromGame = SD.Ranks(s.key), 0, 0
-        for _, r in ipairs(list) do
-            if r.parsed then parsed = parsed + 1 end
-            if r.levelSource ~= "guess" then fromGame = fromGame + 1 end
-        end
-        ns.say(("%s: %d ranks found, %d tooltips read, %d levels from the game/trainer"):format(
-            s.name, #list, parsed, fromGame))
-    end
-    for _, d in ipairs(SD.discarded) do ns.say("|cffff8000skipped:|r " .. d) end
-    -- Weapon buffs: show the exact text, so a reading problem is easy to spot.
-    local lvl = UnitLevel("player") or 1
-    for _, key in ipairs({ "RB", "FT", "FB", "WF", "WFT" }) do
-        local r = SD.Best(key, lvl)
-        if r then
-            ns.say(("%s rank %d: %s |cffaaaaaa%s|r"):format(r.name, r.rank,
-                r.imbue and "|cff1eff00numbers read|r" or "|cffff4a3acouldn't read numbers|r", r.desc or "(no text from the game)"))
-        end
-    end
-    local lb = SD.Best("LB", UnitLevel("player") or 1)
-    if lb then ns.say(("Lightning Bolt rank %d tooltip: %s"):format(lb.rank, lb.desc or "(empty)")) end
-end
