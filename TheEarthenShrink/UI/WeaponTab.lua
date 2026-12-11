@@ -454,9 +454,20 @@ local COLS = {
     { title = "+FT Totem", width = 80 },
 }
 
+-- The page's Help button (UI/Window.lua).
+T.HELP = {
+    "Each row is a weapon buff. The two columns show how much damage per second it adds with Windfury Totem down, or with Flametongue Totem down.",
+    "",
+    "BEST marks the one to use. The green box at the top says the same.",
+    "Strength of Earth Totem is counted as down. The row under the buffs says if it changes the answer.",
+    "Your stats for this page are on the Stat Lab, Stats.",
+    "",
+    "Hover any row to see the math. Post to chat puts the answer in your chat box.",
+}
+
 function T.Build(page)
     local width = ns.UI.CONTENT_W
-    page.chips = W.Chips(page, 3, width)
+    page.chips = W.Chips(page, 3, width, 2)
     for _, c in ipairs(page.chips) do c:SetParent(page) end
     page.list = W.List(page, width, 330, COLS)
     page.list.frame:SetPoint("TOPLEFT", 0, -52)
@@ -495,7 +506,7 @@ function T.Update(page)
     for _, r in ipairs(ns.ImbueRankRows and ns.ImbueRankRows(p) or {}) do rows[#rows + 1] = r end
 
     page.chips[1]:Set("Level", tostring(p.level))
-    page.chips[2]:Set("Best setup", best and ns.Setup.Short(best) .. " (+" .. f(best.cell.dps, 1) .. " DPS)" or "-",
+    page.chips[2]:Set("Use this", best and ns.Setup.Short(best) .. " (+" .. f(best.cell.dps, 1) .. " DPS)" or "-",
         best and W.GREEN or nil)
     local w = p.weapon
     page.chips[3]:Set("Main hand", w and w.min and (f(w.min) .. "-" .. f(w.max) .. " @ " .. f(w.speed or 0, 2)) or "no weapon")

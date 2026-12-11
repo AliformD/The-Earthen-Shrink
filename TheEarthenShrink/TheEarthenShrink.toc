@@ -42,3 +42,4 @@ UI/TotemsTab.lua
 UI/TotemMode.lua
 UI/SimLabTab.lua
 UI/InspectTab.lua
+UI/SettingsTab.lua

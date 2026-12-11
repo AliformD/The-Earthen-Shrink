@@ -171,7 +171,7 @@ function T.WastedSlash(arg)
     local db = ns.db()
     if arg == "on" then db.wastedWarn = true elseif arg == "off" then db.wastedWarn = false else db.wastedWarn = db.wastedWarn == false end
     wastedShownFor = nil
-    ns.say("wasted totem warning: " .. (db.wastedWarn ~= false and "|cff1eff00on|r" or "|cffff4a3aoff|r") .. ". Change with /es wastedwarn on|off.")
+    ns.say("wasted totem warning: " .. (db.wastedWarn ~= false and "|cff1eff00on|r" or "|cffff4a3aoff|r") .. ". Change it in /es settings.")
     checkWasted()
 end
 

@@ -163,6 +163,11 @@ local function runTimers() local p = PENDING or {}; PENDING = {}; for _, fn in i
 fire("ADDON_LOADED", "TheEarthenShrink")
 runTimers()
 SlashCmdList.THEEARTHENSHRINK("")
+-- v1.0 design: the first open is the welcome page, once.
+assert(ns.UI.IsShowing("welcome"), "first open shows the welcome page")
+assert(ns.db().welcomeSeen, "welcome page is only shown once")
+SlashCmdList.THEEARTHENSHRINK("weapon")
+assert(ns.db().lastTab == "weapon", "remembers the last page")
 -- dump weapon tab
 local function dump(id)
   local page = TheEarthenShrinkFrame.pages[id]
@@ -2830,4 +2835,56 @@ do
   ns.db().simStyle = nil; ns.db().simArmor = nil; ns.db().simRunIn = nil
   T.sim = nil; T.SetView("stats")
   print("v0.43 real fight sim tests passed")
+end
+
+-- v1.0 design: tags, Help, Settings, combat bar, short help
+do
+  local F = TheEarthenShrinkFrame
+  SlashCmdList.THEEARTHENSHRINK("weapon")
+  local best
+  for _, r in ipairs(F.pages.weapon.list.rows) do
+    if r._shown and r.data.badge then best = r end
+  end
+  assert(best and best.tag._shown and best.tag._text == "BEST", "best weapon buff row has the BEST tag")
+  assert(F.pages.weapon.chips[2].label._text == "USE THIS", "answer chip")
+  assert(F.sub._text ~= "" and F.head._text == "WEAPON BUFFS", "heading and subtitle")
+  tlines = {}; ns.UI.HelpTooltip(F.help)
+  assert(#tlines > 3, "Help tooltip has text")
+  assert(not F.pages.weapon.note._shown, "grey hint line moved into Help")
+  -- Spells: tags for best and skip ranks
+  SlashCmdList.THEEARTHENSHRINK("spells")
+  local tags = {}
+  for _, r in ipairs(F.pages.spells.list.rows) do if r._shown and r.tag._shown then tags[r.tag._text] = true end end
+  assert(tags.BEST, "spells have a BEST tag")
+  -- Settings page: tick boxes save
+  SlashCmdList.THEEARTHENSHRINK("settings")
+  assert(ns.UI.IsShowing("settings"))
+  assert(ns.db().lastTab == "spells", "Settings is not saved as the last page")
+  local c = F.pages.settings.controls
+  local sound = c[4]
+  assert(sound.label._text:match("Windfury"), "4th control is the Windfury sound")
+  local was = ns.db().windfurySound
+  sound:SetChecked(not was); sound._scripts.OnClick(sound)
+  assert(ns.db().windfurySound == not was, "Windfury sound tick box saves")
+  sound:SetChecked(was); sound._scripts.OnClick(sound)
+  -- Enemies stepper
+  local en = c[#c - 1]
+  en:Set(3, true); assert(ns.SpellMath.Enemies() == 3); en:Set(1, true)
+  -- Combat: the paused bar shows
+  local oldIC = InCombatLockdown
+  InCombatLockdown = function() return true end
+  ns.UI.Update(); assert(F.combat._shown, "paused bar in combat")
+  InCombatLockdown = oldIC
+  ns.UI.Update(); assert(not F.combat._shown, "paused bar gone after combat")
+  -- Stat Lab: answer in the top bar once something changes
+  SlashCmdList.THEEARTHENSHRINK("sim")
+  local T = ns.Tabs.simlab
+  T.Clear()
+  T.add.str = 30; T.Update(T.page)
+  print("stat lab answer: " .. T.page.setSummary._text)
+  assert(T.answer and T.answer.with > T.answer.now, "30 Strength helps")
+  assert(T.page.setSummary._text:match("worth it"), "top bar says worth it")
+  T.Clear()
+  assert(not T.answer, "no answer with nothing changed")
+  print("v1.0 design tests passed")
 end

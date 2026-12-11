@@ -282,6 +282,10 @@ SlashCmdList.THEEARTHENSHRINK = function(msg)
     msg = (msg or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
     if msg == "" then
         ns.UI.Toggle()
+    elseif msg == "settings" or msg == "options" or msg == "config" then
+        ns.UI.Show("settings")
+    elseif msg == "welcome" then
+        ns.UI.Show("welcome")
     elseif msg == "sim" or msg == "simlab" or msg == "stats" then
         ns.UI.Show("simlab")
     elseif msg == "spells" or msg == "weapon" or msg == "inspect" or msg == "totems" or msg == "healing" then
@@ -306,13 +310,9 @@ SlashCmdList.THEEARTHENSHRINK = function(msg)
         ns.TotemMode.Slash(msg:match("^%a+%s+(.*)$"))
     else
         ns.say("commands:")
-        ns.say("  /es  open or close the window")
-        ns.say("  /es weapon, /es spells, /es healing, /es totems, /es sim, /es inspect  open a page")
-        ns.say("  /es tm  Totem mode (the small totem box), /es tm options")
-        ns.say("  /es minimap  show or hide the minimap button, /es minimap reset")
-        ns.say("  /es sound on|off  sound when Windfury Weapon procs")
-        ns.say("  /es wastedwarn on|off  warn when two totems cancel each other out")
-        ns.say("  /es aoe 3  how many enemies you fight at once")
-        ns.say("  /es swing 1.7  how often the mob hits you (for Lightning Shield)")
+        ns.say("  |cffffd100/es|r  open or close the window")
+        ns.say("  |cffffd100/es weapon|r, spells, totems, healing, sim, inspect  open a page")
+        ns.say("  |cffffd100/es tm|r  the small totem box")
+        ns.say("  |cffffd100/es settings|r  every option")
     end
 end

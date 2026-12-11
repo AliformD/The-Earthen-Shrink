@@ -19,14 +19,29 @@ UI.HEIGHT = 542                                    -- leaves every page 426 tall
 UI.APP_ICON = "Interface\\Icons\\Spell_Nature_Lightning"
 
 -- icon = a normal WoW icon file, so it looks like the game's own buttons.
+-- group = the small heading above it in the sidebar. sub = one line under
+-- the page heading that says what the page tells you.
+-- side = "bottom": sits at the bottom of the sidebar (Settings).
+-- side = "none": not in the sidebar (the welcome page).
 local TAB_ORDER = {
-    { id = "weapon",  title = "Weapon Buffs", head = "Weapon Buffs",     icon = "Interface\\Icons\\Spell_Nature_Cyclone" },
-    { id = "spells",  title = "Spells",       head = "Damage Per Mana",  icon = "Interface\\Icons\\Spell_Nature_ChainLightning" },
-    { id = "healing", title = "Healing",      head = "Healing Per Mana", icon = "Interface\\Icons\\Spell_Nature_MagicImmunity" },
-    { id = "totems",  title = "Totems",       head = "Totems",           icon = "Interface\\Icons\\Spell_Nature_ManaRegenTotem" },
-    { id = "simlab",  title = "Stat Lab",      head = "Stat Lab",          icon = "Interface\\Icons\\INV_Misc_Gear_01" },
-    { id = "inspect", title = "Inspect",      head = "Inspect",          icon = "Interface\\Icons\\INV_Misc_Spyglass_03" },
+    { id = "weapon",  title = "Weapon Buffs", group = "Damage", icon = "Interface\\Icons\\Spell_Nature_Cyclone",
+      sub = "Which weapon buff and totem add the most damage." },
+    { id = "spells",  title = "Spells",       icon = "Interface\\Icons\\Spell_Nature_ChainLightning",
+      sub = "Which spell and rank gives the most damage for your mana." },
+    { id = "totems",  title = "Totems",       icon = "Interface\\Icons\\Spell_Nature_ManaRegenTotem",
+      sub = "Totem timers, and which totems pay back their mana." },
+    { id = "healing", title = "Healing",      group = "Healing", icon = "Interface\\Icons\\Spell_Nature_MagicImmunity",
+      sub = "Which heal gives the most healing for your mana." },
+    { id = "simlab",  title = "Stat Lab",     group = "Plan", icon = "Interface\\Icons\\INV_Misc_Gear_01",
+      sub = "Try gear, stats and talents before you use them." },
+    { id = "inspect", title = "Inspect",      icon = "Interface\\Icons\\INV_Misc_Spyglass_03",
+      sub = "Target a player: their best buff, or which totems help them." },
+    { id = "settings", title = "Settings",    side = "bottom", icon = "Interface\\Icons\\Trade_Engineering",
+      sub = "Every option in one place." },
+    { id = "welcome", title = "Welcome",      side = "none", icon = UI.APP_ICON,
+      sub = "What each page does." },
 }
+UI.TAB_ORDER = TAB_ORDER
 
 local frame, current
 
@@ -42,12 +57,19 @@ UI.MAX_EXTRA_H = 400
 -- One button on the left side: round icon in a bronze ring, gold name
 ---------------------------------------------------------------------------
 
-local ICON = 34
+local ICON = 30
+local BUTTON_H = 44
 
-local function sideButton(parent, t, i)
+-- y = how far down the sidebar it goes (the caller works it out, because
+-- the group headings take room too).
+local function sideButton(parent, t, y)
     local b = W.Create("Button", nil, parent, { "BackdropTemplate" })
-    b:SetSize(UI.SIDEBAR_W - 8, 52)
-    b:SetPoint("TOPLEFT", 4, -4 - (i - 1) * 56)
+    b:SetSize(UI.SIDEBAR_W - 8, BUTTON_H)
+    if t.side == "bottom" then
+        b:SetPoint("BOTTOMLEFT", 4, 22)
+    else
+        b:SetPoint("TOPLEFT", 4, y)
+    end
     if b.SetBackdrop then
         b:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
         b:SetBackdropColor(0.07, 0.08, 0.11, 0.95)
@@ -82,7 +104,7 @@ local function sideButton(parent, t, i)
     b.ring:SetPoint("TOPLEFT", b.icon, "CENTER", -ICON * 15.5 / 18, ICON * 15.5 / 18)
 
     b.label = W.Text(b, "GameFontNormal", 14, "LEFT")
-    b.label:SetPoint("LEFT", b.icon, "RIGHT", 14, 0)
+    b.label:SetPoint("LEFT", b.icon, "RIGHT", 13, 0)
     b.label:SetPoint("RIGHT", -6, 0)
     b.label:SetText(t.title)
 
@@ -397,26 +419,72 @@ local function build()
     edge:SetColorTexture(0.25, 0.27, 0.32, 1)
     frame.side = side
 
-    -- Gold heading over the page, like "DUNGEONS & RAIDS" in the Group Finder.
+    -- Gold heading over the page, like "DUNGEONS & RAIDS" in the Group Finder,
+    -- then one line that says what the page tells you, and a Help button.
     local left = UI.SIDEBAR_W + 24
     frame.head = W.Text(frame, "GameFontNormalLarge", 16, "LEFT")
     frame.head:SetPoint("TOPLEFT", left, -68)
+    frame.help = W.Button(frame, "? Help", 64)
+    frame.help:SetHeight(20)
+    frame.help:SetPoint("TOPRIGHT", -14, -64)
+    frame.help:SetScript("OnEnter", function(self) UI.HelpTooltip(self) end)
+    frame.help:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    frame.help:SetScript("OnClick", function(self) UI.HelpTooltip(self) end)
+    frame.sub = W.OneLine(W.Text(frame, "GameFontHighlightSmall", nil, "LEFT"))
+    frame.sub:SetPoint("LEFT", frame.head, "RIGHT", 12, -1)
+    frame.sub:SetPoint("RIGHT", frame.help, "LEFT", -10, 0)
+    frame.sub:SetTextColor(0.78, 0.8, 0.83)
     local rule = frame:CreateTexture(nil, "ARTWORK")
     rule:SetPoint("TOPLEFT", left, -88)
     rule:SetPoint("TOPRIGHT", -14, -88)
     rule:SetHeight(1)
     rule:SetColorTexture(1, 0.82, 0, 0.25)
 
+    -- "Paused while you fight": the numbers don't change in combat (the
+    -- game hides them), so this says so instead of looking stuck.
+    local banner = W.Panel(frame)
+    banner:SetPoint("TOPLEFT", left, -92)
+    banner:SetPoint("TOPRIGHT", -14, -92)
+    banner:SetHeight(22)
+    banner:SetFrameLevel((frame:GetFrameLevel() or 1) + 30)
+    if banner.SetBackdrop then
+        banner:SetBackdropColor(0.16, 0.14, 0.08, 0.97)
+        banner:SetBackdropBorderColor(0.48, 0.39, 0.13, 1)
+    end
+    banner.text = W.Text(banner, "GameFontNormalSmall", nil, "CENTER")
+    banner.text:SetPoint("CENTER")
+    banner.text:SetTextColor(1, 0.91, 0.66)
+    banner.text:SetText("Paused while you fight. The numbers update when combat ends.")
+    banner:Hide()
+    frame.combat = banner
+
     frame.pages = {}
     frame.buttons = {}
-    for i, t in ipairs(TAB_ORDER) do
+    local y = -4
+    local lastGroup
+    for _, t in ipairs(TAB_ORDER) do
         local page = CreateFrame("Frame", nil, frame)
         page:SetPoint("TOPLEFT", left, -94)
         page:SetPoint("BOTTOMRIGHT", -12, 22)   -- 22: keeps the resize grip clear of the page
         page:Hide()
         frame.pages[t.id] = page
         if ns.Tabs[t.id] then ns.Tabs[t.id].Build(page) end
-        frame.buttons[t.id] = sideButton(side, t, i)
+        -- The grey hint line at the bottom of a page moved into Help.
+        if page.note and not page.keepNote then page.note:Hide() end
+        if not t.side then
+            if t.group and t.group ~= lastGroup then
+                local g = W.Text(side, "GameFontDisableSmall", nil, "LEFT")
+                g:SetPoint("TOPLEFT", 12, y - 4)
+                g:SetText(t.group:upper())
+                g:SetTextColor(0.66, 0.68, 0.71)
+                lastGroup = t.group
+                y = y - 18
+            end
+            frame.buttons[t.id] = sideButton(side, t, y)
+            y = y - BUTTON_H - 4
+        elseif t.side == "bottom" then
+            frame.buttons[t.id] = sideButton(side, t, 0)
+        end
     end
 
     buildGrip()
@@ -433,7 +501,7 @@ local function build()
     -- Version, bottom of the sidebar.
     local ver = W.Text(side, "GameFontDisableSmall", nil, "CENTER")
     ver:SetPoint("BOTTOM", 0, 6)
-    ver:SetText("v" .. ns.VERSION .. "  ·  /es")
+    ver:SetText("v" .. ns.VERSION)
 
     ns.onRefresh(function()
         if frame:IsShown() then UI.Update() end
@@ -442,7 +510,9 @@ end
 
 function UI.Update()
     if not frame or not current then return end
-    if ns.inCombat() then return end   -- numbers are hidden in combat; update after
+    local fighting = ns.inCombat()
+    frame.combat:SetShown(fighting and true or false)
+    if fighting then return end   -- numbers are hidden in combat; update after
     local tab = ns.Tabs[current]
     if tab and tab.Update then
         local ok, err = pcall(tab.Update, frame.pages[current])
@@ -450,18 +520,60 @@ function UI.Update()
     end
 end
 
+-- The page to open on when none is asked for: the last one you used
+-- (Settings can turn that off), else the first page for how you play
+-- (a healer starts on Healing). The very first time: the welcome page.
+local function startPage(skipWelcome)
+    local db = ns.db()
+    if not db.welcomeSeen and not skipWelcome then return "welcome" end
+    if db.rememberTab ~= false and db.lastTab and UI.TAB_BY_ID[db.lastTab] then return db.lastTab end
+    local S = ns.SimMath
+    local style = S and S.SpecOf and S.TryPoints and select(2, pcall(function() return (S.SpecOf(S.TryPoints())) end))
+    if style == "resto" then return "healing" end
+    if style == "ele" then return "spells" end
+    return "weapon"
+end
+
+-- The Welcome page's Start button: the same, without the welcome page.
+function UI.StartPage()
+    local id = startPage(true)
+    return id ~= "settings" and id or "weapon"
+end
+
+UI.TAB_BY_ID = {}
+for _, t in ipairs(TAB_ORDER) do UI.TAB_BY_ID[t.id] = t end
+
 function UI.Show(id)
     if ns.startNow then ns.startNow() end   -- opened during the quiet start? load now
     if not frame then build() end
-    current = id or current or "weapon"
+    current = id or current or startPage()
+    if current ~= "welcome" and current ~= "settings" then ns.db().lastTab = current end
     for _, t in ipairs(TAB_ORDER) do
         local on = t.id == current
         frame.pages[t.id]:SetShown(on)
-        frame.buttons[t.id]:SetSelected(on)
-        if on then frame.head:SetText(t.head:upper()) end
+        if frame.buttons[t.id] then frame.buttons[t.id]:SetSelected(on) end
+        if on then
+            frame.head:SetText(t.title:upper())
+            frame.sub:SetText(t.sub or "")
+            frame.help:SetShown(ns.Tabs[t.id] and ns.Tabs[t.id].HELP ~= nil)
+        end
     end
     frame:Show()
     UI.Update()
+end
+
+-- The Help button: what the page shows and how to read it.
+function UI.HelpTooltip(owner)
+    local t = UI.TAB_BY_ID[current]
+    local tab = t and ns.Tabs[t.id]
+    if not (tab and tab.HELP) then return end
+    GameTooltip:SetOwner(owner, "ANCHOR_BOTTOMLEFT")
+    GameTooltip:AddLine(t.title, 1, 1, 1)
+    for _, line in ipairs(tab.HELP) do
+        if line == "" then GameTooltip:AddLine(" ")
+        else GameTooltip:AddLine(line, 1, 0.82, 0, true) end
+    end
+    GameTooltip:Show()
 end
 
 -- True when the window is open on this section.
@@ -476,3 +588,9 @@ end
 function UI.Toggle()
     if frame and frame:IsShown() then frame:Hide() else UI.Show() end
 end
+
+-- Show "Paused while you fight" the moment combat starts. When it ends,
+-- the game's PLAYER_REGEN_ENABLED redraws the page (Core.lua) and hides it.
+ns.on("PLAYER_REGEN_DISABLED", function()
+    if frame and frame:IsShown() then frame.combat:Show() end
+end)

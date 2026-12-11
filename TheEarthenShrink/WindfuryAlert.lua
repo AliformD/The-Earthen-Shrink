@@ -71,6 +71,6 @@ function W.Slash(arg)
     elseif arg == "off" then db.windfurySound = false
     else db.windfurySound = not db.windfurySound end
     ns.say("Windfury sound: " .. (db.windfurySound and "|cff1eff00on|r" or "|cffff4a3aoff|r")
-        .. ". Type /es sound to switch it.")
+        .. ". Change it in /es settings.")
     if db.windfurySound then PlaySound(SOUND_ID, "Master") end
 end
