@@ -1,7 +1,7 @@
 -- The Earthen Shrink: every Shaman talent, as WoW Forever shows it
 --
--- Made from Angel's own game with /es export (2026-11-29, game version
--- 1.60.1 build 71139). For each talent: which tree, how many points it
+-- Read from the game (version 1.60.1 build 71139, updated for the
+-- December 2026 class tuning). For each talent: which tree, how many points it
 -- can have, and the game's text for EVERY rank (rank 1, rank 2, ...).
 --
 -- Why this file exists: when you ask the game for a talent's text, it
@@ -11,8 +11,6 @@
 -- a talent that isn't in this list (for example after a patch adds one).
 --
 -- active = true: the talent gives you a spell to press (not a passive).
--- To update after a patch: /es export, /reload, and ask Claude to
--- rebuild this file from the export.
 
 local _, ns = ...
 ns.TALENT_DATA_BUILD = "1.60.1.71139"
@@ -89,7 +87,7 @@ ns.TALENT_DATA = {
         "Increases the range of your Lightning Bolt, Chain Lightning, and Fire Nova spells by 3 yards.",
         "Increases the range of your Lightning Bolt, Chain Lightning, and Fire Nova spells by 6 yards.",
       } },
-    -- Dec 2026 hotfix: text from Angel's in-game tooltip (2026-12-05).
+    -- December 2026 class tuning: text from the in-game tooltip.
     { name = "Call of Thunder", tree = "Elemental", max = 1,
       ranks = {
         "Increases the critical strike chance of your Lightning Bolt and Chain Lightning spells by 5% and reduces their Mana cost by 50%.",
@@ -205,7 +203,7 @@ ns.TALENT_DATA = {
         "When you Stormstrike, you have a 50% chance to gain 50% mana regeneration while casting spells for 15 sec, and Stormstrike's cooldown has a 50% chance to reset each time you Dodge or Parry.",
         "When you Stormstrike, you have a 100% chance to gain 50% mana regeneration while casting spells for 15 sec, and Stormstrike's cooldown has a 100% chance to reset each time you Dodge or Parry.",
       } },
-    -- Dec 2026 hotfix. Rank 5 is the in-game tooltip (Angel, 2026-12-05);
+    -- December 2026 class tuning. Rank 5 is the in-game tooltip;
     -- ranks 1-4 use the same words with the patch notes' numbers
     -- (hit 1/3/5/7/9%, damage 3/6/9/12/15% a stack).
     { name = "Maelstrom Weapon", tree = "Enhancement", max = 5,

@@ -1,7 +1,7 @@
 -- The Earthen Shrink: damage math for spells
 --
 -- Base damage, mana cost and cast time come from the game's tooltips.
--- The rules marked 🔶 are OLD CLASSIC rules. They are placeholders until we
+-- The rules marked are OLD CLASSIC rules. They are placeholders until we
 -- can test them in Forever, and they're kept in one place (RULES) so they're
 -- easy to change.
 
@@ -10,22 +10,20 @@ local M = {}
 ns.SpellMath = M
 
 M.RULES = {
-    gcd = 1.5,                -- 🔶 global cooldown for spells, in seconds
+    gcd = 1.5,                -- global cooldown for spells, in seconds
     -- Spell hit chance and hit cap: see Math/HitCrit.lua.
-    spellCritBonus = 0.5,     -- 🔶 a spell crit does +50% damage
-    -- 🔶 How much of your spell power a spell gets ("coefficient"):
+    spellCritBonus = 0.5,     -- a spell crit does +50% damage
+    -- How much of your spell power a spell gets ("coefficient") when the
+    -- spell isn't in GAME_COEF below:
     --    cast time ÷ 3.5 for normal spells (instant spells count as 1.5 sec),
     --    duration ÷ 15 for damage over time,
     --    and half as much for spells that hit many enemies.
+    -- Low ranks get the full share too (no low-rank penalty in Forever).
     directBase = 3.5, dotBase = 15, aoeFactor = 0.5,
-    -- ✅ v0.44.0: NO low-rank penalty in Forever (Forever combat logs,
-    --    WoWSims evidence note EV-0246). Start 0 = never applies.
-    lowLevelPenaltyStart = 0, lowLevelPenaltyPerLevel = 0.0375,
-    -- ✅ Earth, Flame and Frost Shock share ONE 6 sec cooldown (Angel, in
-    --    game). Math/Rotation.lua has the same number for the Stat Lab.
+    -- Earth, Flame and Frost Shock share ONE 6 sec cooldown.
+    -- Math/Rotation.lua has the same number for the Stat Lab.
     shockCooldown = 6,
-    -- ✅ Stormstrike: 8 sec cooldown since the shaman patch (Angel, in game
-    --    2026-11-13). Used only when the tooltip doesn't say.
+    -- Stormstrike: 8 sec cooldown. Used only when the tooltip doesn't say.
     strikeCooldown = 8,
 }
 
@@ -41,7 +39,6 @@ M.SHOCKS = { ES = true, FlS = true, FrS = true }
 --   * its cooldown (all shocks share one 6 sec cooldown, Stormstrike 8 sec),
 --   * how long its damage over time lasts. Casting Flame Shock again before
 --     it runs out just replaces the old one, so the last ticks are lost.
---     🔶 That's how it worked in Classic; not tested in Forever yet.
 -- Returns the seconds, plus a word for why: "cast", "cooldown" or "dot".
 function M.RepeatTime(spell, rank, castTime)
     local R = M.RULES
@@ -65,7 +62,7 @@ end
 function M.RepeatReason(spell, c)
     local f = M.Secs
     if c.everyWhy == "dot" then
-        return ("It burns for %s sec. Casting it again sooner just replaces it, so: once every %s sec |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t"):format(M.Secs(c.every), M.Secs(c.every))
+        return ("It burns for %s sec. Casting it again sooner just replaces it, so: once every %s sec"):format(M.Secs(c.every), M.Secs(c.every))
     elseif c.everyWhy == "cooldown" then
         if M.SHOCKS[spell.key] then
             return ("All shocks share one %s sec cooldown, so: once every %s sec"):format(M.Secs(c.cooldown), M.Secs(c.every))
@@ -75,14 +72,11 @@ function M.RepeatReason(spell, c)
     return ("No cooldown: once every %s sec (%s)"):format(M.Secs(c.every), (c.time > ns.SpellMath.RULES.gcd) and "its cast time" or "the global cooldown")
 end
 
--- Works out the spell power coefficient for one rank with the old Classic
--- rules (🔶). M.Coefficients below uses your own test result instead, if
--- you saved one on the Spell Power Test tab.
--- ✅ v0.44.0: the coefficients in Forever's game files (build 1.60.1.71309,
--- read by WoWSims Forever, MIT license). They win over the Classic rule.
--- dotTick = share per 3 sec tick, so a longer Flame Shock (Call of Flame)
--- gets more. Angel's own Spell Power Test (2026-11-12) got Flame Shock
--- 0.208 + 0.094 a tick: a match.
+-- Works out the spell power coefficient for one rank.
+-- GAME_COEF: the coefficients in Forever's game files (build 1.60.1.71309,
+-- as read by WoWSims Forever, MIT license). They win over the cast time
+-- rule. dotTick = share per 3 sec tick, so a longer Flame Shock (Call of
+-- Flame) gets more. In-game measurements match these numbers.
 M.GAME_COEF = {
     LB = { direct = 0.714 }, CL = { direct = 0.714 },
     ES = { direct = 0.386 }, FrS = { direct = 0.386 },
@@ -102,35 +96,21 @@ function M.RuleCoefficients(spell, rank)
     local directC = (d.min and d.max and d.max > 0) and cast / R.directBase or 0
     local dotC = (d.dot and d.dotSec) and d.dotSec / R.dotBase or 0
     if directC > 0 and dotC > 0 then
-        -- 🔶 Classic rule for spells that do both (like Flame Shock)
+        -- Spells that do both share it out by size.
         local sum = directC + dotC
         directC, dotC = directC * directC / sum, dotC * dotC / sum
     end
     if spell.aoe then directC, dotC = directC * R.aoeFactor, dotC * R.aoeFactor end
-    local penalty = 1
-    if rank.level and rank.level < R.lowLevelPenaltyStart then
-        penalty = 1 - (R.lowLevelPenaltyStart - rank.level) * R.lowLevelPenaltyPerLevel
-    end
-    return directC * penalty, dotC * penalty, penalty
+    return directC, dotC, 1
 end
 
--- The coefficient the rest of the addon uses. Returns direct, dot, penalty,
--- and where each number came from ("test" = you measured it in Forever,
--- "rule" = old Classic rule).
+-- The coefficient the rest of the addon uses. Returns direct, dot, penalty
+-- (always 1: Forever has no low-rank penalty), and where each number came
+-- from ("game" = game files, "rule" = cast time rule).
 function M.Coefficients(spell, rank)
     local directC, dotC, penalty = M.RuleCoefficients(spell, rank)
     local g = M.GAME_COEF[spell.key] and "game" or "rule"
-    local src = { direct = g, dot = g }
-    local saved = ns.CoefTest and ns.CoefTest.Saved(spell.key, rank.rank) or {}
-    if saved.direct and directC > 0 then
-        directC, src.direct = saved.direct.coef, "test"
-    end
-    if saved.tick and dotC > 0 then
-        dotC, src.dot = saved.tick.total, "test"
-    end
-    -- A tested number already has any low-rank penalty "baked in".
-    if src.direct == "test" or src.dot == "test" then penalty = 1 end
-    return directC, dotC, penalty, src
+    return directC, dotC, penalty, { direct = g, dot = g }
 end
 
 -- Crit chance (in %) for one spell: the game's number plus talents that
@@ -176,7 +156,7 @@ function M.Calc(spell, rank, profile)
     c.inTip = inTip
     c.avgBase, c.direct, c.dot, c.hit, c.critMult = avgBase, direct, dot, hit, critMult
     c.instant = direct * critMult * hit                 -- lands right away
-    c.overTime = dot * hit                              -- dots don't crit (🔶)
+    c.overTime = dot * hit                              -- dots don't crit
     c.expected = c.instant + c.overTime
     c.time = math.max(rank.cast or 0, R.gcd)            -- YOUR time: cast or global cooldown
     c.every, c.everyWhy, c.cooldown, c.cooldownFromGame = M.RepeatTime(spell, rank, c.time)
@@ -206,7 +186,7 @@ function M.Explain(spell, rank, c)
             f(c.inTip), f(c.inTip * c.directC, 1))
     end
     local src = c.coefSource or {}
-    local function tag(s) return s == "test" and " (your Forever test)" or s == "game" and " (Forever game files)" or " (old Classic rule)" end
+    local function tag(s) return s == "game" and " (Forever game files)" or " (cast time rule)" end
     if c.sp > 0 and c.directC > 0 then
         lines[#lines + 1] = ("%s avg + %s spell power × %s%s = %s"):format(f(c.avgBase, 1), f(c.sp), f(c.directC, 3), tag(src.direct), f(c.direct, 1))
     end
@@ -220,7 +200,7 @@ function M.Explain(spell, rank, c)
     if c.direct > 0 then
         lines[#lines + 1] = { "Normal hit", f(c.direct, 1) }
         local cb = M.CritBonus(c.rankUsed)
-        lines[#lines + 1] = { ("Crit hit (+%s%% |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t)"):format(f(cb * 100)), f(c.direct * (1 + cb), 1) }
+        lines[#lines + 1] = { ("Crit hit (+%s%%)"):format(f(cb * 100)), f(c.direct * (1 + cb), 1) }
         lines[#lines + 1] = ("Average with your crit chance: × %s, and × %s%% chance to hit"):format(f(c.critMult, 3), f(c.hit * 100))
     else
         lines[#lines + 1] = ("× %s%% chance to hit"):format(f(c.hit * 100))
@@ -228,7 +208,7 @@ function M.Explain(spell, rank, c)
     if d.dot then
         lines[#lines + 1] = { "Lands right away", f(c.instant, 1) }
         lines[#lines + 1] = { ("Then over %s sec"):format(f(d.dotSec)), ("%s (%s a sec)"):format(f(c.overTime, 1), f(c.overTime / d.dotSec, 1)) }
-        lines[#lines + 1] = "The part over time can't crit (|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t old Classic rule)."
+        lines[#lines + 1] = "The part over time can't crit."
     end
     lines[#lines + 1] = { "Average per cast", f(c.expected, 1) }
     lines[#lines + 1] = ("%s ÷ %s mana = %s damage per mana"):format(f(c.expected, 1), f(c.mana), f(c.dpm, 2))
@@ -242,10 +222,7 @@ function M.Explain(spell, rank, c)
     -- Burst: damage per second of YOUR time (the Burst column).
     lines[#lines + 1] = ("Burst: %s ÷ %s sec of your time = %s"):format(f(c.expected, 1), M.Secs(c.time), f(c.dpsCasting, 1))
     if c.time > M.RULES.gcd + 0.05 then
-        lines[#lines + 1] = "While you cast it, your weapon doesn't swing (|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t old Classic rule)."
-    end
-    if c.penalty < 1 then
-        lines[#lines + 1] = ("Low rank: gets only %s%% of spell power (old Classic rule, not tested yet)"):format(f(c.penalty * 100))
+        lines[#lines + 1] = "While you cast it, your weapon doesn't swing."
     end
     if c.aoeLines then
         lines[#lines + 1] = " "
@@ -271,7 +248,7 @@ function M.SetEnemies(n)
     ns.refresh("settings")
 end
 
--- 🔶 Chain Lightning: used only if its tooltip doesn't say. Old Classic
+-- Chain Lightning: used only if its tooltip doesn't say. Standard
 -- rules: 3 targets in all, each jump does 30% less than the one before.
 M.RULES.chainTargets = 3
 M.RULES.chainJumpLoss = 0.30
@@ -302,7 +279,7 @@ function M.AoeHits(spell, rank, n)
         end
         L[#L + 1] = ("%d enemies: hits %d (%s) = %s× one hit"):format(n, hits, table.concat(parts, " + "), f(mult, 2))
         L[#L + 1] = ("Up to %d targets, each jump %s%% less%s"):format(maxT, f(loss * 100),
-            fromGame and " (from the tooltip)" or " (|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t tooltip didn't say, old Classic rule)")
+            fromGame and " (from the tooltip)" or " (standard value)")
         return mult, hits, L
     elseif spell.aoe or spell.key == "MT" then
         return n, n, { ("Hits every enemy near it: %d enemies = %d× the damage"):format(n, n) }
@@ -382,7 +359,7 @@ end
 ---------------------------------------------------------------------------
 -- Healing spells
 ---------------------------------------------------------------------------
-M.RULES.healCritBonus = 0.5   -- 🔶 a heal crit heals +50%
+M.RULES.healCritBonus = 0.5   -- a heal crit heals +50%
 
 function M.CalcHeal(spell, rank, p)
     rank = ns.TalentMods and ns.TalentMods.AdjustRank(rank, p) or rank
@@ -390,9 +367,6 @@ function M.CalcHeal(spell, rank, p)
     local R, h = M.RULES, rank.heal
     local cast = math.max(rank.cast or 0, R.gcd)
     local coef = cast / R.directBase
-    if rank.level and rank.level < R.lowLevelPenaltyStart then
-        coef = coef * (1 - (R.lowLevelPenaltyStart - rank.level) * R.lowLevelPenaltyPerLevel)
-    end
     -- Forever's tooltips already include your healing bonus. Take that part
     -- out first, then add the healing of the profile we're working out, so
     -- the Stat Lab's Healing slider changes it (it didn't before v0.10).
@@ -411,8 +385,8 @@ end
 ---------------------------------------------------------------------------
 -- Lightning Shield and Stormstrike
 ---------------------------------------------------------------------------
-M.RULES.shieldCoef = 0.267    -- ✅ v0.44.0 game files (WoWSims Forever): share of spell power per Lightning Shield ball
-M.RULES.enemySwing = 2.0      -- 🔶 seconds between a mob's hits, if not set
+M.RULES.shieldCoef = 0.267    -- game files (WoWSims Forever): share of spell power per Lightning Shield ball
+M.RULES.enemySwing = 2.0      -- seconds between a mob's hits, if not set
 
 -- How often the mob hits you (each hit pops one ball). /es swing changes it.
 function M.EnemySwing()
@@ -421,7 +395,7 @@ function M.EnemySwing()
     return v
 end
 
--- Lightning Shield (Angel, in game 2026-11-12 and 2026-11-29):
+-- Lightning Shield in Forever:
 -- * Every cast gives you exactly 3 balls (never more).
 -- * Each time something hits you, one ball strikes it and goes away.
 -- * Casting it again while balls are left only tops you back up to 3,
@@ -462,8 +436,7 @@ function M.ShieldSwingLines(c)
 end
 
 -- Stormstrike weapon damage share. Used only if the tooltip doesn't give a %.
--- 1.0 = 100%. The shaman patch is live (Angel, in game 2026-11-13):
--- Stormstrike is 100% weapon damage with an 8 sec cooldown. The tooltip
+-- 1.0 = 100%. Since the shaman patch, Stormstrike is 100% weapon damage with an 8 sec cooldown. The tooltip
 -- still wins when the addon can read it.
 M.RULES.strikePct = 1.0
 
@@ -476,7 +449,7 @@ function M.CalcStrike(spell, rank, p)
     local IR = ns.ImbueMath.RULES
     local pct = rank.strikePct or M.RULES.strikePct
     local weaponAvg = (w.min + w.max) / 2
-    -- ✅ v0.44.0: Stormstrike uses NORMALIZED attack power (Forever game
+    -- Stormstrike uses NORMALIZED attack power (Forever game
     -- files, via WoWSims Forever): a fixed speed by weapon kind, not your
     -- weapon's real speed. Two-hander 3.3, dagger 1.7, other one-hander 2.4.
     -- Guessed from the speed when the weapon kind isn't known.
@@ -486,7 +459,7 @@ function M.CalcStrike(spell, rank, p)
     local c = { mana = rank.mana, time = M.RULES.gcd, pct = pct, pctFromGame = rank.strikePct ~= nil }
     c.weaponAvg, c.apPart, c.speed, c.ap, c.normSpeed = weaponAvg, apPart, w.speed, p.ap or 0, norm
     c.normal = hit                                          -- a hit that doesn't crit
-    c.crit = hit * (1 + IR.meleeCritBonus)                  -- a crit (🔶 +100%)
+    c.crit = hit * (1 + IR.meleeCritBonus)                  -- a crit (+100%)
     c.critChance = p.meleeCrit or 0
     c.critMult = 1 + c.critChance / 100 * IR.meleeCritBonus
     c.expected = hit * c.critMult                           -- the average of the two

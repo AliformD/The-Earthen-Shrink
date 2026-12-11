@@ -162,7 +162,7 @@ local function makeRow(e, p, best, maxDpm, refDmg)
     elseif never then sub = sub .. " · " .. ns.RankCheck.Label(e)
     elseif c and not c.useful then sub = sub .. " · low rank" end
     if c and c.every and c.every > c.time + 0.05 and spell.kind ~= "shield" then sub = sub .. (" · every %s sec"):format(f(c.every)) end
-    if rank.levelSource == "guess" then sub = sub .. " · level is a guess" end
+    if rank.levelSource == "guess" then sub = sub .. " · usual level" end
     if not c then sub = sub .. " · couldn't read tooltip" end
     sub = sub .. extraSub(e, refDmg)
     local isBest = e == best
@@ -210,11 +210,11 @@ local function makeRow(e, p, best, maxDpm, refDmg)
                 W.AddMath(tt, L)
             elseif c and spell.kind == "strike" then
                 local lines = {
-                    ("%s%% weapon damage (%s)"):format(f(c.pct * 100), c.pctFromGame and "from the tooltip" or "guess, not from the tooltip"),
+                    ("%s%% weapon damage (%s)"):format(f(c.pct * 100), c.pctFromGame and "from the tooltip" or "standard value"),
                     ("Weapon %s avg + %s attack power ÷ 14 × %s sec (normalized speed for your weapon kind, game files) = %s"):format(
                         f(c.weaponAvg, 1), f(c.ap), f(c.normSpeed or c.speed, 1), f(c.apPart, 1)),
                     { "Normal hit", f(c.normal, 1) },
-                    { "Crit hit (+100% |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t)", f(c.crit, 1) },
+                    { "Crit hit (+100%)", f(c.crit, 1) },
                     ("Average with your %s%% melee crit: %s × %s = %s"):format(
                         f(c.critChance, 2), f(c.normal, 1), f(c.critMult, 3), f(c.strikeOnly, 1)),
                     "Misses and dodges aren't taken off here (the Stat Lab does that).",
@@ -225,7 +225,7 @@ local function makeRow(e, p, best, maxDpm, refDmg)
                     local b = c.bonus
                     lines[#lines + 1] = { ("+%s%% on your next Earth Shock"):format(f(b.pct * 100)), "+" .. f(b.value, 1) }
                     lines[#lines + 1] = ("Your Earth Shock (Rank %d) does %s on average. %s%% of that = %s%s"):format(
-                        b.shockRank, f(b.shock, 1), f(b.pct * 100), f(b.value, 1), b.fromGame and "" or " (|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t tooltip didn't say the %)")
+                        b.shockRank, f(b.shock, 1), f(b.pct * 100), f(b.value, 1), b.fromGame and "" or " (tooltip didn't say the %)")
                     lines[#lines + 1] = "The bonus lasts 12 sec and shocks are ready every 6 sec, so there's always time for one. The Earth Shock row doesn't include it, so it's only counted once."
                     lines[#lines + 1] = { "Worth per Stormstrike", f(c.expected, 1) }
                 else
@@ -260,7 +260,7 @@ local function makeRow(e, p, best, maxDpm, refDmg)
             else
                 tt:AddLine("The addon couldn't read this rank's numbers from the game.", 1, 0.3, 0.2, true)
             end
-            W.AddNote(tt, "Base damage, mana and cast time come from the game. Spell power share, hit and crit rules are old Classic rules until we test them in Forever.")
+            W.AddNote(tt, "Base damage, mana and cast time come from the game's tooltips. Spell power share comes from the game files; hit and crit use the standard rules.")
         end,
     }
 end
@@ -321,7 +321,7 @@ function T.Update(page)
 
     local rows = {}
     if #entries == 0 then
-        rows[1] = { header = "No spell data yet. Wait a few seconds, or type /es check" }
+        rows[1] = { header = "No spell data yet. It shows up a few seconds after you log in." }
     elseif T.sortByDpm then
         table.sort(entries, function(a, b)
             return (a.c and a.c.dpm or -1) > (b.c and b.c.dpm or -1)

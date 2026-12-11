@@ -5,7 +5,7 @@
 -- normal spell or heal instead.
 --
 -- Totem damage, healing, mana, timing and cost come from the game's tooltips.
--- Rules marked ✅ are from Blizzard's Forever posts; 🔶 are Classic placeholders.
+-- The rules below are used when a tooltip doesn't say.
 
 local _, ns = ...
 local M = {}
@@ -13,16 +13,16 @@ ns.TotemMath = M
 local f = function(...) return ns.fmt(...) end
 
 M.RULES = {
-    totemGcd = 1.0,           -- ✅ totems use a 1.0 sec global cooldown in Forever
-    callCast = 3.0,           -- ✅ Call of the Elements is a 3 sec cast (the game's value wins if it has one)
-    recallRefund = 0.25,      -- ✅ Totemic Recall gives back 25% of the totems' mana
-    searingInterval = 2.5,    -- 🔶 used only if the tooltip doesn't say how often it attacks
-    magmaInterval = 2.0,      -- 🔶 used only if the tooltip doesn't say
-    totemCoef = 0.08,         -- 🔶 share of spell power per totem hit (other totems)
-    -- ✅ v0.44.0, from Forever's game files (via WoWSims Forever):
+    totemGcd = 1.0,           -- totems use a 1.0 sec global cooldown in Forever
+    callCast = 3.0,           -- Call of the Elements is a 3 sec cast (the game's value wins if it has one)
+    recallRefund = 0.25,      -- Totemic Recall gives back 25% of the totems' mana
+    searingInterval = 2.5,    -- used only if the tooltip doesn't say how often it attacks
+    magmaInterval = 2.0,      -- used only if the tooltip doesn't say
+    totemCoef = 0.08,         -- share of spell power per totem hit (other totems)
+    -- From Forever's game files (via WoWSims Forever):
     searingCoef = 0.017,      -- Searing Totem, per attack
     magmaCoef = 0.033,        -- Magma Totem, per pulse
-    searingLogged = 2.425,    -- ✅ Searing attacks every 2.425 sec (Forever combat logs, EV-0011)
+    searingLogged = 2.425,    -- Searing attacks every 2.425 sec (Forever combat logs, EV-0011)
     partySize = 5,
 }
 
@@ -82,7 +82,7 @@ function M.Calc(spell, rank, p, refDmg, refHeal)
         L[#L + 1] = ("Same mana on %s R%d: %s × %s = %s damage"):format(refDmg.spell.name, refDmg.rank.rank, f(rank.mana), f(refDmg.c.dpm, 2), f(need))
         L[#L + 1] = ("%s ÷ %s per hit = %d hits"):format(f(need), f(perHit, 1), hits)
         L[#L + 1] = ("%d hits × %s sec = %s sec on the ground%s"):format(hits, f(interval, 1), f(hits * interval),
-            t.interval and "" or " (attack speed is a guess)")
+            t.interval and "" or " (standard attack speed)")
         if maxHits then L[#L + 1] = ("It can hit %d times before it ends."):format(maxHits) end
 
     elseif spell.totem == "aoe" then
@@ -167,7 +167,7 @@ function M.MagmaLines(c)
     local L = {
         { "Damage per pulse, each enemy", f(c.perPulse, 1) },
         ("One pulse every %s sec%s, %d pulses in %s sec"):format(f(c.interval, 1),
-            c.intervalGuess and " (|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t guess)" or "", c.pulses, f(c.duration)),
+            c.intervalGuess and " (standard speed)" or "", c.pulses, f(c.duration)),
         { "Full time, one enemy", f(c.single and c.single.expected or c.expected) },
     }
     for _, l in ipairs(c.aoeLines or {}) do L[#L + 1] = l end

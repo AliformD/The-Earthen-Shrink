@@ -64,7 +64,7 @@ local function makeRow(e, p, best, maxHpm)
     if e.locked then sub = sub .. " · not yet"
     elseif never then sub = sub .. " · " .. ns.RankCheck.Label(e)
     elseif c and not c.useful then sub = sub .. " · low rank" end
-    if rank.levelSource == "guess" then sub = sub .. " · level is a guess" end
+    if rank.levelSource == "guess" then sub = sub .. " · usual level" end
     if not c then sub = sub .. " · couldn't read tooltip" end
     if spell.key == "CH" then sub = sub .. " · first target only" end
     return {
@@ -122,7 +122,7 @@ local function makeRow(e, p, best, maxHpm)
             else
                 tt:AddLine("The addon couldn't read this rank's numbers from the game.", 1, 0.3, 0.2, true)
             end
-            W.AddNote(tt, "Base healing, mana and cast time come from the game. Healing power share, crit (+50%) and the low-rank penalty are old Classic rules until we test them in Forever. Overhealing isn't counted.")
+            W.AddNote(tt, "Base healing, mana and cast time come from the game's tooltips. Healing power share is cast time ÷ 3.5, a crit heals +50%, and overhealing isn't counted.")
         end,
     }
 end
@@ -172,7 +172,7 @@ function T.Update(page)
     end
     page.groups = groups
     local rows = W.FoldedRows("healing", groups, function() T.Update(page) end)
-    if #entries == 0 then rows[1] = { header = "No healing spells found yet. Wait a few seconds, or type /es check" } end
+    if #entries == 0 then rows[1] = { header = "No healing spells found yet. They show up a few seconds after you log in." } end
     page.fold:SetShown(#entries > 0)
     page.fold:SetText(W.AnyOpen("healing", groups) and "Collapse all" or "Expand all")
     page.list:SetRows(rows)

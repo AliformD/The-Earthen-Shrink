@@ -1,6 +1,6 @@
 -- The Earthen Shrink: "never worth casting" ranks
 --
--- Angel's idea (2026-11-29): when you learn a new rank, some of your OLD
+-- When you learn a new rank, some of your OLD
 -- ranks have no upside left. A rank still has a reason to exist if it has
 -- at least ONE of these:
 --   * more per cast (damage, healing, or what the buff gives),
@@ -92,7 +92,7 @@ end
 ---------------------------------------------------------------------------
 -- Elemental Focus (Clearcasting)
 ---------------------------------------------------------------------------
--- Elemental Focus (Angel's Forever talent): a damage spell has a 10%
+-- Elemental Focus (Elemental talent): a damage spell has a 10%
 -- chance to make your NEXT damage spell free. The chance is per cast, not
 -- per mana, so a cheap rank is a cheap "lottery ticket": cast it, and if
 -- Clearcasting comes up, spend it on a big spell like Chain Lightning.

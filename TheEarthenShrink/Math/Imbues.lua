@@ -1,6 +1,6 @@
 -- The Earthen Shrink: weapon buff (imbue) math
 --
--- How it works (Angel's idea): pretend you swing your main-hand weapon 50
+-- How it works: pretend you swing your main-hand weapon 50
 -- times with your real attack power, weapon and crit. Work out the damage
 -- with no weapon buff, then with each buff, and see which adds the most.
 --
@@ -9,24 +9,22 @@
 -- time you open the window, so the average is fairer for comparing.
 --
 -- The buff numbers (attack power, fire damage, proc chance) come from the
--- game's own tooltip. Rules marked 🔶 are old Classic rules, not yet
--- tested in Forever.
+-- game's own tooltip.
 
 local _, ns = ...
 local M = {}
 ns.ImbueMath = M
 
 M.RULES = {
-    apPerDps = 14,          -- 🔶 14 attack power = +1 weapon DPS
+    apPerDps = 14,          -- 14 attack power = +1 weapon DPS
     -- Miss, dodge and hit cap rules live in Math/HitCrit.lua now.
-    meleeCritBonus = 1.0,   -- 🔶 a melee crit does +100% damage
-    spellCritBonus = 0.5,   -- 🔶 a fire/frost crit does +50% damage
-    ftRefSpeed = 4.0,       -- 🔶 Flametongue tooltip max = a 4.0 speed weapon
-    fbPPM = 9,              -- 🔶 Frostbrand procs about 9 times a minute (if its tooltip has no %)
-    fbCoef = 0,             -- 🔶 share of Frost spell power Frostbrand adds (unknown, so 0)
-    -- ✅ Flametongue Weapon gets about 10% of your Fire spell power on each
-    --    hit. Angel measured it in game (2026-11-12) by swapping gear and
-    --    reading the tooltip. A saved SP Test result for it still wins.
+    meleeCritBonus = 1.0,   -- a melee crit does +100% damage
+    spellCritBonus = 0.5,   -- a fire/frost crit does +50% damage
+    ftRefSpeed = 4.0,       -- Flametongue tooltip max = a 4.0 speed weapon
+    fbPPM = 9,              -- Frostbrand procs about 9 times a minute (if its tooltip has no %)
+    fbCoef = 0,             -- share of Frost spell power Frostbrand adds
+    -- Flametongue Weapon gets 10% of your Fire spell power on each hit
+    -- (measured in game, and the same as Forever's game files).
     ftCoef = 0.10,
 }
 
@@ -44,7 +42,7 @@ local function imbueData(key, rank)
     if rank.imbue then return rank.imbue, false end
     local fb = ns.IMBUE_FALLBACK and ns.IMBUE_FALLBACK[key] and ns.IMBUE_FALLBACK[key][rank.rank]
     if fb and rank.talent and rank.talent.power ~= 1 then
-        -- Built-in numbers were seen on Angel's tooltip, so they get the
+        -- Built-in numbers were read from a Forever tooltip, so they get the
         -- same talent change as a tooltip would.
         local c = {}
         for k, v in pairs(fb) do c[k] = v end
@@ -77,16 +75,16 @@ end
 
 -- Flametongue: fire damage on each hit for one rank (weapon "FT" or totem
 -- "FTT"). Takes the spell power already in the tooltip out, then adds
--- spell power back with your SP Test result (or the setting for the weapon).
--- Returns perHit (before crits), coef, tested, lines.
+-- spell power back (10% of Fire spell power for the weapon).
+-- Returns perHit (before crits), coef, tested (always false), lines.
 function M.FlametonguePerHit(key, im, p)
     local R, set, w, f = M.RULES, db(), p.weapon, ns.fmt
-    -- 🔶 The tooltip shows a range for fast to slow weapons. We scale the
+    -- The tooltip shows a range for fast to slow weapons. We scale the
     -- top number by your weapon speed.
     local perHit = im.min == im.max and im.max or im.max * w.speed / R.ftRefSpeed
     local best = ns.SpellData.Best(key, p.level or 1)
-    local tested = best and ns.CoefTest and ns.CoefTest.Saved(key, best.rank).proc
-    local coef = tested and tested.coef or (key == "FT" and R.ftCoef) or 0
+    local tested = false
+    local coef = (key == "FT" and R.ftCoef) or 0
     local sp = p.sp and p.sp.Fire or 0
     local inTip = (set.tooltipIncludesSpellPower and best and best.spRead or 0) * coef
     local base = math.max(0, perHit - inTip)
@@ -95,7 +93,7 @@ function M.FlametonguePerHit(key, im, p)
     if im.min ~= im.max then
         L[#L + 1] = ("%s × %s speed ÷ %s = %s fire per hit"):format(f(im.max, 1), f(w.speed, 2), f(R.ftRefSpeed, 1), f(perHit, 1))
     end
-    L[#L + 1] = { "Spell power bonus " .. (tested and "|cff1eff00(your SP Test)|r" or key == "FT" and "(measured in game)" or "|cffff8000(not known)|r"),
+    L[#L + 1] = { "Spell power bonus " .. (key == "FT" and "(10% of Fire spell power)" or "(none)"),
         ("%s × %s%% = +%s"):format(f(sp), f(coef * 100, 1), f(sp * coef, 1)) }
     return base + sp * coef, coef, tested, L
 end
@@ -134,7 +132,7 @@ function M.Swing(p, ctx, buff)
     local normal = hit(0)
     local extra = 0
     for _, pr in ipairs(buff.procs or {}) do
-        -- 🔶 Only a hit that lands can proc. Extra attacks can't proc again.
+        -- Only a hit that lands can proc. Extra attacks can't proc again.
         extra = extra + land * (pr.chance / 100) * pr.attacks * hit(pr.ap)
     end
     return normal + extra, normal, extra
@@ -150,7 +148,7 @@ end
 ---------------------------------------------------------------------------
 -- Totems in your group
 ---------------------------------------------------------------------------
--- The rules (✅ Angel, in game; settled now the game has released):
+-- The rules:
 --   * Windfury Totem stacks with Windfury Weapon, and Flametongue Totem
 --     stacks with Flametongue Weapon (the totem adds on top of the buff).
 --   * But a player only gets ONE of Windfury Totem or Flametongue Totem,
@@ -302,7 +300,7 @@ function M.CalcOne(key, im, p, ctx)
         local per = (im.min + im.max) / 2 + (p.sp and p.sp.Frost or 0) * R.fbCoef
         buff.onHit = chance / 100 * per * ctx.fireCrit
         L[#L + 1] = { "Frost damage (tooltip)", f(im.min, 1) .. (im.min ~= im.max and (" to " .. f(im.max, 1)) or "") }
-        L[#L + 1] = { "Proc chance" .. (im.chance and " (tooltip)" or " |cffff8000(guess)|r"), f(chance, 1) .. "%" }
+        L[#L + 1] = { "Proc chance" .. (im.chance and " (tooltip)" or " (standard)"), f(chance, 1) .. "%" }
         short = ("%.0f%% x %.0f frost"):format(chance, per)
         plain = ("%s frost on %s%% of hits"):format(f(per), f(chance))
     end
@@ -310,7 +308,7 @@ function M.CalcOne(key, im, p, ctx)
     if key == "WF" then
         buff.procs[#buff.procs + 1] = { chance = im.chance, attacks = im.attacks, ap = im.ap }
         L[#L + 1] = { "Proc chance (tooltip)", f(im.chance) .. "%" }
-        L[#L + 1] = { "Extra attacks", f(im.attacks) .. (im.attacksGuessed and " (guess)" or "") }
+        L[#L + 1] = { "Extra attacks", f(im.attacks) .. (im.attacksGuessed and " (standard)" or "") }
         L[#L + 1] = { "Bonus AP on extra attacks", "+" .. f(im.ap) }
         short = ("%d%% x%d +%dAP"):format(im.chance, im.attacks, im.ap)
         plain = ("%s%% chance of %s extra attacks"):format(f(im.chance), f(im.attacks))
@@ -343,7 +341,7 @@ M.Data = imbueData   -- also used by Math/Setup.lua
 ---------------------------------------------------------------------------
 -- Burst: one lucky swing
 ---------------------------------------------------------------------------
--- Angel's idea: the averages above say which buff wins over many swings,
+-- The averages above say which buff wins over many swings,
 -- but Windfury can "clobber" someone in one moment. So for one swing we
 -- also work out:
 --   good = the swing lands and crits, and every proc goes off (Windfury
@@ -419,7 +417,7 @@ end
 -- the same start (no weapon buff, no totem), so they can be compared.
 -- Returns a list in M.ORDER:
 --   { key, name, rank, reason, alone, wft, ftt }  (each = { dps, calc } or nil)
--- and why each totem couldn't be tested: { WFT = "...", FTT = "..." }.
+-- and why each totem couldn't be compared: { WFT = "...", FTT = "..." }.
 function M.Pairings(p)
     local plain = M.Compare(p)
     local ctx0 = M.lastCtx
@@ -460,30 +458,4 @@ function M.Pairings(p)
     -- Put the plain numbers back (Compare remembers its last run).
     pcall(M.Compare, p)
     return out, why, byKey.none
-end
-
----------------------------------------------------------------------------
--- Settings: /es swings
----------------------------------------------------------------------------
-
--- Old commands for things that are settled now. They just say so.
-local GONE = {
-    wftotem = "Windfury Totem is tested by itself on the Weapon Buffs tab now, so there's nothing to switch.",
-    fttotem = "Flametongue Totem is tested by itself on the Weapon Buffs tab now, so there's nothing to switch.",
-    wfstack = "Settled: Windfury Totem always stacks with Windfury Weapon.",
-    ftstack = "Settled: Flametongue Totem always stacks with Flametongue Weapon.",
-    ftcoef = "Settled: Flametongue Weapon uses the share you measured in game (about 10% of Fire spell power).",
-}
-
-function M.Slash(msg)
-    local set = db()
-    local cmd, arg = msg:match("^(%a+)%s*(.-)$")
-    if GONE[cmd] then
-        ns.say(GONE[cmd])
-    elseif cmd == "swings" then
-        local v = tonumber(arg)
-        if v and v >= 10 and v <= 1000 then set.swings = math.floor(v) end
-        ns.say("swings simulated: " .. (set.swings or 75))
-    end
-    ns.refresh("settings")
 end

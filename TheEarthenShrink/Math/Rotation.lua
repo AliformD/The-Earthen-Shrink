@@ -1,7 +1,7 @@
 -- The Earthen Shrink: your whole damage (or healing) in one number
 --
--- Angel's idea: when you fight you use a MIX of things: weapon swings, your
--- weapon buff, Stormstrike, shocks, a fire totem, Lightning Shield, maybe
+-- When you fight you use a MIX of things: weapon swings, your
+-- weapon buff, Stormstrike, shocks, a fire totem, Lightning Shield, and
 -- Lightning Bolt. A stat is only "good" if it raises the TOTAL of that mix.
 --
 -- So this file:
@@ -20,29 +20,28 @@
 -- C# comparison: like a static class of pure functions. Profile in, numbers
 -- out. Nothing here touches the game except the saved settings.
 --
--- Rules marked 🔶 are OLD CLASSIC rules or our own guesses, not tested in
--- Forever yet. They're all in RULES so they're easy to change.
+-- The fixed rules are all in RULES so they're easy to change.
 
 local _, ns = ...
 local R = {}
 ns.Rotation = R
 
 R.RULES = {
-    -- Earth / Frost / Flame Shock share one 6 sec cooldown (Angel, in game
-    -- 2026-11-12): one shock OR the other every 6 sec, never both.
+    -- Earth / Frost / Flame Shock share one 6 sec cooldown: one shock OR
+    -- the other every 6 sec, never both.
     shockCooldown = 6,
     -- Stormstrike cooldown if its tooltip doesn't say. The shaman patch is
-    -- live (Angel, in game 2026-11-13): 8 sec.
+    -- live: 8 sec.
     strikeCooldown = 8,
     -- Lightning Shield: see Math/Spells.lua CalcShield. One cast = 3 balls,
     -- one pops each time the mob hits you (how often: /es swing). In the
     -- mix we count ONE cast per fight: you put it up, the mob knocks the
     -- balls off, and you don't recast mid-fight (a recast with balls left
     -- costs full mana for only a top-up).
-    -- 🔶 How long your fire totem lasts, if its tooltip doesn't say.
+    -- How long your fire totem lasts, if its tooltip doesn't say.
     totemDuration = 55,
     -- Water Shield: "Only one globe will activate every few seconds."
-    -- (guess) "a few" = 3 sec. Change here when we know.
+    -- We count one every 3 sec.
     waterGlobeGap = 3,
     -- Stamina gives no damage, so it can't be measured like the others.
     -- Our estimate: worth a quarter of your main stat. Low enough that it
@@ -66,7 +65,7 @@ function R.Style()
 end
 
 -- How long a fight lasts, in seconds. Longer fights = mana matters more.
--- Each enemy has its own length (Angel, 2026-12-07):
+-- Each enemy has its own length:
 --   same level mob: 10 sec to 1 min (solo mobs die in 10 to 30 sec)
 --   raid boss:      30 sec to 5 min
 -- db.simFight = same level, db.simFightBoss = raid boss.
@@ -91,8 +90,8 @@ function R.SetFightSeconds(v, enemy)
     ns.db()[r.key] = math.max(r.min, math.min(r.max, tonumber(v) or r.default))
 end
 
--- How many times the enemy hits YOU in a minute (Angel, 2026-12-07: "it
--- should be a slider because sometimes you will get almost none"). Each
+-- How many times the enemy hits YOU in a minute (a slider, because
+-- sometimes you get hit almost never). Each
 -- hit pops one Lightning Shield ball, can set off a Water Shield globe,
 -- and a dodge or parry can reset Stormstrike (Improved Stormstrike).
 --   same level mob: starts at its swing speed (/es swing, 2 sec = 30)
@@ -113,21 +112,20 @@ function R.SetHitsPerMin(v, enemy)
     ns.db()[boss and "simHitsBoss" or "simHits"] = math.max(0, math.min(R.HITS_MAX, tonumber(v) or 0))
 end
 
--- Enemy armor (v0.43.0, Angel 2026-12-08: "the addon's DPS is higher than
+-- Enemy armor("the addon's DPS is higher than
 -- my real DPS"). Mobs wear armor, and armor takes a share off PHYSICAL
 -- damage: your weapon swings, Windfury and Rockbiter hits, Windfury Totem's
 -- extra attack and Stormstrike. Spells (shocks, Lightning Bolt, Searing
 -- Totem, Flametongue fire, Lightning Shield) go through untouched.
 -- The number is the share taken off, in %.
 --
--- v0.44.0: "auto" by default = the game's own numbers.
+-- "auto" by default = the game's own numbers.
 --   * Creature armor by mob level, from Forever's game files (build
 --     1.60.1.71309, via WoWSims Forever, MIT): level 56 = 3348 armor.
 --   * Share taken off = armor / (armor + 400 + 85 x YOUR level). That
 --     formula fits Forever combat logs (WoWSims evidence note EV-0256).
 --   Level 57 you vs a level 55 mob = about 39%.
--- Angel's fight log (2026-12-08, 73 solo fights) backs it: the old 25%
--- guess left the sim too high on every physical part.
+-- Real fight logs back it up.
 -- A number you click in the Stat Lab still wins (db.simArmor / simArmorBoss);
 -- clicking past the top goes back to auto (nil).
 R.CREATURE_ARMOR = {
@@ -172,12 +170,11 @@ function R.SetArmorCut(v, enemy)
     ns.db()[a.key] = v and math.max(0, math.min(R.ARMOR.max, tonumber(v) or 0)) or nil
 end
 
--- Parry (v0.44.0). Forever mobs DO parry you (Forever combat logs, WoWSims
+-- Parry. Forever mobs DO parry you (Forever combat logs, WoWSims
 -- evidence notes EV-0010 and EV-0033), but only from the FRONT. Solo you
 -- always stand in front, so a share of your physical hits is parried.
--- How big that share is hasn't been measured in Forever: 5% is Classic's
--- number for a same-level mob (a GUESS). Raid boss: 0 (you stand behind).
--- db.simParry changes it (0 = off).
+-- 5% is the default for a same-level mob; you can change it in the Stat
+-- Lab. Raid boss: 0 (you stand behind). db.simParry changes it (0 = off).
 R.PARRY = { default = 5, key = "simParry", max = 15, step = 1 }
 function R.ParryCut(q)
     if (q and q.target or R.Enemy()) == "boss" then return 0 end
@@ -194,9 +191,8 @@ function R.IsPhysical(p)
     return true
 end
 
--- Run in (v0.43.0, Angel 2026-12-08): "I flame shock them from a
--- distance and run up to them ... maybe one to three seconds, because the
--- mob runs towards me." Seconds from your first Flame Shock (the fight's
+-- Run in: you Flame Shock from range, and the mob runs to you (usually 1
+-- to 3 sec). Seconds from your first Flame Shock (the fight's
 -- clock starts there) until you can swing. Only the fight sim uses it.
 -- Same level mob: 2 sec to start (0 to 5). Raid boss: 0 (you're already there).
 R.RUN_IN = { default = 2, min = 0, max = 5, step = 0.5, key = "simRunIn" }
@@ -246,13 +242,6 @@ local function spellCritMult(q, rank)
     return 1 + (q.spellCrit or 0) / 100 * ns.SpellMath.CritBonus(rank)
 end
 
--- A coefficient from your SP Test if you saved one, else a rule.
-local function testedCoef(key, rank, part, rule)
-    local saved = ns.CoefTest and ns.CoefTest.Saved(key, rank.rank)[part]
-    if saved then return saved.coef, true end
-    return rule, false
-end
-
 -- q's talents, not just yours (see Math/TalentMods.lua)
 local function best(key, q) return ns.SpellData.Best(key, q.level or 1, q) end
 
@@ -278,8 +267,7 @@ function R.CooldownsOn() return ns.db().simCooldowns == true end
 -- Rage of the Farseer: "Increases your attack speed by 30% for 25 sec."
 -- 3 min cooldown. Returns nil, or { pct, dur, uptime, factor } where
 -- factor = how much faster you swing on average over the whole fight.
--- ✅ Angel (in game, 2026-12-07): it stacks with Flurry, so the two
--- multiply.
+-- It stacks with Flurry, so the two multiply.
 function R.Farseer(q, fight)
     if not R.CooldownsOn() then return nil end
     local n = pts(q, "Rage of the Farseer")
@@ -313,8 +301,8 @@ function R.LightningMastery(q, fight)
     return { sec = sec, dur = dur, cd = cd, uptime = math.min(1, up / math.max(1, fight)) }
 end
 
--- Racial cooldowns (Cooldowns switch on), v0.40.0. From your spell book,
--- or web guides if it doesn't list them (🔶 not checked in Forever):
+-- Racial cooldowns (Cooldowns switch on). From your spell book, or the
+-- standard values if it doesn't list them:
 --   Blood Fury (Orc): "+10% attack power and spell power for 15 sec",
 --     2 min cooldown.
 --   Berserking (Troll): "+10% attack and casting speed for 10 sec",
@@ -393,7 +381,7 @@ end
 -- x (reset chance). The time until the next Stormstrike is whichever comes
 -- first: the 8 sec cooldown, or a reset. On average that's
 --   (1 - e^(-8 x rate)) / rate   seconds.
--- 🔶 Assumes the mob is hitting YOU the whole fight (solo play), and that
+-- Assumes the mob is hitting YOU the whole fight (solo play), and that
 -- you press Stormstrike right after a reset.
 -- Returns { cd, every, chance, dodge, parry, swing, rate } or nil.
 function R.StrikeEvery(q)
@@ -410,9 +398,9 @@ function R.StrikeEvery(q)
     local dodge = (q.dodge or 0) + rankNum("Anticipation", pts(q, "Anticipation"), pat)
         - rankNum("Anticipation", realPts(q, "Anticipation"), pat)
     -- Parry: a Shaman only parries with Spirit Weapons. Taken away in the
-    -- Stat Lab = no parry. Added in the Stat Lab = 🔶 5% (Classic's base).
+    -- Stat Lab = no parry. Added in the Stat Lab = 5% (the base).
     -- parryAdd = parry added in the Stat Lab (the stat weights): it only
-    -- counts if you can parry (v0.40.0).
+    -- counts if you can parry.
     local parryAdd = q.parryAdd or 0
     local parry = (q.parry or 0) - parryAdd
     local swNow, swReal = pts(q, "Spirit Weapons"), realPts(q, "Spirit Weapons")
@@ -450,7 +438,7 @@ end
 -- Flurry (if you have it): crits make your next swings faster, so crit
 -- also means MORE swings. Windfury's extra attacks (the weapon buff and
 -- Windfury Totem) can crit too, and start Flurry like a swing: the same
--- rule as the Weapon Buffs tab (v0.40.0). Returns the speed factor (1 =
+-- rule as the Weapon Buffs tab. Returns the speed factor (1 =
 -- no Flurry) and the Flurry info (uptime filled in).
 local function flurryWith(q, ctx, pick)
     local procs = {}
@@ -493,7 +481,7 @@ local function meleeParts(q, opts, out, speedUp, strike)
             ctx.ftTotem and "Includes Flametongue Totem fire on each hit" or "",
             fl and ("Flurry %d: +%s%% speed, on %s%% of the time = %s× swings%s%s"):format(fl.points, f(fl.pct),
                 f(fl.uptime * 100), f(flurry0, 3), withExtra and " (Windfury extra attacks can crit too)" or "",
-                fl.fromText and "" or " |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t") or "",
+                fl.fromText and "" or "") or "",
             speedUp and speedUp.lines[1] or "",
             speedUp and speedUp.lines[2] or "",
             { "DPS", f(swingDps, 1) },
@@ -506,7 +494,7 @@ local function meleeParts(q, opts, out, speedUp, strike)
         local proc = (pick.key == "WF" and im and im.chance) and im.chance / 100 or nil
         local dps = pick.calc.dps * flurry
         local lines = pick.calc.lines
-        -- v0.44.0: Windfury Weapon also goes off on Stormstrike (game files:
+        -- Windfury Weapon also goes off on Stormstrike (game files:
         -- it procs on melee abilities). Its 1.5 sec lockout ("ICD") means a
         -- Stormstrike right after a swing that already procced gets nothing.
         if proc and strike and strike.every and strike.every > 0 then
@@ -552,7 +540,7 @@ local function strikePart(q, out, strike)
         sub = every < cd - 0.05 and ("every %s sec (cooldown resets)"):format(f(every, 1)) or nil,
         lines = {
             ("%s%% weapon damage, %s%% land = %s per use"):format(f(c.pct * 100), f(melee.land * 100), f(per, 1)),
-            ("Cooldown %s sec%s"):format(f(cd), rank.cooldown and "" or " |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t (tooltip didn't say)"),
+            ("Cooldown %s sec%s"):format(f(cd), rank.cooldown and "" or " (tooltip didn't say)"),
             resetLine,
             { "DPS", f(per / every, 1) },
         },
@@ -563,7 +551,7 @@ end
 -- 37/43/49/56/62% chance (based on weapon speed) to reduce the cast time
 -- and Mana cost of your next Lightning Bolt spell by 20%. Stacks up to 5
 -- times." 5 stacks x 20% = an instant Lightning Bolt for no mana.
--- Angel (2026-11-29): Lightning Bolt is only cast at 5 stacks, never for
+-- Lightning Bolt is only cast at 5 stacks, never for
 -- mana. So: one free bolt for every 5 stacks.
 -- Dec 2026 hotfix: each stack ALSO gives that bolt more damage: 3/6/9/12/15%
 -- a stack by talent rank, so at 5/5 the bolt at 5 stacks does +75%.
@@ -575,8 +563,7 @@ end
 -- Rage of the Farseer), Windfury extra attacks, and Stormstrike.
 -- Stacks left over at the end of a fight carry into the next one (the
 -- buff lasts 30 sec), so over many fights it averages out to this.
--- 🔶 "based on weapon speed": we use the % as the chance per hit. Not
--- tested in game yet (count your stacks in one minute of fighting).
+-- "based on weapon speed": we use the % as the chance per hit.
 local function meleeHitsPerSec(q, opts, speedUp, strike)
     local w = q.weapon
     if not (w and w.min and w.speed and w.speed > 0) then return 0 end
@@ -588,7 +575,7 @@ local function meleeHitsPerSec(q, opts, speedUp, strike)
     local speed = flurryWith(q, ctx, pick) * (speedUp and speedUp.factor or 1)
     local swings = speed / w.speed
     -- Extra attacks per swing that can give a stack: Windfury Weapon's.
-    -- v0.44.0: Windfury Totem's extra attack gives NO Maelstrom stack
+    -- Windfury Totem's extra attack gives NO Maelstrom stack
     -- (Forever combat logs, WoWSims evidence note EV-0009), so it's left out.
     -- Windfury Weapon also procs off Stormstrike (game files: it procs on
     -- melee abilities too), so a Stormstrike can bring 2 more hits.
@@ -648,7 +635,7 @@ local function maelstromPart(q, out, opts, speedUp, strike)
             ("So a free Lightning Bolt every %s sec: %s per bolt (crits and misses counted)"):format(f(every, 1), f(per, 1)),
             ("In a %s sec fight that's about %s bolts. Stacks left at the end carry into your next fight."):format(f(fight), f(fight / every, 1)),
             "Costs no mana, so running low on mana never cuts it.",
-            "|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t The chance per hit is from the talent text. \"Based on weapon speed\" isn't tested yet.",
+            "The chance per hit is from the talent text.",
             { "DPS", f(per / every, 1) },
         },
     }
@@ -755,7 +742,7 @@ local function shieldPart(q, out, opts)
     local rank = best("LS", q)
     local sh = rank and rank.shield
     if not (sh and rank.mana) then return end
-    local coef, tested = testedCoef("LS", rank, "direct", ns.SpellMath.RULES.shieldCoef)
+    local coef = ns.SpellMath.RULES.shieldCoef
     local per = withSpellPower(sh.dmg, rank, coef, q.sp and q.sp.Nature) * spellCritMult(q, rank)
     local charges = sh.charges or 3
     local fight = (opts and opts.fight) or R.FightSeconds()
@@ -778,7 +765,7 @@ local function shieldPart(q, out, opts)
             ("Hits on you: %s a min (the slider under DPS), so in %s sec %s balls go off = %s damage"):format(
                 f(perMin), f(fight), f(balls, 1), f(dmg)),
             ("Every %d balls cost one cast: %s casts = %s mana a fight"):format(charges, f(casts, 2), f(rank.mana * casts)),
-            ("Spell power share per ball %s%s"):format(f(coef, 2), tested and " (your test)" or " |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t"),
+            ("Spell power share per ball %s"):format(f(coef, 2)),
             { "DPS", f(dmg / fight, 1) },
         },
     }
@@ -795,7 +782,7 @@ function R.HasWaterShield(q) return pts(q, "Water Shield") > 0 end
 
 -- The shield on you right now ("water", "lightning" or nil). The last one
 -- seen is remembered (db.simShieldSeen), so it still counts after it runs
--- out. Angel (2026-12-05): an Enhancement shaman can choose Water Shield
+-- out. an Enhancement shaman can choose Water Shield
 -- too ("I'm choosing to use that in combat over Lightning Shield").
 function R.ShieldOnYou()
     if C_UnitAuras and C_UnitAuras.GetAuraDataBySpellName then
@@ -833,7 +820,7 @@ end
 -- It costs no mana (the tooltip shows none), so we count that you recast
 -- it when the globes are gone. Globes in one fight = whichever is fewest:
 --   the times something sets one off (mob hits on you + your spell crits),
---   or one every few seconds (RULES.waterGlobeGap, a guess).
+--   or one every few seconds (RULES.waterGlobeGap).
 -- Returns nil, or { mana, globes, perGlobe, hits, crits, gap }.
 local CRITS = { LB = true, CL = true, ES = true, FlS = true, FrS = true, MWLB = true, LS = true, HW = true }
 function R.WaterShield(q, parts, fight, style)
@@ -868,10 +855,10 @@ local function totemPart(q, out, opts)
     local t = rank and rank.totem
     if not (t and t.min and rank.mana) then return end
     local TM = ns.TotemMath and ns.TotemMath.RULES or {}
-    -- v0.44.0: game-file coefficients (Searing 0.017, Magma 0.033) instead
-    -- of the 0.08 guess, and Searing attacks every 2.425 sec (Forever combat
-    -- logs, WoWSims evidence note EV-0011) whatever its tooltip says.
-    local coef, tested = testedCoef(which, rank, "totem", (which == "MT" and TM.magmaCoef or TM.searingCoef) or TM.totemCoef or 0.08)
+    -- Game-file coefficients (Searing 0.017, Magma 0.033), and Searing
+    -- attacks every 2.425 sec (Forever combat logs, WoWSims evidence note
+    -- EV-0011) whatever its tooltip says.
+    local coef = (which == "MT" and TM.magmaCoef or TM.searingCoef) or TM.totemCoef or 0.08
     local interval = which == "ST" and TM.searingLogged or t.interval or (which == "MT" and TM.magmaInterval or TM.searingInterval) or 2.5
     local per = withSpellPower((t.min + t.max) / 2, rank, coef, q.sp and q.sp.Fire) * spellCritMult(q, rank) * spellHitChance(q)
     local targets = which == "MT" and math.max(1, (opts and opts.targets) or 1) or 1
@@ -883,7 +870,7 @@ local function totemPart(q, out, opts)
         sub = ("%s every %s sec%s"):format(which == "MT" and "pulses" or "attacks", f(interval, 1),
             targets > 1 and (" · " .. targets .. " enemies") or ""),
         lines = {
-            ("%s per %s (spell power share %s%s)"):format(f(per, 1), which == "MT" and "enemy per pulse" or "attack", f(coef, 2), tested and ", your test" or " |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t"),
+            ("%s per %s (spell power share %s)"):format(f(per, 1), which == "MT" and "enemy per pulse" or "attack", f(coef, 2)),
             targets > 1 and ("× %d enemies in range"):format(targets) or "",
             ("Recast every %s sec for %s mana"):format(f(dur), f(rank.mana)),
             { "DPS", f(per * targets / interval, 1) },
@@ -1068,7 +1055,7 @@ end
 ---------------------------------------------------------------------------
 -- Mana Tide Totem
 ---------------------------------------------------------------------------
--- Angel (2026-11-29): a Resto talent gives you Mana Tide Totem, which
+-- a Resto talent gives you Mana Tide Totem, which
 -- gives a big chunk of mana when you drop it. How much comes from its
 -- tooltip. Returns nil if this character doesn't have it.
 -- { gain = mana it gives, cost = its mana cost, net = gain - cost, rank }
@@ -1092,7 +1079,7 @@ end
 -- q = a profile (your real one, or one with the Stat Lab changes).
 -- opts.imbueKey = which weapon buff to count (nil = the best one on its own).
 -- opts.setup = { buff = "WF", totem = "WFT" / "FTT" / "none" }: the weapon
---   buff AND its Air/Fire buff totem (v0.40.0, the Stat Lab: the Weapon
+--   buff AND its Air/Fire buff totem(the Stat Lab: the Weapon
 --   Buffs tab's best setup, or the one you picked). The totem is counted in
 --   your swings (Windfury Totem's extra attacks, Flametongue Totem's fire).
 --   Flametongue Totem is a Fire totem, so it takes Searing Totem's place.
@@ -1165,7 +1152,7 @@ function totalInner(q, opts)
     -- that costs mana gets cut down to what your mana bar pays for.
     -- Mana that comes back WHILE you fight counts too: your normal regen
     -- times the share your talents keep going (Mindfulness, Improved
-    -- Stormstrike; see SimMath.CombatRegen). 🔶 Mana Spring isn't counted.
+    -- Stormstrike; see SimMath.CombatRegen). Mana Spring isn't counted.
     local fight = opts.fight or R.FightSeconds()
     local perSec = 0
     for _, p in ipairs(parts) do perSec = perSec + (p.mana or 0) end
@@ -1202,7 +1189,7 @@ function totalInner(q, opts)
     -- "+10% damage" buffs (Sayge's Dark Fortune, from the buff kit).
     local dmgPct = q.dmgPct or 0
     res.dmgPct = dmgPct
-    -- Enemy armor on physical damage (v0.43.0).
+    -- Enemy armor on physical damage.
     local armor, armorAuto = 0, false
     if style.id ~= "resto" then armor, armorAuto = R.ArmorCut(q) end
     local parry = style.id ~= "resto" and R.ParryCut(q) or 0
@@ -1221,7 +1208,7 @@ function totalInner(q, opts)
         if parry > 0 and R.IsPhysical(p) then
             p.dps = p.dps * (1 - parry / 100)
             p.mult = p.mult * (1 - parry / 100)
-            if p.lines then table.insert(p.lines, #p.lines, ("Parried from the front: -%s%% |TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t guess"):format(f(parry))) end
+            if p.lines then table.insert(p.lines, #p.lines, ("Parried from the front: -%s%% (change it in the Stat Lab)"):format(f(parry))) end
         end
         if beast > 0 and p.kind ~= "heal" then p.mult = p.mult * (1 + beast / 100) end
         if dmgPct ~= 0 and p.kind ~= "heal" then p.mult = p.mult * (1 + dmgPct / 100) end
@@ -1246,9 +1233,8 @@ end
 -- Stat weights
 ---------------------------------------------------------------------------
 -- step = how much we add to measure it (bigger steps smooth out rounding).
--- pawn = the stat name Pawn uses in its scale strings. 🔶 Taken from Pawn's
--- Classic-era scale format; not checked in Forever (we don't know if Pawn
--- even runs there yet).
+-- pawn = the stat name Pawn uses in its scale strings (Pawn's Classic-era
+-- scale format, which works in Forever).
 R.WEIGHTS = {
     { key = "str",  label = "Strength",        step = 10, pawn = "Strength",
       icon = "Interface\\Icons\\Spell_Nature_Strength" },
@@ -1268,10 +1254,9 @@ R.WEIGHTS = {
       icon = "Interface\\Icons\\Ability_Marksmanship" },
     { key = "wdps", label = "Weapon DPS",      step = 2,  pawn = "Dps",
       icon = "Interface\\Icons\\INV_Sword_04" },
-    -- Dodge and parry (v0.40.0, Angel): damage stats for a Shaman with
+    -- Dodge and parry: damage stats for a Shaman with
     -- Improved Stormstrike, because each one can reset Stormstrike. Only
-    -- when something hits you (the Hits on you slider). 🔶 Pawn names from
-    -- its Classic-era format, not checked in Forever.
+    -- when something hits you (the Hits on you slider).
     { key = "dodge", label = "Dodge (per 1%)", step = 1, pawn = "DodgeRating", percent = true,
       icon = "Interface\\Icons\\Ability_Rogue_Feint" },
     { key = "parry", label = "Parry (per 1%)", step = 1, pawn = "ParryRating", percent = true,

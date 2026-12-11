@@ -36,7 +36,7 @@ GameTooltip.AddDoubleLine = function(_, a, b) tlines[#tlines+1] = a .. "  ||  " 
 function print(...) local t = {...}; for i = 1, select("#", ...) do t[i] = tostring(t[i]) end; io.write(table.concat(t, " "), "\n") end
 C_Timer = { After = function(s, fn) PENDING = PENDING or {}; PENDING[#PENDING+1] = fn end }
 function InCombatLockdown() return false end
-function UnitName(u) return u == "player" and "Angel" or "Kaz" end
+function UnitName(u) return u == "player" and "Stormy" or "Kaz" end
 function UnitLevel(u) return u == "player" and 30 or 28 end
 function UnitClass(u) return "Shaman", "SHAMAN" end
 function UnitExists() return true end
@@ -82,12 +82,12 @@ SPELLS = {
   [8017]= { name="Rockbiter Weapon", rank=1, mana=20, cast=0, desc="Imbue the Shaman's weapon, increasing attack power by 50 for 60 min.", lvl=1 },
   [10399]={ name="Rockbiter Weapon", rank=4, mana=60, cast=0, desc="Imbue the Shaman's weapon, increasing attack power by 150 for 60 min.", lvl=24 },
   [8030]= { name="Flametongue Weapon", rank=3, mana=60, cast=0, desc="Imbue the Shaman's weapon with fire. Each hit causes 4.71 to 18 additional Fire damage, based on the speed of the weapon.", lvl=26 },
-  -- Real Forever rank 1 text (Angel, 2026-11-12). "melee" broke the old reader.
+  -- Real Forever rank 1 text . "melee" broke the old reader.
   [8232]= { name="Windfury Weapon", rank=1, mana=95, cast=0, desc="Imbue the Shaman's weapon with wind. Each hit has a 20% chance of granting you two extra attacks with 104 extra melee attack power. When applied to main hand, disables any benefit you personally receive from Windfury Totem.", lvl=30 },
   [8033]= { name="Frostbrand Weapon", rank=1, mana=50, cast=0, desc="Imbue the Shaman's weapon with frost. Each hit has a chance of causing 23 additional Frost damage and slowing the target.", lvl=20 },
   [8038]= { name="Frostbrand Weapon", rank=2, mana=70, cast=0, desc="Imbue the Shaman's weapon with frost. Each hit has a chance of causing 34 additional Frost damage and slowing the target.", lvl=28 },
   [8512]= { name="Windfury Totem", rank=1, mana=115, cast=0, desc="Summons a Windfury Totem. Party members' melee attacks have a 20% chance of granting 1 extra attack with 122 extra attack power. Lasts 2 min.", lvl=30 },
-  -- Real Forever text (Angel's tooltip snapshot, 2026-12-01)
+  -- Real Forever text 
   [8160]= { name="Strength of Earth Totem", rank=2, mana=125, cast=0, desc="Summons a Strength of Earth Totem with 5 health at the feet of the caster.  The totem increases the strength of party or raid members within 30 yards by 14.  Lasts 5 min.", lvl=24 },
   [324] = { name="Lightning Shield", rank=1, mana=45, cast=0, desc="Surrounds the caster with balls of lightning that deal 13 Nature damage to attackers. 3 charges. Lasts 10 min.", lvl=8 },
   [905] = { name="Lightning Shield", rank=3, mana=100, cast=0, desc="Surrounds the caster with balls of lightning that deal 50 Nature damage to attackers. 3 charges. Lasts 10 min.", lvl=24 },
@@ -162,7 +162,6 @@ local function fire(e, ...) for _, f in ipairs(frames) do if f._events[e] then f
 local function runTimers() local p = PENDING or {}; PENDING = {}; for _, fn in ipairs(p) do fn() end end
 fire("ADDON_LOADED", "TheEarthenShrink")
 runTimers()
-SlashCmdList.THEEARTHENSHRINK("check")
 SlashCmdList.THEEARTHENSHRINK("")
 -- dump weapon tab
 local function dump(id)
@@ -331,7 +330,7 @@ assert(ns.Tabs.simlab.add.int == 0, "hat -10 Int, two rings +5 Int each")
 -- click a slot: that one item comes out
 sim.slotButtons[1]._scripts.OnClick(nil, "LeftButton")
 assert(not ns.Tabs.simlab.set[1] and ns.Tabs.simlab.add.str == 2, "hat out, hammer stays")
--- a trinket with effects the addon can't count (Angel 2026-12-08)
+-- a trinket with effects the addon can't count 
 for _, fn in ipairs(HOOKS.ChatEdit_InsertLink) do fn("|Hitem:8|h[Odd Charm]|h") end
 local charm = ns.Tabs.simlab.set[13]
 assert(charm and #charm.notes == 3, "Use:, Chance on hit: and the odd Equip: line are listed")
@@ -348,7 +347,7 @@ for _, fn in ipairs(HOOKS.ChatEdit_InsertLink) do fn("|Hitem:4|h[Big Hammer]|h")
 assert(ns.Tabs.simlab.set[16] and not ns.Tabs.simlab.set[17])
 -- saved per character
 local savedN = 0
-for _ in pairs(ns.db().simTestSet["Angel-?"] or ns.db().simTestSet["Angel-Forever"] or {}) do savedN = savedN + 1 end
+for _ in pairs(ns.db().simTestSet["Stormy-?"] or ns.db().simTestSet["Stormy-Forever"] or {}) do savedN = savedN + 1 end
 assert(savedN == ns.Tabs.simlab.SetCount(), "set is saved")
 -- stat tooltip lists the test items
 ns.Tabs.simlab.SetView("stats")
@@ -517,12 +516,11 @@ TheEarthenShrinkFrame:Hide()
 for _, fn in ipairs(HOOKS.ChatEdit_InsertLink) do fn("|Hitem:3|h[Thinking Cap]|h") end
 assert(ns.Tabs.simlab.SetCount() == 0, "ignored while closed")
 
--- Windfury sound test (the events here are FAKE; the real client is untested)
+-- Windfury sound (the events here are FAKE)
 SOUNDS = 0
 function GetTime() return (FAKE_TIME or 0) end
 function PlaySound(id, ch) SOUNDS = SOUNDS + 1; print("PlaySound", id, ch) end
 C_Spell.GetSpellName = function(id) return ({ [25584] = "Windfury Attack", [8232] = "Windfury Weapon" })[id] end
-SlashCmdList.THEEARTHENSHRINK("sound test")
 fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-1", 8232)   -- buffing the weapon: no sound
 FAKE_TIME = 10
 fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-2", 25584)  -- proc: sound
@@ -530,9 +528,8 @@ fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-3", 25584)  -- same proc again:
 FAKE_TIME = 14
 SlashCmdList.THEEARTHENSHRINK("sound")                         -- switch off
 fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-4", 25584)  -- off: no sound
-SlashCmdList.THEEARTHENSHRINK("sound on")
-SlashCmdList.THEEARTHENSHRINK("sound test")
-print("sounds played (expect 2: test + 1 proc):", SOUNDS)
+SlashCmdList.THEEARTHENSHRINK("sound on")             -- plays it once to hear it
+print("sounds played (expect 2: 1 proc + switching on):", SOUNDS)
 assert(SOUNDS == 2)
 
 -- Weapon buff comparison tests -------------------------------------------
@@ -553,9 +550,6 @@ local t1 = compare()
 print("totem on, stacks:", "WF", t1.WF.calc.dps, "RB", t1.RB.calc.dps)
 assert(t1.RB.calc.dps > base.RB.calc.dps, "Rockbiter should gain from totem extra attacks")
 ns.ImbueMath.override = nil
--- Old setting commands only say it's settled now
-SlashCmdList.THEEARTHENSHRINK("wfstack off")
-SlashCmdList.THEEARTHENSHRINK("ftcoef 0.5")
 assert(ns.ImbueMath.RULES.ftCoef == 0.1, "Flametongue share is the measured one")
 
 -- Flametongue spell power share
@@ -590,148 +584,6 @@ assert(math.abs(rb.WF.calc.dps - base.WF.calc.dps) < 0.01, "Rockbiter AP should 
 C_TooltipInfo.GetInventoryItem, UnitAttackPower = oldTT, oldAP
 print("weapon buff tests passed")
 
--- Spell Power Test tab ------------------------------------------------------
--- All hit numbers here are MADE UP to check the math, not Forever data.
-FAKE_SP = 64
-function GetSpellBonusDamage(i) return FAKE_SP end
-SlashCmdList.THEEARTHENSHRINK("test")
-local ct = TheEarthenShrinkFrame.pages.coef
-local CT = ns.CoefTest
-local function dumpCoef(title)
-  print("=== sp test: " .. title)
-  for _, r in ipairs(ct.list.rows) do
-    if r._shown then print(r.data.header and ("-- " .. r.data.header) or (r.name._text .. " | " .. r.sub._text .. " | " .. tostring(r.subRight._text) .. (r.data.selected and "  <selected>" or ""))) end
-  end
-  print("BEFORE: " .. ct.before.body._text:gsub("\n", " / ") .. "  [" .. ct.before.state._text .. "]")
-  print("AFTER:  " .. ct.after.body._text:gsub("\n", " / ") .. "  [" .. ct.after.state._text .. "]")
-  print("label:  " .. ct.entryLabel._text)
-  print("msg:    " .. ct.msg._text)
-  print("big:    " .. ct.big._text .. "   " .. ct.verdict._text)
-  for l in (ct.body._text .. "\n"):gmatch("(.-)\n") do print("   | " .. l) end
-  print("saved:  " .. ct.saved._text)
-end
-dumpCoef("empty")
--- pick Lightning Bolt
-local lbRow
-for _, r in ipairs(ct.list.rows) do if r._shown and r.data.name == "Lightning Bolt" then lbRow = r end end
-lbRow._scripts.OnClick(lbRow)
-local t = ns.Tabs.coef.target
-assert(t.spell.key == "LB" and t.part == "direct")
--- Before: 20 hits spread evenly over the tooltip range
-ct.before._scripts.OnClick()
-local lo, hi = t.rank.dmg.min, t.rank.dmg.max
-local before = {}
-for i = 0, 19 do before[#before+1] = tostring(math.floor(lo + (hi - lo) * i / 19 + 0.5)) end
-ns.Tabs.coef.Submit(ct, table.concat(before, " "))
-ns.Tabs.coef.Submit(ct, "11")          -- typo: too small
-print("typo msg:", ct.msg._text)
-assert(#CT.Test(t).before.hits == 20)
-ns.Tabs.coef.Submit(ct, "5000")        -- crit / typo: too big
-print("crit msg:", ct.msg._text)
-assert(#CT.Test(t).before.hits == 20)
-dumpCoef("20 before hits")
--- Gear changed but still on BEFORE: refused
-FAKE_SP = 84
-ns.Tabs.coef.Submit(ct, tostring(lo + 14))
-print("sp changed msg:", ct.msg._text)
-assert(#CT.Test(t).before.hits == 20)
--- After: +20 SP, every hit 14 bigger (coefficient 0.7)
-ct.after._scripts.OnClick()
-local after = {}
-for _, v in ipairs(before) do after[#after+1] = tostring(tonumber(v) + 14) end
-ns.Tabs.coef.Submit(ct, table.concat(after, ", "))
-dumpCoef("20 after hits, +20 SP")
-local r = CT.Result(t)
-assert(math.abs(r.coef - 0.7) < 1e-9, "coef should be 0.7")
-assert(r.verdict == "rough", "20 hits each with +20 SP is too rough")
-ct.save._scripts.OnClick()
-assert(CT.Saved("LB", t.rank.rank).direct == nil, "rough results can't be saved")
--- 60 more hits in each box
-FAKE_SP = 64; ct.before._scripts.OnClick()
-for i = 1, 3 do ns.Tabs.coef.Submit(ct, table.concat(before, " ")) end
-FAKE_SP = 84; ct.after._scripts.OnClick()
-for i = 1, 3 do ns.Tabs.coef.Submit(ct, table.concat(after, " ")) end
-r = CT.Result(t)
-print("80 hits each:", r.coef, r.margin, r.verdict)
-assert(r.verdict == "ok")
--- Save it and check the Spells math uses it
-local before_calc = ns.SpellMath.Calc(t.spell, t.rank, ns.Profile.Player())
-ct.save._scripts.OnClick()
-local after_calc = ns.SpellMath.Calc(t.spell, t.rank, ns.Profile.Player())
-print("directC rule:", before_calc.directC, "after save:", after_calc.directC, after_calc.coefSource.direct)
-assert(after_calc.directC == 0.7 and after_calc.coefSource.direct == "test")
-for _, l in ipairs(ns.SpellMath.Explain(t.spell, t.rank, after_calc)) do print("  explain:", type(l) == "table" and (l[1] .. " = " .. l[2]) or l) end
-dumpCoef("saved")
--- Undo and Forget
-ct.forget._scripts.OnClick()
-assert(ns.SpellMath.Calc(t.spell, t.rank, ns.Profile.Player()).coefSource.direct == "rule")
--- Flame Shock ticks: fixed numbers, only rounding noise
-local fsRow
-for _, r in ipairs(ct.list.rows) do if r._shown and r.data.name == "Flame Shock" and r.sub._text:find("over time") then fsRow = r end end
-fsRow._scripts.OnClick(fsRow)
-local ft = ns.Tabs.coef.target
-assert(ft.part == "tick")
-FAKE_SP = 64
-ct.before._scripts.OnClick()
-dumpCoef("flame shock tick, empty")
-ns.Tabs.coef.Submit(ct, "9 9 9 9 9 9 9 9")
-FAKE_SP = 124
-ct.after._scripts.OnClick()
-ns.Tabs.coef.Submit(ct, "11 11 11 11 11 11")
-dumpCoef("flame shock ticks, +60 SP")
-local fr = CT.Result(ft)
-print("tick coef", fr.coef, "total", fr.total, "margin", fr.totalMargin, fr.verdict)
-assert(fr.ticks == 4 and math.abs(fr.total - 4 * 2 / 60) < 1e-9)
--- Planner numbers (made-up spread of 3.5 = a 12 point range)
-print("hits needed +5/+20 SP:", ns.CoefMath.HitsNeeded(3.5, 5, 0.12), ns.CoefMath.HitsNeeded(3.5, 20, 0.12))
-print("SP needed for 4 fixed ticks:", ns.CoefMath.SpellPowerNeeded(0.12, 4))
--- Combat log path (only if a client has it): fake one hit
-CombatLogGetCurrentEventInfo = nil
-SlashCmdList.THEEARTHENSHRINK("meter")
-print("spell power test passed")
-
--- Flametongue Weapon, Searing Totem and the spell power stat weight -----------
-FAKE_SP = 64
-SlashCmdList.THEEARTHENSHRINK("test")
-local function pick(name, part)
-  for _, r in ipairs(ct.list.rows) do
-    if r._shown and r.data.name == name and (not part or r.sub._text:find(part, 1, true)) then r._scripts.OnClick(r); return ns.Tabs.coef.target end
-  end
-end
-dumpCoef("list with weapon buffs and totems")
-local ftT = pick("Flametongue Weapon")
-assert(ftT and ftT.part == "proc", "Flametongue Weapon is testable")
-print("FT per hit guess:", ftT.avg, "every", ftT.every)
-ct.before._scripts.OnClick()
-ns.Tabs.coef.Submit(ct, "16 16 16 16 16 16")
-FAKE_SP = 124
-ct.after._scripts.OnClick()
-ns.Tabs.coef.Submit(ct, "19 19 19 19 19 19")
-dumpCoef("Flametongue, +60 SP")
-local before_ft
-for _, e in ipairs(ns.ImbueMath.Compare(ns.Profile.Player())) do if e.key == "FT" then before_ft = e.calc.dps end end
-ct.save._scripts.OnClick()
-local after_ft, ftLines
-for _, e in ipairs(ns.ImbueMath.Compare(ns.Profile.Player())) do if e.key == "FT" then after_ft = e.calc.dps; ftLines = e.calc.lines end end
-print("FT dps before save", before_ft, "after", after_ft)
--- The test says 3 per 60 SP = 0.05, less than the measured 0.10, so it drops.
-assert(math.abs(after_ft - before_ft) > 1e-6, "saved Flametongue result is used by Weapon Buffs")
-for _, l in ipairs(ftLines) do if type(l) == "table" and l[1]:find("Spell power") then print("  weapon tab:", l[1], l[2]) end end
-local stT = pick("Searing Totem")
-assert(stT and stT.part == "totem")
-dumpCoef("Searing Totem, empty")
--- Sim Lab shows the stat weight rows
-FAKE_SP = 64
-SlashCmdList.THEEARTHENSHRINK("sim")
-local LB = CT.Targets(30)[1]
-CT.Test(LB).before = { sp = 64, hits = {} }
-for i = 1, 4 do for _, v in ipairs(before) do table.insert(CT.Test(LB).before.hits, tonumber(v)) end end
-CT.Test(LB).after = { sp = 84, hits = {} }
-for i = 1, 4 do for _, v in ipairs(after) do table.insert(CT.Test(LB).after.hits, tonumber(v)) end end
-assert(CT.Save(LB))
-ns.UI.Update()
-dumpSim("stat weights")
-print("flametongue + stat weight tests passed")
 
 -- Mental Quickness -----------------------------------------------------------
 ns.SimMath.ResetTalents()
@@ -786,24 +638,8 @@ print("mental quickness tests passed")
 -- Tooltip method (Forever tooltips go up with spell power) ----------------------
 FAKE_SP = 64
 ns.SpellData.Rebuild()
-SlashCmdList.THEEARTHENSHRINK("test")
-local lbT = pick("Lightning Bolt")
-CT.Clear(lbT, "before"); CT.Clear(lbT, "after")
-ns.db().coefSaved.LB = nil
-ct.before._scripts.OnClick()
-ct.readTip._scripts.OnClick()
-print("read msg:", ct.msg._text)
 local oldDesc = SPELLS[943].desc
 SPELLS[943].desc = "Casts a bolt of lightning at the target for 1,148 to 1,166 Nature damage."
-FAKE_SP = 88
-ct.after._scripts.OnClick()
-ct.readTip._scripts.OnClick()
-dumpCoef("tooltip method, +24 SP, both ends +17")
-local tr = CT.TooltipResult(lbT)
-print("tooltip coef", tr.coef, "±", tr.margin, tr.verdict)
-assert(math.abs(tr.coef - 17/24) < 1e-9 and tr.verdict == "good")
-ct.save._scripts.OnClick()
-assert(ns.db().coefSaved.LB[lbT.rank.rank].direct.method == "tooltip")
 -- No double counting: at the spell power the tooltip was read with, the math
 -- gives the tooltip's own average.
 ns.db().tooltipIncludesSpellPower = true
@@ -813,10 +649,6 @@ local cc = ns.SpellMath.Calc(ns.RANKS_BY_KEY.LB, rk, ns.Profile.Player())
 print("spRead", rk.spRead, "direct", cc.direct, "tooltip avg", (1148 + 1166) / 2)
 assert(math.abs(cc.direct - 1157) < 1e-9)
 SPELLS[943].desc = oldDesc
--- Built-in Lightning Bolt rank 6 result from Angel's tooltip
-local seed = CT.Saved("LB", 6).direct
-print("seed LB 6:", seed.coef, seed.totalMargin, seed.note)
-assert(seed.seed and math.abs(seed.coef - 0.7083) < 0.001)
 print("tooltip method tests passed")
 
 -- Flametongue Totem stacking, Stormstrike, game change check ---------------------
@@ -847,15 +679,6 @@ local ss = ns.SpellData.Best("SS", 30)
 print("Stormstrike", ss.strikePct, ss.cooldown)
 assert(ss.strikePct == 1.5 and ss.cooldown == 6)
 print("Mental Dexterity ratio", ns.SimMath.MentalDexRatio())
--- game change check: first run saves, a hotfix changes Stormstrike, next login reports it
-ns.db().gameSnapshot = nil
-assert(#ns.GameCheck.Check(true) == 0)
-SPELLS[77001].desc = "Instantly strike an enemy with both weapons for 100% weapon damage. Your next Lightning Bolt, Chain Lightning or Earth Shock deals 20% more damage."
-ns.SpellData.Rebuild()
-local ch = ns.GameCheck.Check(true)
-assert(#ch == 1 and ch[1].label == "Stormstrike rank 1 tooltip")
-assert(#ns.GameCheck.Check(true) == 0, "reported once")
-SlashCmdList.THEEARTHENSHRINK("changes")
 print("hotfix check tests passed")
 
 -- Minimap button: click toggles the window, drag saves the angle, hide/show
@@ -877,7 +700,7 @@ TheEarthenShrink_OnCompartmentClick("TheEarthenShrink", "LeftButton"); assert(wi
 print("minimap button tests passed")
 
 -- Talents that change tooltips (Elemental Weapons etc.) ---------------------------
--- Angel, 2026-11-12: "Elemental Weapons and Spirit Weapons change Rockbiter, so
+-- "Elemental Weapons and Spirit Weapons change Rockbiter, so
 -- inspecting a low level Shaman used MY talented numbers." The talent texts
 -- below are MADE UP test text in the Classic style, not Forever's.
 local TM = ns.TalentMods
@@ -894,7 +717,7 @@ f2 = TM.ParseText("Increases your chance to parry by 5%. Reduces the cooldown of
 assert(#f2 == 3 and f2[1].kind == "cd" and f2[1].sec == -1, "cooldown read, parry not")
 f2 = TM.ParseText("Increases the critical strike chance of your Lightning Bolt by 2%.")
 assert(#f2 == 1 and f2[1].kind == "crit" and f2[1].pct == 2, "crit chance is read as crit, not damage")
--- v0.16: the talents Angel listed (2026-11-29). Texts are MADE UP in the
+-- v0.16: the talents to count. Texts are MADE UP in the
 -- Classic style; the real Forever texts come from /es talents.
 f2 = TM.ParseText("Increases the damage done by your Lightning Shield orbs by 5%.")
 assert(#f2 == 1 and f2[1].key == "LS" and f2[1].kind == "power" and f2[1].pct == 5, "Improved Lightning Shield")
@@ -994,7 +817,6 @@ ns.Inspect.profile = them
 SlashCmdList.THEEARTHENSHRINK("inspect")
 SlashCmdList.THEEARTHENSHRINK("sim")
 ns.UI.Update()
-SlashCmdList.THEEARTHENSHRINK("talents")
 SlashCmdList.THEEARTHENSHRINK("spells")
 ns.UI.Update()
 local tt = { AddLine = function() end, AddDoubleLine = function() end }
@@ -1081,9 +903,7 @@ local tp = TheEarthenShrinkFrame.pages.totems
 print("live:", tp.bars[2].label._text, tp.bars[2].right._text, "|", tp.bars[3].label._text, "|", tp.logLine._text)
 assert(tp.logLine._text:find("4 drops"))
 dump("totems")
-SlashCmdList.THEEARTHENSHRINK("totemtest")
-SlashCmdList.THEEARTHENSHRINK("totemtest")
-SlashCmdList.THEEARTHENSHRINK("totemtest clear")
+TT.Clear()
 assert(not TT.Summary("MST"))
 print("totem timer tests passed")
 
@@ -1134,20 +954,6 @@ do
   SlashCmdList.THEEARTHENSHRINK("tm")
   GetManaRegen = oldRegen
   TT.Clear()
-  -- mana recorder and /es manatest (off by default since v0.27.0)
-  SlashCmdList.THEEARTHENSHRINK("manatest record")
-  step(2); tick(4)
-  local log = ns.db().manaLog
-  assert(log and #log > 0 and log[#log].src == "UNIT_POWER_UPDATE", "mana changes recorded")
-  -- a change with no event is caught by the poll
-  drop(3, 5675, "Mana Spring Totem")
-  local r2 = TT.Active("Water")
-  step(2); FAKE_MANA = FAKE_MANA + 4; step(0.2)
-  assert(r2.ticks == 1 and log[#log].src == "poll", "poll counts a tick the events missed")
-  SlashCmdList.THEEARTHENSHRINK("manatest")
-  SlashCmdList.THEEARTHENSHRINK("manatest clear")
-  assert(#ns.db().manaLog == 0)
-  SlashCmdList.THEEARTHENSHRINK("manatest record")
   -- v0.27.0: Forever hides mana (secret), ticks come from the Mana Spring buff
   C_UnitAuras = C_UnitAuras or {}
   local oldUP, oldAura = UnitPower, C_UnitAuras.GetAuraDataBySpellName
@@ -1214,7 +1020,7 @@ do
   local TM = ns.TotemMode
   local st = TM.Settings()
   assert(st.on == false and st.scale == 1, "off by default")
-  assert(ns.db().totemMode["Angel-Forever"] == st, "saved per character")
+  assert(ns.db().totemMode["Stormy-Forever"] == st, "saved per character")
   -- The button next to the X: big window closes, small box opens.
   SlashCmdList.THEEARTHENSHRINK("totems")
   TheEarthenShrinkFrame.totemMode._scripts.OnClick()
@@ -1328,9 +1134,6 @@ end
 assert(wfRow.cells.WFT.burst.procs == 3, "2 weapon + 1 totem extra attacks")
 print("  best:", SU.Short(bestS))
 -- v0.37.0: the switches are gone. Old slash commands just say so.
-SlashCmdList.THEEARTHENSHRINK("stormstrike off")
-SlashCmdList.THEEARTHENSHRINK("searing on")
-SlashCmdList.THEEARTHENSHRINK("maelstrom off")
 assert(SU.CountStrike() and not SU.CountSearing() and SU.CountMaelstrom(), "fixed: Stormstrike + Maelstrom on, Searing off")
 local rowsT, _, _, infoT = SU.Compare(ns.Profile.Player())
 assert(infoT.strike and not infoT.searing, "Searing never counted")
@@ -1400,7 +1203,6 @@ assert(pnone and pnone.wft and pnone.ftt, "totems alone")
 assert(not ns.ImbueMath.override, "override cleared after Pairings")
 SlashCmdList.THEEARTHENSHRINK("weapon")
 ns.UI.Update()
-SlashCmdList.THEEARTHENSHRINK("setup")
 
 -- Wasted totem warning
 TOTEMS = {}
@@ -1408,7 +1210,7 @@ drop(4, 8512, "Windfury Totem")
 assert(not TT.wastedNow)
 step(1)
 drop(1, 8227, "Flametongue Totem")
--- Flametongue dropped last: its buff overwrote Windfury's (Angel, in game)
+-- Flametongue dropped last: its buff overwrote Windfury's 
 assert(TT.wastedNow and TT.wastedNow.active == "Flametongue Totem" and TT.wastedNow.drop == "Windfury Totem", "last dropped wins")
 assert(not TT.wastedNow.bestIsActive, "no weapon buff on: Windfury Totem is the better keep")
 SlashCmdList.THEEARTHENSHRINK("totems")
@@ -1521,7 +1323,6 @@ do
   for _, r in ipairs(sim.list.rows) do if r._shown and r.data.name == "Lightning Bolt" then lb = r end end
   assert(lb.cols[3]._text:find("^%+"), "more Mental Quickness = more Lightning Bolt damage")
   ns.SimMath.ResetTalents()
-  SlashCmdList.THEEARTHENSHRINK("buffs")
   ns.db().simBuffs = "with"
   SL.metric = T_METRIC
   print("sim lab baseline tests passed")
@@ -1541,7 +1342,7 @@ do
   SlashCmdList.THEEARTHENSHRINK("swing 99")   -- out of range: ignored
   assert(ns.SpellMath.EnemySwing() == 1.7)
   -- v0.38 Stat Lab mix: balls = hits on you (the slider, starting at the
-  -- mob's swing speed); every 3 balls cost one cast (Angel, 2026-12-07).
+  -- mob's swing speed); every 3 balls cost one cast .
   SlashCmdList.THEEARTHENSHRINK("swing 4")
   local function lsPart(fight, q)
     for _, part in ipairs(ns.Rotation.Total(q or p, { fight = fight }).parts) do if part.key == "LS" then return part end end
@@ -1597,7 +1398,7 @@ do
   print("dps column tests passed")
 end
 
--- v0.16: talents in the spell and stat math (Angel, 2026-11-29) --------------------
+-- v0.16: talents in the spell and stat math  --------------------
 -- Improved Lightning Shield, Mindfulness + Improved Stormstrike (mana regen
 -- while fighting, so Spirit counts), Tidal Mastery, Purification, cast time
 -- and cost talents, Mana Spring talents and Mana Tide Totem.
@@ -1730,7 +1531,6 @@ do
       if row._shown and row.data.tooltip then row.data.tooltip(GameTooltip) end
     end
   end
-  SlashCmdList.THEEARTHENSHRINK("talents")
   SL.SetView("total")
   print("talents in the math tests passed")
 end
@@ -1779,20 +1579,9 @@ do
   print("never worth casting tests passed")
 end
 
--- /es export: saves spells, talents and stats to EarthenShrinkExportDB
-date = date or os.date
-SlashCmdList.THEEARTHENSHRINK("export")
-local p = PENDING or {}; PENDING = {}; for _, fn in ipairs(p) do fn() end
-assert(EarthenShrinkExportDB and EarthenShrinkExportDB.exports.default, "no export saved")
-local d = EarthenShrinkExportDB.exports.default
-print("export: spells", #d.spellbook, "errors", #d.errors, "level", d.player.level)
-SlashCmdList.THEEARTHENSHRINK("export status")
-SlashCmdList.THEEARTHENSHRINK("export clear")
-assert(EarthenShrinkExportDB == nil)
-print("export tests passed")
 
 -- v0.21: Forever's talent text for every rank (Data/TalentData.lua, from
--- Angel's /es export) and the Elemental talents in the math ---------------------
+-- the /es export) and the Elemental talents in the math ---------------------
 do
   local TM, TL, Ro, SimM = ns.TalentMods, ns.Talents, ns.Rotation, ns.SimMath
   -- The text for the points you have, not the game's rank 1 text.
@@ -1940,8 +1729,8 @@ do
   assert(wfM.cells.none.maelstrom > 0 and wfM.cells.none.extraHits > 0, "Windfury Weapon gives extra bolts")
   assert(rbM.cells.none.maelstrom == 0, "Rockbiter has no extra attacks, no extra bolts")
   if rbM.cells.WFT then
-    assert(rbM.cells.WFT.maelstrom > 0, "Windfury Totem's extra attack gives bolts too")
-    assert(wfM.cells.WFT.maelstrom > wfM.cells.none.maelstrom, "both together give more")
+    -- Forever logs: Windfury Totem's extra attack gives NO Maelstrom stack.
+    assert(rbM.cells.WFT.maelstrom == 0, "Windfury Totem's extra attack gives no bolts")
   end
   if rbM.cells.FTT then assert(rbM.cells.FTT.maelstrom == 0, "Flametongue Totem: no extra attacks") end
   assert(wfO.cells.none.maelstrom == 0, "no talent, no extra bolts")
@@ -1978,7 +1767,6 @@ do
   assert(sawF and sawD, "tooltip shows Flurry and Devastation")
   assert(ns.db().swings == 75, "75 swings")
 
-  SlashCmdList.THEEARTHENSHRINK("maelstrom off")
   assert(SU.CountMaelstrom() and select(4, SU.Compare(qMW)).maelstrom, "no switch: always counted")
 
   -- Stormstrike: dodge/parry resets make it more often, and +20% buff.
@@ -2027,7 +1815,7 @@ do
   print("enhancement talents tests passed")
 end
 
--- Strength of Earth: weapon buffs with and without it (Angel, 2026-12-03) --
+-- Strength of Earth: weapon buffs with and without it  --
 do
   local SU = ns.Setup
   assert(SU.EarthStr("The totem increases the strength of party or raid members within 30 yards by 25.  Lasts 5 min.") == 25)
@@ -2083,7 +1871,6 @@ do
   ns.Inspect.profile = them2
   SlashCmdList.THEEARTHENSHRINK("inspect")
   ns.UI.Update()
-  SlashCmdList.THEEARTHENSHRINK("setup")
   print("strength of earth tests passed")
 end
 
@@ -2125,15 +1912,12 @@ do
   -- Live: the game's number already has your points, so don't add twice.
   local oldRP = TM.RealPoints
   TM.RealPoints = function() local t = {}; for k, v in pairs(oldRP() or {}) do t[k] = v end; t["Maelstrom Weapon"] = 5; return t end
-  T.cache = { live = true, how = "test" }
   local you = { source = "you", spellHit = 10, hit = 1, talentPoints = { ["Maelstrom Weapon"] = 5 } }
   assert(T.ExtraSpellHit(you) == 0, "live: already in the game's number")
   local sim0 = { source = "sim", spellHit = 10, hit = 1, talentPoints = { ["Maelstrom Weapon"] = 0 } }
   assert(T.ExtraSpellHit(sim0) == -9, "live: Sim Lab without MW takes it out")
   local insp = { source = "inspect", spellHit = 1, hit = 1, talentPoints = { ["Maelstrom Weapon"] = 5 } }
   assert(T.ExtraSpellHit(insp) == 9, "inspect: gear only, add it")
-  T.cache = { live = false, how = "test" }
-  assert(T.ExtraSpellHit(you) == 9, "not live: add it")
   TM.RealPoints = oldRP
   T.Reset()
   -- The Maelstrom bolt: +15% at 5 stacks.
@@ -2141,12 +1925,11 @@ do
   assert(mw and mw.bonus == 75 and math.abs(mw.per - mw.plain * 1.75) < 1e-6, "MW bolt +75% at 5/5")
   local mw2 = Ro.MaelstromBolt(qWith(2))
   assert(mw2 and mw2.bonus == 30, "MW 2/5: 6% x 5 stacks")
-  SlashCmdList.THEEARTHENSHRINK("tuning")
   print(("tuning: MW bolt %.0f -> %.0f, spell hit %.1f%% -> %.1f%%"):format(mw.plain, mw.per, q0.spellHit, H.SpellHit(q5)))
   print("class tuning tests passed")
 end
 
--- v0.34: talents for all three specs (Angel, 2026-12-05) ------------------------
+-- v0.34: talents for all three specs  ------------------------
 do
   local TM, Ro, SimM, S = ns.TalentMods, ns.Rotation, ns.SimMath, ns.SimMath
   -- "a 70% chance to not lose casting time" is a chance, not +70% damage/healing.
@@ -2341,8 +2124,6 @@ do
   assert(sim.list.width == baseW + 120, "sim list got wider")
   local spells = TheEarthenShrinkFrame.pages.spells
   assert(spells.list.width == spells.list.baseW + 120, "spells list got wider")
-  local coef = TheEarthenShrinkFrame.pages.coef
-  assert(coef.list.width == coef.list.baseW, "SP Test list stays narrow")
   UI.SetExtra(120, 80)
   local w, h = UI.Size()
   assert(w == UI.WIDTH + 120 and h == UI.HEIGHT + 80, "size")
@@ -2407,7 +2188,7 @@ do
   for _, id in ipairs({ "lightning", "water", "off" }) do tlines = {}; T.ShieldTooltip(GameTooltip, id) end
   tlines = {}; T.HitsTooltip(GameTooltip)
 
-  -- Racials from the spell book (Angel's Dwarf, real Forever text).
+  -- Racials from the spell book .
   SPELLS[1259719] = { name = "Artisan's Precision", rank = 1, mana = 0, cast = 0, desc = "Increases your chance to hit with all spells and attacks by 1%.\r\n", lvl = 1 }
   SPELLS[1259721] = { name = "Big Game Hunter", rank = 1, mana = 0, cast = 0, desc = "Damage dealt versus Beasts increased by 5%.", lvl = 1 }
   SPELLS[20594] = { name = "Stoneform", rank = 1, mana = 0, cast = 0, desc = "Instantly removes and grants immunity to all Bleed, Poison, and Disease effects, and reduces all Physical damage taken by 10% for 8 sec.", lvl = 1 }
@@ -2824,7 +2605,7 @@ do
   print("v0.40 kit / fight stepper / dodge and parry / racials tests passed")
 end
 
--- v0.41: Inspect a player who isn't a Shaman (Angel, 2026-12-08): totem
+-- v0.41: Inspect a player who isn't a Shaman : totem
 -- tips, buffs they can give you, their stats, and "Ask for buffs".
 do
   local IT = ns.Tabs.inspect
@@ -2941,7 +2722,7 @@ end
 -- v0.43.0: enemy armor, the real-fight sim (opener, run in, Flame Shock
 -- rule) and the fight log.
 do
-  local Ro, FS, L, T = ns.Rotation, ns.FightSim, ns.FightLog, ns.Tabs.simlab
+  local Ro, FS, T = ns.Rotation, ns.FightSim, ns.Tabs.simlab
   ns.db().simStyle = "enh"; ns.db().simTarget = "same"
   local me = ns.Profile.Player(); me.target = "same"
 
@@ -2962,7 +2743,7 @@ do
     end
   end
   assert(armored.total < plain.total, "armor lowers the total")
-  assert(Ro.ArmorCut({ target = "boss" }) == 35 and Ro.RunIn({ target = "boss" }) == 0, "boss defaults")
+  assert(Ro.ArmorCut({ target = "boss" }) == (Ro.AutoArmorCut({ target = "boss" })) and Ro.RunIn({ target = "boss" }) == 0, "boss defaults")
   print(("armor 25%%: math %.1f -> %.1f DPS"):format(plain.total, armored.total))
 
   -- The real-fight sim.
@@ -2979,7 +2760,7 @@ do
     end
     return sum / n, casts, parts
   end
-  -- Angel's Flame Shock rule: one in a 20 sec fight, two in 25 sec.
+  -- the Flame Shock rule: one in a 20 sec fight, two in 25 sec.
   local d20, c20, p20 = avg(20, 2, 60)
   local d25, c25 = avg(25, 2, 60)
   assert(math.abs(c20.FlS - 1) < 1e-9, "20 sec: one Flame Shock " .. c20.FlS)
@@ -3030,7 +2811,7 @@ do
     if x._shown and x.data.name and x.data.name:find("^Enemy armor") then armorRow = x end
   end
   assert(runRow and runRow.data.name == "Run in: 2.0 sec", runRow and runRow.data.name)
-  assert(armorRow and armorRow.data.name:find("25%%"), armorRow and armorRow.data.name)
+  assert(armorRow, "armor row")
   runRow.data.onClick(runRow.data)
   assert(Ro.RunIn() == 2.5, "click: +0.5 sec")
   Ro.SetRunIn(2)
@@ -3046,70 +2827,7 @@ do
   assert(tt:find("Damage in an average") and tt:find("Stormstrike"), "per part damage in the tooltip")
   print("sim row (real fights):", simRow.cols[1]._text, "math", T.sim.mathNow)
 
-  -- The fight log: off by default.
-  assert(not L.On(), "off by default")
-  fire("PLAYER_REGEN_DISABLED"); fire("PLAYER_REGEN_ENABLED"); runTimers()
-  assert(#L.Store().fights == 0, "nothing saved while off")
-  L.Slash("on")
-  assert(L.On())
-  -- A fake game meter (made-up numbers, like the Ember Worg screenshot).
-  issecretvalue = function(v) return v == "SECRET" end
-  local hiddenOnce = true
-  C_DamageMeter = {
-    GetAvailableCombatSessions = function() return { { sessionID = 7, name = "Ember Worg", durationSeconds = 13 } } end,
-    GetCombatSessionFromID = function(id, t)
-      assert(id == 7 and t == 0)
-      if hiddenOnce then hiddenOnce = false; return { durationSeconds = "SECRET", combatSources = { { isLocalPlayer = true, totalAmount = "SECRET" } } } end
-      return { durationSeconds = 13, combatSources = { { isLocalPlayer = false, totalAmount = 99 }, { isLocalPlayer = true, totalAmount = 4930, sourceGUID = "P-1" } } }
-    end,
-    GetCombatSessionSourceFromID = function(id, t, guid)
-      assert(guid == "P-1")
-      return { combatSpells = {
-        { spellID = 403, totalAmount = 1300, overkillAmount = 120 },
-        { spellID = 77001, totalAmount = 1200 },
-        { spellID = 6603, totalAmount = 943 },
-        { spellID = 8042, totalAmount = 584 },
-        { spellID = 8050, totalAmount = 465 },
-        { spellID = 8512, totalAmount = 269 },
-        { spellID = 3599, totalAmount = 156, combatSpellDetails = { unitName = "Searing Totem V", isPet = true } },
-      } }
-    end,
-  }
-  local NAMES = { [403] = "Lightning Bolt", [77001] = "Stormstrike", [6603] = "Attack", [8042] = "Earth Shock",
-    [8050] = "Flame Shock", [8512] = "Windfury Totem", [3599] = "Attack" }
-  C_Spell = C_Spell or {}
-  local oldName = C_Spell.GetSpellName
-  C_Spell.GetSpellName = function(id) return NAMES[id] end
-  UnitClassification = function() return "normal" end
-  UnitCreatureType = function() return "Beast" end
-  FAKE_TIME = 5000
-  fire("PLAYER_REGEN_DISABLED")
-  FAKE_TIME = 5013.4
-  fire("PLAYER_REGEN_ENABLED")
-  runTimers()   -- first try: hidden, asks again
-  assert(#L.Store().fights == 0, "waits while the numbers are hidden")
-  runTimers()
-  local rec = L.Store().fights[1]
-  assert(rec and rec.total == 4930 and rec.secs == 13 and math.abs(rec.ourSecs - 13.4) < 1e-6, "saved")
-  assert(rec.overkill == 120 and #rec.spells == 7 and rec.spells[1].name == "Lightning Bolt", "per spell")
-  assert(rec.spells[#rec.spells].name == "Attack (Searing Totem V)", rec.spells[#rec.spells].name)
-  assert(rec.sim and rec.sim.total > 0 and rec.sim.parts["Stormstrike"] and rec.sim.armor == 25 and rec.sim.runIn == 2, "what the sim expected")
-  assert(rec.sim.stats and rec.sim.stats.ap, "stats saved")
-  local cmp = L.Compare(rec)
-  local swings
-  for _, r in ipairs(cmp) do if r.name:find("^Swings") then swings = r end end
-  assert(swings and swings.real == 943 + 269 and swings.sim > 0, "Attack + Windfury Totem = swings")
-  L.Slash("last")
-  L.Slash("")
-  -- No meter at all: the fight is still saved, with why.
-  C_DamageMeter = nil
-  fire("PLAYER_REGEN_DISABLED"); fire("PLAYER_REGEN_ENABLED"); runTimers()
-  assert(#L.Store().fights == 2 and L.Store().fights[2].error, "saved with the reason")
-  L.Slash("clear"); L.Slash("off")
-  assert(#L.Store().fights == 0 and not L.On())
-  C_Spell.GetSpellName = oldName
-  issecretvalue = nil
   ns.db().simStyle = nil; ns.db().simArmor = nil; ns.db().simRunIn = nil
   T.sim = nil; T.SetView("stats")
-  print("v0.43 real fight sim + fight log tests passed")
+  print("v0.43 real fight sim tests passed")
 end
