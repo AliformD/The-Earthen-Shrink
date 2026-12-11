@@ -1,8 +1,11 @@
 # The Earthen Shrink
 
 A World of Warcraft: Forever addon for Shamans (Elemental, Enhancement and Restoration).
-It reads your stats, gear and talents and shows stat priority, weapon buff advice,
-damage per mana pool, and maximum DPS, all inside the game.
+It reads your stats, gear and talents and shows the best weapon buff, damage and healing
+per mana, totem break-even points, stat weights and DPS, all inside the game.
 
-Status: first playable version (0.2.0). The addon is in [`TheEarthenShrink/`](TheEarthenShrink/README.md): weapon buff math, spell damage per mana for every rank, and inspecting other players.
-Research notes: [docs/research.md](docs/research.md). Test outside the game with `lua5.1 tests/fake_game.lua TheEarthenShrink`.
+- The addon: [`TheEarthenShrink/`](TheEarthenShrink/README.md) (this folder is what goes in the CurseForge zip).
+- Developer notes and research: [`docs/`](docs/).
+- Offline smoke test (needs Lua 5.1): `lua5.1 tests/fake_game.lua TheEarthenShrink`.
+
+MIT license. See [LICENSE](LICENSE).
