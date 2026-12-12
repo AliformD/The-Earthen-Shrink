@@ -6,7 +6,7 @@
 -- Think of it like a static class in C# that every file can add methods to.
 
 local ADDON, ns = ...
-ns.VERSION = "0.44.0"
+ns.VERSION = "1.0.3"   -- keep in step with "## Version" in the .toc files
 
 ---------------------------------------------------------------------------
 -- Small helpers
@@ -91,7 +91,7 @@ local DEFAULTS = {
     -- included), "gear" = buffs you have on right now taken out, "kit" =
     -- gear only plus the buff kit. The kit's switches are saved
     -- in kit = { [id] = true } (nil = start from the Dungeon preset), and
-    -- numbers read from kit buffs seen on you in kitSeen (Math/Buffs.lua).
+    -- numbers read from kit buffs seen on you in kitSeenBy[character] (Math/Buffs.lua; the old account-wide kitSeen is only used at level 60).
     -- kitPreset = the preset button last used ("solo", "dungeon", "raid",
     -- "clear"; nil = changed by hand), kitRules = the preset rules it was
     -- made with (Buffs.KIT_RULES).
