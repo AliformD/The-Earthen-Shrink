@@ -740,14 +740,15 @@ function T.KitRows(styleId)
         rows[#rows + 1] = { header = g.name }
         for _, e in ipairs(B.KIT) do
             if e.group == g.id then
-                local flat, pct, seen = B.KitValues(e)
+                local flat, pct, seen, how = B.KitValues(e)
                 local on = state[e.id] and true or false
-                local seenInfo = seen and ns.db().kitSeen and ns.db().kitSeen[e.id]
+                local seenInfo = how == "seen" and ((B.SeenStore() or {})[e.id] or (ns.db().kitSeen or {})[e.id]) or nil
+                local low = B.KitLevelWarning() ~= nil
                 local forYou = not e.only or e.only == who
                 rows[#rows + 1] = {
                     icon = (seenInfo and seenInfo.icon) or e.icon, name = e.name,
                     nameColor = seen and W.WHITE or { 0.6, 0.6, 0.6 },
-                    sub = B.KitText(flat, pct) .. (seen and "" or " · web"),
+                    sub = B.KitText(flat, pct) .. (seen and "" or (low and " · level 60" or " · web")),
                     cols = { on and "on" or "off" }, colColors = { on and W.GREEN or W.GREY },
                     dim = not on,
                     onClick = function() T.KitToggle(e.id) end,
@@ -755,10 +756,13 @@ function T.KitRows(styleId)
                         tt:AddLine(e.name, 1, 1, 1)
                         tt:AddDoubleLine("Gives", B.KitText(flat, pct), 1, 0.82, 0, 1, 1, 1)
                         tt:AddDoubleLine("From", e.from or "", 1, 0.82, 0, 0.91, 0.89, 0.78)
-                        if seen then
+                        if how == "rank" then
+                            tt:AddLine("Your own totem: the numbers are from the tooltip of the rank you have at your level.", 0.12, 1, 0, true)
+                        elseif seen then
                             tt:AddLine("Seen on you in game: these numbers were read from its own tooltip.", 0.12, 1, 0, true)
                         else
                             tt:AddLine("Standard value (highest rank). The next time you have this buff, the addon reads its numbers from your game and this turns white.", 1, 0.5, 0, true)
+                            if low then tt:AddLine(B.KitLevelWarning(), 1, 0.5, 0, true) end
                         end
                         if e.one then tt:AddLine("Only one food at a time: switching this on switches the other food off.", 0.91, 0.89, 0.78, true) end
                         if not forYou then tt:AddLine("Mostly for the other play style, so the presets leave it off.", 0.6, 0.6, 0.6, true) end
@@ -788,6 +792,10 @@ function T.KitTooltip(tt, info)
         end
     end
     if not any then tt:AddLine("No kit buffs switched on yet.", 0.6, 0.6, 0.6, true) end
+    if B.KitLevelWarning() then
+        tt:AddLine(" ")
+        tt:AddLine(B.KitLevelWarning(), 1, 0.5, 0, true)
+    end
     if info and info.mode == "kit" and info.kitWhy and #info.kitWhy > 0 then
         tt:AddLine(" ")
         tt:AddLine("What that adds", 1, 0.82, 0)
@@ -1723,23 +1731,33 @@ local function talentRows(p, q, why, opts)
         return Ro.Total(qq, { style = style, setup = T.setup }).total
     end
     local list = {}
+    local level = UnitLevel and UnitLevel("player") or 60
     for _, name in ipairs(T.TalentNames()) do
         local info = S.AnyTalent(name)
         local data = ns.TALENT_DATA_BY_NAME and ns.TALENT_DATA_BY_NAME[name]
         local none, all = total(name, 0), total(name, info.max)
         local now = total(name, info.points)
-        list[#list + 1] = { name = name, info = info, data = data, worth = all - none, now = now, none = none, all = all }
+        -- Too low a level for this talent's row (and no points in it):
+        -- it goes to the bottom, tagged with the level it needs.
+        local needLevel = S.TalentNeedLevel and S.TalentNeedLevel(name, level)
+        if needLevel and (needLevel <= level or (info.real or 0) > 0 or info.points > 0) then needLevel = nil end
+        list[#list + 1] = { name = name, info = info, data = data, worth = all - none, now = now, none = none, all = all, needLevel = needLevel }
     end
     table.sort(list, function(a, b)
+        if (a.needLevel ~= nil) ~= (b.needLevel ~= nil) then return a.needLevel == nil end
+        if a.needLevel and b.needLevel and a.needLevel ~= b.needLevel then return a.needLevel < b.needLevel end
         if math.abs(a.worth - b.worth) > 1e-6 then return a.worth > b.worth end
         return a.name < b.name
     end)
     local rows = {}
     rows[#rows + 1] = { header = ("%s · how much each talent adds to your %s"):format(style.name, style.unit) }
-    local zeroHeader = false
+    local zeroHeader, laterHeader = false, false
     for _, e in ipairs(list) do
         local info, data = e.info, e.data
-        if math.abs(e.worth) < 0.05 and not zeroHeader then
+        if e.needLevel and not laterHeader then
+            laterHeader, zeroHeader = true, true
+            rows[#rows + 1] = { header = ("Not yet: needs a higher level (you're %d)"):format(level) }
+        elseif math.abs(e.worth) < 0.05 and not zeroHeader then
             zeroHeader = true
             rows[#rows + 1] = { header = "No change to this mix (" .. style.short .. ")" }
         end
@@ -1750,7 +1768,8 @@ local function talentRows(p, q, why, opts)
         rows[#rows + 1] = {
             icon = TREE_ICON[data and data.tree or ""] or 134400, name = e.name,
             nameColor = info.points > 0 and W.WHITE or W.GREY,
-            sub = (data and data.tree or "Talent") .. (info.changed and (" · |cff1eff00trying " .. info.points .. "|r, you have " .. (info.real or 0)) or ""),
+            sub = (data and data.tree or "Talent") .. (info.changed and (" · |cff1eff00trying " .. info.points .. "|r, you have " .. (info.real or 0)) or "")
+                .. (e.needLevel and (" · |cffff8000needs level " .. e.needLevel .. "|r") or ""),
             cols = { info.points .. "/" .. info.max, worthTxt, math.abs(per) < 0.05 and "-" or f(per, 1) },
             colColors = { ptsCol, math.abs(e.worth) < 0.05 and W.GREY or (e.worth > 0 and W.GREEN or RED), W.GREY },
             onClick = function()
@@ -1763,6 +1782,10 @@ local function talentRows(p, q, why, opts)
                 tt:AddLine(e.name, 1, 1, 1)
                 if text then tt:AddLine(text, 1, 0.82, 0, true) end
                 tt:AddLine(" ")
+                if e.needLevel then
+                    tt:AddLine(("You can put a point here from level %d (its row needs %d points above it in %s)."):format(
+                        e.needLevel, S.POINTS_PER_ROW * ((S.TALENT_ROW[e.name] or 1) - 1), data and data.tree or "its tree"), 1, 0.5, 0, true)
+                end
                 tt:AddDoubleLine("Your character has", (info.real or 0) .. "/" .. info.max, 1, 0.82, 0, 1, 1, 1)
                 tt:AddDoubleLine("The Stat Lab uses", info.points .. "/" .. info.max, 1, 0.82, 0, info.changed and 0.12 or 1, 1, info.changed and 0 or 1)
                 tt:AddDoubleLine(("%s with 0 points"):format(style.unit), f(e.none, 1), 1, 0.82, 0, 1, 1, 1)
@@ -2151,8 +2174,10 @@ function T.SimRows(p, q, opts, style, info)
     local Ro = ns.Rotation
     if style.id == "enh" and p.target ~= "boss" then
         local runIn = Ro.RunIn(p)
+        -- No Flame Shock yet (low level): you pull with something else.
+        local hasFS = ns.SpellData.Best("FlS", p.level or (UnitLevel and UnitLevel("player")) or 60) ~= nil
         rows[#rows + 1] = { icon = "Interface\\Icons\\Ability_Rogue_Sprint", name = ("Run in: %s sec"):format(f(runIn, 1)),
-            sub = "From your first Flame Shock until you can swing. Click to change.", cols = { "", "", "" },
+            sub = (hasFS and "From your first Flame Shock" or "From your first pull") .. " until you can swing. Click to change.", cols = { "", "", "" },
             onClick = function()
                 local v = runIn + Ro.RUN_IN.step
                 if v > Ro.RUN_IN.max + 1e-9 then v = Ro.RUN_IN.min end
@@ -2161,7 +2186,8 @@ function T.SimRows(p, q, opts, style, info)
             end,
             tooltip = function(tt)
                 tt:AddLine("Run in", 1, 1, 1)
-                tt:AddLine("You Flame Shock from range, then the mob runs to you. That usually takes 1 to 3 seconds.", 1, 0.82, 0, true)
+                tt:AddLine(hasFS and "You Flame Shock from range, then the mob runs to you. That usually takes 1 to 3 seconds."
+                    or "You pull from range (no Flame Shock yet at your level), then the mob runs to you. That usually takes 1 to 3 seconds.", 1, 0.82, 0, true)
                 tt:AddLine("The fight's clock starts at that Flame Shock, like the damage meter. Until the mob reaches you there are no swings and no Stormstrike. Only the sim uses this; the math below doesn't.", 0.91, 0.89, 0.78, true)
                 tt:AddLine(("Click: +%s sec (%s to %s, then back to %s)."):format(f(Ro.RUN_IN.step, 1), f(Ro.RUN_IN.min), f(Ro.RUN_IN.max), f(Ro.RUN_IN.min)), 0.6, 0.6, 0.6, true)
             end }
@@ -3131,7 +3157,8 @@ function T.Update(page)
         end
         local n = 0
         for _ in pairs(ns.BuffMath.KitState(styleId)) do n = n + 1 end
-        page.kitInfo:SetText(T.BuffMode() == "kit" and ("%d on · white = seen in game, grey = web number"):format(n)
+        local low = ns.BuffMath.KitLevelWarning() ~= nil
+        page.kitInfo:SetText(T.BuffMode() == "kit" and (low and "%d on · |cffff8000grey = level 60 number, too high for you|r" or "%d on · white = seen in game, grey = web number"):format(n)
             or "|cffff8000Pick Buff kit in the top bar to use these.|r")
     end
     for id, b in pairs(page.modeButtons) do

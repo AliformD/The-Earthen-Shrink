@@ -299,13 +299,48 @@ function S.PointsAtLevel(level)
     return math.max(0, math.min(51, (level or 60) - 9))
 end
 
+-- Points you really have in game: spent, plus unspent if the game says
+-- (0 if it won't say).
+function S.RealPointsSpent()
+    local total = 0
+    for _, t in ipairs(ns.Talents and ns.Talents.Owned and ns.Talents.Owned() or {}) do
+        total = total + (t.rank or 0)
+    end
+    local unspent = UnitCharacterPoints and ns.clean(ns.try(UnitCharacterPoints, "player"))
+    if type(unspent) == "number" and unspent > 0 then total = total + unspent end
+    return total
+end
+
+-- Points this character can spend. Usually PointsAtLevel, but an account
+-- perk (a "legacy" point) lets some characters start talents at level 5,
+-- so if you have really spent more, that many are allowed too.
+-- Only for YOUR level (a check for another level uses the formula alone).
+function S.PointsAllowed(level)
+    local base = S.PointsAtLevel(level)
+    local mine = UnitLevel and ns.try(UnitLevel, "player")
+    if level and mine and level ~= mine then return base end
+    return math.min(51, math.max(base, S.RealPointsSpent()))
+end
+
+-- The level a character first can put a point in this talent, or nil if
+-- the addon doesn't know its row. A talent in row r needs 5 x (r - 1)
+-- points above it, plus the point itself; the first point comes at level
+-- 10 (earlier with the account perk: then the extra points count too).
+function S.TalentNeedLevel(name, level)
+    local row = S.TALENT_ROW[name]
+    if not row then return nil end
+    local need = S.POINTS_PER_ROW * (row - 1) + 1
+    local extra = level and (S.PointsAllowed(level) - S.PointsAtLevel(level)) or 0
+    return math.max(1, need + 9 - extra)
+end
+
 -- Could this build really exist? Returns spent, allowed, and a list of
 -- problems in plain words (empty = fine).
 function S.BuildCheck(points, level)
     local problems = {}
     local spent = 0
     for _, n in pairs(points or {}) do spent = spent + math.max(0, n or 0) end
-    local allowed = S.PointsAtLevel(level)
+    local allowed = S.PointsAllowed(level)
     if spent > allowed then
         problems[#problems + 1] = ("%d points used, but level %d only has %d"):format(spent, level or 60, allowed)
     end

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.2
+
+Fixes for Shamans below level 60.
+
+- Stat Lab: a build with talent points from the account perk (talents from level 5) no longer says "can't exist".
+- Stat Lab buff kit: buffs seen on you are saved per character, your own Strength of Earth and Grace of Air use the rank you have, and below level 60 the kit warns that its grey numbers are level 60 buffs.
+- Stat Lab Talents view: talents your level can't reach yet go to the bottom, tagged "needs level N".
+- The version under the sidebar showed "v0.44.0"; it now matches the release.
+- Wording: "Run in" says "first pull" before you have Flame Shock; Inspect says "or none spent yet" when a player has no talent points.
+
 ## 1.0.1
 
 - Stat Lab: the top bar buttons (Melee/Caster/Healer, Same level/Raid boss, On me now/Gear only/Buff kit) now size themselves to fit their words, so the text no longer spills off the buttons.
