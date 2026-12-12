@@ -565,6 +565,8 @@ function S.CombatRegen(q)
         out.perSec = math.max(0, origBase * out.share + extra)
         out.how = "talents"
     end
+    -- Mana every 5 sec added or taken out in the Stat Lab (see S.Apply).
+    if (q.mp5Add or 0) ~= 0 then out.perSec = math.max(0, out.perSec + q.mp5Add / 5) end
     out.base = q.regenBase
     return out
 end
@@ -730,6 +732,14 @@ function S.Apply(p, add, opts)
         q.regenBase = p.regenBase + q.regenAdd
         note(("%s Spirit × %s = %s mana a sec when not casting (%s)"):format(f(add.spi), f(per, 3), f(q.regenAdd, 2),
             src == "measured" and "measured" or "standard rule"))
+    end
+
+    -- Mana every 5 sec (Blessing of Wisdom, the camp's Mana Well): it keeps
+    -- going while you cast, so all of it counts in a fight. The game's
+    -- regen already has what you wear now, so only the change is kept.
+    if (add.mp5 or 0) ~= 0 then
+        q.mp5Add = (p.mp5Add or 0) + add.mp5
+        note(("%s mana every 5 sec = %s mana a sec, casting or not"):format(f(add.mp5), f(add.mp5 / 5, 2)))
     end
 
     q.hit = (p.hit or 0) + (add.hit or 0)

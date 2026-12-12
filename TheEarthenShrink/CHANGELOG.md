@@ -5,6 +5,13 @@
 - Totem mode options: dragging the Size slider no longer resizes the totem box while you drag. Only the number changes; the box takes the new size when you let go of the mouse button. The + and - buttons and the mouse wheel still change it one step at a time.
 - The options panel now stays still on the screen when the box changes size, so the + and - buttons no longer slide away from your mouse while you click them.
 
+## 1.0.4
+
+- Stat Lab buff kit: new **Camp** group with one switch per camp object (Fish Bowl, Lodestone, Sharpening Wheel, Camp Chair, Incense Candle, Enchanted Lute, Mana Well, Faction Banner, First Aid Kit). All start off. Numbers follow your level, and turn white once your own Camp Benefits buff has shown them.
+- A camp piece and the class buff it copies don't stack: with both switched on, the class buff counts and the piece says "replaced by ...".
+- "On me now" and "Gear only" now read the Camp Benefits buff (it said "all attributes increased by 12", which the addon missed before), one line per camp object.
+- Buff text with Spirit, Stamina and mana every 5 sec is now read too. New kit buff: Blessing of Wisdom. Mana every 5 sec counts in the fight's mana.
+
 ## 1.0.3
 
 - Stat Lab starts from your character: the first time you open it after logging in, it reads your real talents (no more pressing Real), picks Melee, Caster or Healer from where your talent points are, and starts on Same level, On me now, a 20 sec fight and the Stats view. Your buff kit switches and test gear are kept. Turn this off in Settings ("Stat Lab starts from my character") to keep your last picks.
