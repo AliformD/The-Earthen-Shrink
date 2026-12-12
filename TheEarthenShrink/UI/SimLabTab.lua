@@ -517,6 +517,7 @@ function T.BuildTalentList(page, box, top, bottom)
     real:SetHeight(18)
     real:SetPoint("TOPRIGHT", -6, -4)
     real:SetScript("OnClick", function()
+        if ns.TalentMods then ns.TalentMods.Reset() end   -- read them from the game again
         S.ResetTalents()
         T.Update(page)
     end)
@@ -742,14 +743,18 @@ function T.KitRows(styleId)
             if e.group == g.id then
                 local flat, pct, seen = B.KitValues(e)
                 local on = state[e.id] and true or false
+                -- With "On me now" or "Gear only" the kit isn't used: a
+                -- switched-on buff shows "saved" in grey, not a green "on".
+                local used = T.BuffMode() == "kit"
                 local seenInfo = seen and ns.db().kitSeen and ns.db().kitSeen[e.id]
                 local forYou = not e.only or e.only == who
                 rows[#rows + 1] = {
                     icon = (seenInfo and seenInfo.icon) or e.icon, name = e.name,
                     nameColor = seen and W.WHITE or { 0.6, 0.6, 0.6 },
                     sub = B.KitText(flat, pct) .. (seen and "" or " · web"),
-                    cols = { on and "on" or "off" }, colColors = { on and W.GREEN or W.GREY },
-                    dim = not on,
+                    cols = { on and (used and "on" or "saved") or "off" },
+                    colColors = { (on and used) and W.GREEN or W.GREY },
+                    dim = not (on and used),
                     onClick = function() T.KitToggle(e.id) end,
                     tooltip = function(tt)
                         tt:AddLine(e.name, 1, 1, 1)
@@ -762,6 +767,9 @@ function T.KitRows(styleId)
                         end
                         if e.one then tt:AddLine("Only one food at a time: switching this on switches the other food off.", 0.91, 0.89, 0.78, true) end
                         if not forYou then tt:AddLine("Mostly for the other play style, so the presets leave it off.", 0.6, 0.6, 0.6, true) end
+                        if on and not used then
+                            tt:AddLine("Switched on in your kit, but not used right now: Buffs in the top bar is not set to Buff kit. Clicking a buff here picks Buff kit.", 1, 0.5, 0, true)
+                        end
                         tt:AddLine(on and "On. Click to switch it off." or "Off. Click to switch it on.", 0.6, 0.6, 0.6)
                     end,
                 }
@@ -1430,6 +1438,8 @@ function T.BuffTooltip(tt, info, mode)
         tt:AddLine(" ")
         tt:AddLine("No stats found in: " .. table.concat(other, ", "), 0.6, 0.6, 0.6, true)
     end
+    tt:AddLine(" ")
+    tt:AddLine("Your buff kit switches are kept, but not used while this is picked. They come back when you pick Buff kit.", 0.91, 0.89, 0.78, true)
     W.AddNote(tt, "Stats are read from each buff's text.")
 end
 
@@ -3075,7 +3085,36 @@ end
 -- Update
 ---------------------------------------------------------------------------
 
+-- v1.0.3: the first time the Stat Lab opens after you log in (or
+-- /reload), it starts from your character as it is now:
+--   talents  = the ones you really have (anything you tried is undone)
+--   Play     = your spec, from where your talent points are
+--   Enemy    = Same level, Buffs = On me now, fight = 20 sec
+--   views    = Stats on the right, the stat sliders on the left
+-- Your buff kit switches and test gear are kept. Settings can turn this
+-- off ("Stat Lab starts from my character"); then it remembers your picks.
+function T.FreshStart()
+    local db = ns.db()
+    if db.simFreshStart == false then return end
+    local S = ns.SimMath
+    if ns.TalentMods then ns.TalentMods.Reset() end   -- read your talents again now
+    S.ResetTalents()
+    local real = ns.TalentMods and ns.TalentMods.RealPoints()
+    local spec = real and select(1, S.SpecOf(real))
+    if spec and ns.Rotation.STYLE_BY_ID[spec] then db.simStyle = spec end
+    db.simTarget = "same"
+    db.simBuffs = "with"
+    db.simFight = ns.Rotation.FIGHT.same.default
+    db.simView = "stats"
+    db.simLeftMode = "stats"
+    T.add = S.Empty()
+end
+
 function T.Update(page)
+    if not T.freshDone then
+        T.freshDone = true
+        pcall(T.FreshStart)
+    end
     T.add = T.add or ns.SimMath.Empty()
     local db = ns.db()
     local metric = METRICS[T.metric]
@@ -3132,7 +3171,7 @@ function T.Update(page)
         local n = 0
         for _ in pairs(ns.BuffMath.KitState(styleId)) do n = n + 1 end
         page.kitInfo:SetText(T.BuffMode() == "kit" and ("%d on · white = seen in game, grey = web number"):format(n)
-            or "|cffff8000Pick Buff kit in the top bar to use these.|r")
+            or "|cffff8000Not used now (Buffs = " .. (T.BuffMode() == "gear" and "Gear only" or "On me now") .. "). Saved for Buff kit.|r")
     end
     for id, b in pairs(page.modeButtons) do
         if id == mode then b:LockHighlight() else b:UnlockHighlight() end

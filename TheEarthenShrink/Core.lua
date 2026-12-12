@@ -136,6 +136,10 @@ local DEFAULTS = {
     -- "spells", "talents"). Opens on Stats. "weapon" (Buffs) is
     -- gone since v0.40.0: a saved "weapon" opens Stats.
     simView = "stats",
+    -- simFreshStart: false = the Stat Lab keeps your last picks. nil/true =
+    -- the first time it opens after you log in it starts from your
+    -- character (real talents, your spec, Same level, On me now, 20 sec,
+    -- Stats view). See SimLabTab T.FreshStart (v1.0.3).
     -- Totem timer log: totemLog.MST = the last 50 Mana Spring drops (how long
     -- each stayed down, ticks seen, mana back). Clear it on the Totems tab.
     totemLog = {},
