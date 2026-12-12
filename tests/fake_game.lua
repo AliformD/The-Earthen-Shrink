@@ -2887,6 +2887,33 @@ do
   T.Clear()
   assert(not T.answer, "no answer with nothing changed")
   print("v1.0 design tests passed")
+  -- v1.0.1: top-bar buttons grow to fit their words (8 px per letter here)
+  do
+    local page = T.page
+    local function fakeText(obj, text)
+      obj.GetStringWidth = function() return #text * 8 end
+    end
+    for _, lbl in ipairs(page.rowLabels) do fakeText(lbl, lbl._text) end
+    local widths = {}
+    for _, group in ipairs(page.rowGroups) do
+      for _, b in ipairs(group) do
+        local fs = {}; fakeText(fs, b._text)
+        b.GetFontString = function() return fs end
+        b.SetWidth = function(self, w) widths[self] = w end
+      end
+    end
+    page.fight.GetWidth = function() return 122 end
+    T.FitFightRow(page)
+    local total = 0
+    for _, group in ipairs(page.rowGroups) do
+      for _, b in ipairs(group) do
+        assert(widths[b] and widths[b] >= #b._text * 8 + 4, "button fits its words: " .. b._text)
+        total = total + widths[b]
+      end
+    end
+    print("fit row: On me now = " .. widths[page.buffButtons.with] .. ", all buttons " .. total)
+    print("v1.0.1 button fit tests passed")
+  end
 end
 
 -- v1.0.2: Shamans below level 60 ---------------------------------------------
