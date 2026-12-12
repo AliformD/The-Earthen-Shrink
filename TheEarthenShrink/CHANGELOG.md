@@ -7,6 +7,22 @@
 - "On me now" and "Gear only" now read the Camp Benefits buff (it said "all attributes increased by 12", which the addon missed before), one line per camp object.
 - Buff text with Spirit, Stamina and mana every 5 sec is now read too. New kit buff: Blessing of Wisdom. Mana every 5 sec counts in the fight's mana.
 
+## 1.0.3
+
+- Stat Lab starts from your character: the first time you open it after logging in, it reads your real talents (no more pressing Real), picks Melee, Caster or Healer from where your talent points are, and starts on Same level, On me now, a 20 sec fight and the Stats view. Your buff kit switches and test gear are kept. Turn this off in Settings ("Stat Lab starts from my character") to keep your last picks.
+- Talents are read again when they change (new point, respec, new level), and again a moment later if the game hadn't loaded them yet when the addon first asked. Real reads them fresh from the game too.
+- Buff kit: when Buffs is set to On me now or Gear only, switched-on kit buffs now show a grey "saved" (not a green "on"), and the line above the list says they are not used right now.
+
+## 1.0.2
+
+Fixes for Shamans below level 60.
+
+- Stat Lab: a build with talent points from the account perk (talents from level 5) no longer says "can't exist".
+- Stat Lab buff kit: buffs seen on you are saved per character, your own Strength of Earth and Grace of Air use the rank you have, and below level 60 the kit warns that its grey numbers are level 60 buffs.
+- Stat Lab Talents view: talents your level can't reach yet go to the bottom, tagged "needs level N".
+- The version under the sidebar showed "v0.44.0"; it now matches the release.
+- Wording: "Run in" says "first pull" before you have Flame Shock; Inspect says "or none spent yet" when a player has no talent points.
+
 ## 1.0.1
 
 - Stat Lab: the top bar buttons (Melee/Caster/Healer, Same level/Raid boss, On me now/Gear only/Buff kit) now size themselves to fit their words, so the text no longer spills off the buttons.

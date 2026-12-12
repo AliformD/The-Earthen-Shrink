@@ -6,7 +6,7 @@
 -- Think of it like a static class in C# that every file can add methods to.
 
 local ADDON, ns = ...
-ns.VERSION = "0.44.0"
+ns.VERSION = "1.0.3"   -- keep in step with "## Version" in the .toc files
 
 ---------------------------------------------------------------------------
 -- Small helpers
@@ -91,7 +91,7 @@ local DEFAULTS = {
     -- included), "gear" = buffs you have on right now taken out, "kit" =
     -- gear only plus the buff kit. The kit's switches are saved
     -- in kit = { [id] = true } (nil = start from the Dungeon preset), and
-    -- numbers read from kit buffs seen on you in kitSeen (Math/Buffs.lua).
+    -- numbers read from kit buffs seen on you in kitSeenBy[character] (Math/Buffs.lua; the old account-wide kitSeen is only used at level 60).
     -- kitPreset = the preset button last used ("solo", "dungeon", "raid",
     -- "clear"; nil = changed by hand), kitRules = the preset rules it was
     -- made with (Buffs.KIT_RULES).
@@ -136,6 +136,10 @@ local DEFAULTS = {
     -- "spells", "talents"). Opens on Stats. "weapon" (Buffs) is
     -- gone since v0.40.0: a saved "weapon" opens Stats.
     simView = "stats",
+    -- simFreshStart: false = the Stat Lab keeps your last picks. nil/true =
+    -- the first time it opens after you log in it starts from your
+    -- character (real talents, your spec, Same level, On me now, 20 sec,
+    -- Stats view). See SimLabTab T.FreshStart (v1.0.3).
     -- Totem timer log: totemLog.MST = the last 50 Mana Spring drops (how long
     -- each stayed down, ticks seen, mana back). Clear it on the Totems tab.
     totemLog = {},
