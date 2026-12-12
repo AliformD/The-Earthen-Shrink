@@ -322,20 +322,73 @@ function B.NoteSeen(b)
         local hit = false
         for _, n in ipairs(e.names or { e.name }) do if lower(n) == name then hit = true end end
         if hit and (not e.match or b.flat[e.match]) then
-            db.kitSeen = db.kitSeen or {}
+            local store = B.SeenStore(true)
             local flat, pct = {}, {}
             for k, v in pairs(b.flat) do flat[k] = v end
             for k, v in pairs(b.pct) do pct[k] = v end
-            db.kitSeen[e.id] = { flat = flat, pct = pct, icon = b.icon, name = b.name }
+            store[e.id] = { flat = flat, pct = pct, icon = b.icon, name = b.name }
         end
     end
 end
 
--- A kit buff's numbers: flat, pct, and whether they were seen in game.
+-- The level the kit's standard (web) numbers are for: the highest rank.
+B.KIT_LEVEL = 60
+
+local function myLevel()
+    return (UnitLevel and ns.try(UnitLevel, "player")) or B.KIT_LEVEL
+end
+B.MyLevel = myLevel
+
+-- Kit buffs seen on you, saved PER CHARACTER (an alt at level 20 must not
+-- use the numbers your level 60 main saw). make = true creates the table.
+function B.SeenStore(make)
+    local db = ns.db()
+    local key = (ns.try(UnitName, "player") or "?") .. "-" .. (ns.try(GetRealmName) or "")
+    if make then
+        db.kitSeenBy = db.kitSeenBy or {}
+        db.kitSeenBy[key] = db.kitSeenBy[key] or {}
+    end
+    return db.kitSeenBy and db.kitSeenBy[key] or nil
+end
+
+-- Your own totem's number, read from the tooltip of the rank you have at
+-- your level (Strength of Earth: "... strength ... by 14").
+local STAT_WORD = { str = "strength", agi = "agility" }
+local function ownTotemValues(e)
+    if not (e.need and e.web and ns.SpellData and ns.SpellData.Best) then return nil end
+    local rank = ns.SpellData.Best(e.need, myLevel())
+    local desc = rank and type(rank.desc) == "string" and rank.desc:lower()
+    if not desc then return nil end
+    local flat = {}
+    for k in pairs(e.web) do
+        local word = STAT_WORD[k]
+        local v = word and (tonumber(desc:match(word .. "[^%.]- by (%d+)")) or tonumber(desc:match("%+(%d+) " .. word)))
+        if not v then return nil end
+        flat[k] = v
+    end
+    return flat, rank
+end
+
+-- A kit buff's numbers: flat, pct, seen (true = from your game, white)
+-- and how: "seen" (the buff was on you), "rank" (your own totem's
+-- tooltip at your level) or "web" (the standard level 60 number).
 function B.KitValues(e)
-    local seen = ns.db().kitSeen and ns.db().kitSeen[e.id]
-    if seen then return seen.flat or {}, seen.pct or {}, true end
-    return e.web or {}, e.webPct or {}, false
+    local mine = B.SeenStore()
+    local seen = mine and mine[e.id]
+    -- Before v1.0.2 seen buffs were saved for the whole account. Those
+    -- came from a max-level character, so only a max-level one uses them.
+    if not seen and myLevel() >= B.KIT_LEVEL then seen = ns.db().kitSeen and ns.db().kitSeen[e.id] end
+    if seen then return seen.flat or {}, seen.pct or {}, true, "seen" end
+    local own = ownTotemValues(e)
+    if own then return own, {}, true, "rank" end
+    return e.web or {}, e.webPct or {}, false, "web"
+end
+
+-- Below the kit's level the standard numbers are too high.
+function B.KitLevelWarning()
+    local lvl = myLevel()
+    if lvl >= B.KIT_LEVEL then return nil end
+    return ("You're level %d. Grey numbers are for level %d buffs: the ranks other players give you at your level are smaller, so the kit can count too much. Once a buff has been on you, its real numbers are used."):format(lvl, B.KIT_LEVEL)
 end
 
 -- Who a buff is for: "melee" (Melee style) or "caster" (Caster, Healer).

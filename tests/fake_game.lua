@@ -2386,8 +2386,8 @@ do
     if x._shown and x.data.name == "Trueshot Aura" then kitRow = x end
     if x._shown and x.data.name == "Battle Shout" then shoutRow = x end
   end
-  assert(kitRow and kitRow.cols[1]._text == "off" and kitRow.data.sub:find("web"), "grey web number")
-  assert(shoutRow and not shoutRow.data.sub:find("web") and shoutRow.data.sub:find("185"), "Battle Shout was seen on you above")
+  assert(kitRow and kitRow.cols[1]._text == "off" and (kitRow.data.sub:find("web") or kitRow.data.sub:find("level 60")), "grey web number")
+  assert(shoutRow and not shoutRow.data.sub:find("web") and not shoutRow.data.sub:find("level 60") and shoutRow.data.sub:find("185"), "Battle Shout was seen on you above")
   tlines = {}; kitRow.data.tooltip(GameTooltip)
   kitRow._scripts.OnClick(kitRow)
   assert(ns.db().kit.tsa, "clicked on")
@@ -2887,4 +2887,31 @@ do
   T.Clear()
   assert(not T.answer, "no answer with nothing changed")
   print("v1.0 design tests passed")
+end
+
+-- v1.0.2: Shamans below level 60 ---------------------------------------------
+do
+  local S, B = ns.SimMath, ns.BuffMath
+  -- Talent rows: row 2 from level 15 (5 points above + 1), capstone row 7 from 40.
+  assert(S.TalentNeedLevel("Mental Dexterity", 99) == 15 and S.TalentNeedLevel("Rage of the Farseer", 99) == 40)
+  -- Account perk: points you really have are allowed (only for your own level).
+  local oldOwned, oldLevel = ns.Talents.Owned, UnitLevel
+  UnitLevel = function(u) return u == "player" and 7 or 5 end
+  ns.Talents.Owned = function() return { { name = "Ancestral Knowledge", rank = 3, max = 5 } } end
+  local spent, allowed, problems = S.BuildCheck({ ["Ancestral Knowledge"] = 3 }, 7)
+  assert(spent == 3 and allowed == 3 and #problems == 0, "legacy points are fine")
+  assert(S.PointsAllowed(12) == 3, "another level: the formula only")
+  -- Buff kit below 60: a warning; seen buffs are per character; the old
+  -- account-wide numbers are not used.
+  ns.db().kitSeen = { bom = { flat = { ap = 185 }, pct = {} } }
+  ns.db().kitSeenBy = nil
+  local _, _, seen, how = B.KitValues(B.KIT_BY_ID.bom)
+  assert(not seen and how == "web" and B.KitLevelWarning(), "level 7: no level 60 numbers from the main")
+  B.NoteSeen({ name = "Battle Shout", flat = { ap = 35 }, pct = {} })
+  local fl, _, seen2 = B.KitValues(B.KIT_BY_ID.shout)
+  assert(seen2 and fl.ap == 35, "seen on this character")
+  UnitLevel = function(u) return u == "player" and 60 or 58 end
+  assert(not B.KitLevelWarning() and select(3, B.KitValues(B.KIT_BY_ID.bom)), "level 60 keeps the old numbers")
+  UnitLevel, ns.Talents.Owned = oldLevel, oldOwned
+  print("low level tests passed")
 end

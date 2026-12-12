@@ -95,7 +95,7 @@ function T.Update(page)
     for _, r in ipairs(T.EarthRows(list, listWith, earth, p)) do rows[#rows + 1] = r end
     for _, r in ipairs(ns.ProfileRows(p)) do rows[#rows + 1] = r end
     if p.talentsUnknown then
-        rows[#rows + 1] = { header = "Couldn't read their talents: counted as none (see the talents row)" }
+        rows[#rows + 1] = { header = "Couldn't read their talents (or none spent yet): counted as none" }
     end
     rows[#rows + 1] = { header = "Group buffs (other totems, food) aren't counted for inspected players yet" }
     page.list:SetRows(rows)
@@ -110,8 +110,14 @@ end
 function T.SpecRows(p)
     local out = {}
     if not p.isShaman then return out end
-    if p.talentsUnknown or not p.spec then
-        out[#out + 1] = { header = "Spec: unknown (couldn't read their talents), worked out as Melee" }
+    if p.talentsUnknown then
+        -- A level 10+ player with zero points reads the same as "couldn't
+        -- read" (the game sends zeros before their data has loaded).
+        out[#out + 1] = { header = "Spec: unknown (couldn't read their talents, or none spent yet), worked out as Melee" }
+        return out
+    end
+    if not p.spec then
+        out[#out + 1] = { header = "Spec: no talent points spent yet, worked out as Melee" }
         return out
     end
     local Ro = ns.Rotation
