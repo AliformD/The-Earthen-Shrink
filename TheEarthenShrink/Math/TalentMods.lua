@@ -396,8 +396,28 @@ local function scan()
     return c
 end
 
+-- True if the scan really read your talents. Right after you log in the
+-- game can answer "no talents" or "0 points everywhere" for a few
+-- seconds; a level 10+ Shaman with 0 points means "not loaded yet".
+local function looksRead(c)
+    if not c.real then return false end
+    local total = 0
+    for _, n in pairs(c.real) do total = total + (n or 0) end
+    local level = UnitLevel and UnitLevel("player") or 60
+    return total > 0 or level < 10
+end
+
+-- v1.0.3: the first read used to be kept for the whole session, so a read
+-- made too early (0 points) stuck until /reload. Now a read that looks
+-- empty is tried again every 2 seconds, and a talent or level change
+-- reads again (events at the bottom of this file).
 function TM.Data()
-    if not TM.cache then TM.cache = scan() end
+    local now = GetTime and GetTime() or 0
+    if TM.cache and TM.cache.retryAt and now >= TM.cache.retryAt then TM.cache = nil end
+    if not TM.cache then
+        TM.cache = scan()
+        if not looksRead(TM.cache) then TM.cache.retryAt = now + 2 end
+    end
     return TM.cache
 end
 
@@ -703,4 +723,17 @@ end
 function TM.RealPointsIn(name, p)
     local real = (p and p.realTalentPoints) or TM.RealPoints() or {}
     return real[name] or 0
+end
+
+-- Read your talents again when they change: a new point, a respec, a new
+-- level, or the game finishing loading them. (Events this client doesn't
+-- have are skipped by ns.on.)
+if ns.on then
+    for _, ev in ipairs({ "CHARACTER_POINTS_CHANGED", "PLAYER_TALENT_UPDATE", "TRAIT_CONFIG_UPDATED",
+                          "ACTIVE_TALENT_GROUP_CHANGED", "PLAYER_LEVEL_UP", "PLAYER_ENTERING_WORLD" }) do
+        ns.on(ev, function()
+            TM.Reset()
+            if ns.refresh then ns.refresh(ev) end
+        end)
+    end
 end

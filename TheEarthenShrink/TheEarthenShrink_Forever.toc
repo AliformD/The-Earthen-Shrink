@@ -2,7 +2,7 @@
 ## Title: The Earthen Shrink
 ## Notes: Shaman helper for all three specs: best weapon buff, spell damage per mana, totems and a totem timer, a Stat Lab for stats, gear and talents, and Inspect. Type /es.
 ## Author: Aliform
-## Version: 1.0.2
+## Version: 1.0.3
 ## Category: Shaman
 ## IconTexture: Interface\Icons\Spell_Nature_Lightning
 ## AddonCompartmentFunc: TheEarthenShrink_OnCompartmentClick

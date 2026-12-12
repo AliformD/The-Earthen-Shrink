@@ -2861,8 +2861,9 @@ do
   assert(ns.UI.IsShowing("settings"))
   assert(ns.db().lastTab == "spells", "Settings is not saved as the last page")
   local c = F.pages.settings.controls
-  local sound = c[4]
-  assert(sound.label._text:match("Windfury"), "4th control is the Windfury sound")
+  local sound
+  for _, ctl in ipairs(c) do if ctl.label and tostring(ctl.label._text):match("Windfury") then sound = ctl end end
+  assert(sound, "Windfury sound tick box")
   local was = ns.db().windfurySound
   sound:SetChecked(not was); sound._scripts.OnClick(sound)
   assert(ns.db().windfurySound == not was, "Windfury sound tick box saves")
@@ -2913,6 +2914,63 @@ do
     end
     print("fit row: On me now = " .. widths[page.buffButtons.with] .. ", all buttons " .. total)
     print("v1.0.1 button fit tests passed")
+  end
+  -- v1.0.3: Stat Lab starts from your character
+  do
+    local TMx, S, db = ns.TalentMods, ns.SimMath, ns.db()
+    -- 1. Talents not loaded yet (0 points at level 30): read again later.
+    local realInfo = GetTalentInfo
+    GetTalentInfo = function(tab, i, inspect)
+      local a, b, c, d, rank, max = realInfo(tab, i, inspect)
+      return a, b, c, d, 0, max
+    end
+    TMx.Reset()
+    local early = TMx.RealPoints() or {}
+    local sum = 0
+    for _, n in pairs(early) do sum = sum + n end
+    assert(sum == 0 and TMx.cache.retryAt, "an empty read is marked to try again")
+    GetTalentInfo = realInfo
+    assert(TMx.RealPoints() == early, "no new read before 2 sec")
+    FAKE_TIME = FAKE_TIME + 3
+    local later = TMx.RealPoints() or {}
+    sum = 0
+    for _, n in pairs(later) do sum = sum + n end
+    assert(sum > 0, "talents read again once the game has them")
+    assert(not TMx.cache.retryAt, "a good read is kept")
+    -- 2. First open after login: everything back to your character.
+    db.simStyle, db.simTarget, db.simBuffs, db.simFight = "resto", "boss", "kit", 45
+    db.simView, db.simLeftMode = "weights", "buffs"
+    db.simTalentPts = { ["Convection"] = 5 }
+    db.simFreshStart = nil
+    T.freshDone = nil
+    T.Update(T.page)
+    local want = select(1, S.SpecOf(TMx.RealPoints())) or "resto"
+    assert(db.simStyle == want, "Play = your spec (" .. tostring(want) .. "), got " .. tostring(db.simStyle))
+    assert(db.simTarget == "same" and db.simBuffs == "with" and db.simFight == 20, "Same level, On me now, 20 sec")
+    assert(db.simView == "stats" and db.simLeftMode == "stats", "Stats views")
+    assert(not S.AnyTalentChanged(), "tried talents undone")
+    -- Only once per login: later picks stay.
+    db.simTarget = "boss"; T.Update(T.page)
+    assert(db.simTarget == "boss", "fresh start only once")
+    -- 3. Setting off: keeps your picks.
+    db.simFreshStart = false
+    T.freshDone = nil
+    db.simBuffs = "gear"; T.Update(T.page)
+    assert(db.simBuffs == "gear" and db.simTarget == "boss", "setting off keeps picks")
+    db.simFreshStart = nil; db.simTarget = "same"; db.simBuffs = "with"
+    -- 4. Kit buffs switched on but Buffs = On me now: grey "saved".
+    local styleId = ns.Rotation.Style().id
+    local first = ns.BuffMath.KIT[1]
+    ns.BuffMath.SetKit(first.id, true, styleId)
+    local function colFor(id)
+      for _, r in ipairs(T.KitRows(styleId)) do if r.name == first.name then return r.cols[1] end end
+    end
+    assert(colFor() == "saved", "kit buff shows saved with On me now")
+    db.simBuffs = "kit"
+    assert(colFor() == "on", "kit buff shows on with Buff kit")
+    db.simBuffs = "with"
+    T.Update(T.page)
+    print("v1.0.3 fresh start tests passed")
   end
 end
 

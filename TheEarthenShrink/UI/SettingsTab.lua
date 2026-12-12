@@ -97,7 +97,7 @@ function S.Build(page)
     local db = ns.db
 
     -- Left: General, then Sounds and warnings.
-    local general = section(page, "General", 0, 0, 26 + 5 * ROW + 8)
+    local general = section(page, "General", 0, 0, 26 + 6 * ROW + 8)
     checkRow(general, c, "Show the minimap button", "The round button on the edge of the minimap. Left-click opens the addon.",
         function() return not (db().minimap or {}).hide end,
         function(on) if ns.Minimap and ns.Minimap.SetHidden then ns.Minimap.SetHidden(not on) end end)
@@ -111,12 +111,15 @@ function S.Build(page)
     checkRow(general, c, "Open on the last page I used", "Off: it opens on the first page for how you play (a healer starts on Healing).",
         function() return db().rememberTab ~= false end,
         function(on) db().rememberTab = on end)
+    checkRow(general, c, "Stat Lab starts from my character", "On: the first time you open the Stat Lab after logging in, it reads your real talents and spec and starts on On me now, Same level, 20 sec and the Stats view. Off: it keeps your last picks.",
+        function() return db().simFreshStart ~= false end,
+        function(on) db().simFreshStart = on end)
     buttonRow(general, "Window size", "Reset", "Back to the normal size. You can also right-click the corner of the window.",
         function() ns.UI.ResetSize() end)
     buttonRow(general, "Welcome page", "Show it", "The page you saw the first time, with what each page does.",
         function() ns.UI.Show("welcome") end)
 
-    local sounds = section(page, "Sounds and warnings", 0, -(26 + 5 * ROW + 8) - 10, 26 + 2 * ROW + 8)
+    local sounds = section(page, "Sounds and warnings", 0, -(26 + 6 * ROW + 8) - 10, 26 + 2 * ROW + 8)
     checkRow(sounds, c, "Sound when Windfury Weapon procs", "Plays a short sound each time Windfury Weapon gives you extra attacks.",
         function() return db().windfurySound end,
         function(on) db().windfurySound = on end)

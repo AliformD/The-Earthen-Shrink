@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.3
+
+- Stat Lab starts from your character: the first time you open it after logging in, it reads your real talents (no more pressing Real), picks Melee, Caster or Healer from where your talent points are, and starts on Same level, On me now, a 20 sec fight and the Stats view. Your buff kit switches and test gear are kept. Turn this off in Settings ("Stat Lab starts from my character") to keep your last picks.
+- Talents are read again when they change (new point, respec, new level), and again a moment later if the game hadn't loaded them yet when the addon first asked. Real reads them fresh from the game too.
+- Buff kit: when Buffs is set to On me now or Gear only, switched-on kit buffs now show a grey "saved" (not a green "on"), and the line above the list says they are not used right now.
+
 ## 1.0.2
 
 Fixes for Shamans below level 60.
