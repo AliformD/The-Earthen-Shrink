@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.5
+
+- Totem mode options: dragging the Size slider no longer resizes the totem box while you drag. Only the number changes; the box takes the new size when you let go of the mouse button. The + and - buttons and the mouse wheel still change it one step at a time.
+- The options panel now stays still on the screen when the box changes size, so the + and - buttons no longer slide away from your mouse while you click them.
+
 ## 1.0.4
 
 - Stat Lab buff kit: new **Camp** group with one switch per camp object (Fish Bowl, Lodestone, Sharpening Wheel, Camp Chair, Incense Candle, Enchanted Lute, Mana Well, Faction Banner, First Aid Kit). All start off. Numbers follow your level, and turn white once your own Camp Benefits buff has shown them.

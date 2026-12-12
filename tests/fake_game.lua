@@ -1045,6 +1045,25 @@ do
   assert(all:find("Ticks you got") and all:find("Not paid off yet: 9 more"), all)
   -- Options: hide when no totem is down.
   SlashCmdList.THEEARTHENSHRINK("tm options")
+  -- Size slider: dragging only moves the number; the box resizes on release.
+  local size = TM._options.scale
+  size.slider._scripts.OnMouseDown(size.slider)
+  size.slider._scripts.OnValueChanged(size.slider, 150)
+  size.slider._scripts.OnValueChanged(size.slider, 160)
+  assert(st.scale == 1, "no resize while dragging")
+  size.slider._scripts.OnMouseUp(size.slider)
+  assert(math.abs(st.scale - 1.6) < 1e-9, "resize on release: " .. st.scale)
+  size.slider._scripts.OnHide(size.slider)
+  assert(math.abs(st.scale - 1.6) < 1e-9, "hide after release changes nothing")
+  -- Mouse wheel / + and - still apply at once (no drag going on).
+  size.slider._scripts.OnValueChanged(size.slider, 100)
+  assert(st.scale == 1, "click change applies at once")
+  -- Dragging, then the panel closes before release: the last value is kept.
+  size.slider._scripts.OnMouseDown(size.slider)
+  size.slider._scripts.OnValueChanged(size.slider, 120)
+  size.slider._scripts.OnHide(size.slider)
+  assert(math.abs(st.scale - 1.2) < 1e-9, "hidden mid-drag keeps last value")
+  st.scale = 1; TM.Refresh()
   TM.ToggleOptions(false)
   st.hideEmpty = true; TM.Refresh()
   assert(box:IsShown(), "a totem is down")
