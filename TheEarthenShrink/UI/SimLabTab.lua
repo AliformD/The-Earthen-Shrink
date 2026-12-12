@@ -744,10 +744,13 @@ function T.KitRows(styleId)
                 local on = state[e.id] and true or false
                 local seenInfo = seen and ns.db().kitSeen and ns.db().kitSeen[e.id]
                 local forYou = not e.only or e.only == who
+                local by = on and B.ReplacedBy(e, state)
+                local gives = B.KitText(flat, pct)
+                if gives == "" then gives = "no stats for damage" end
                 rows[#rows + 1] = {
                     icon = (seenInfo and seenInfo.icon) or e.icon, name = e.name,
                     nameColor = seen and W.WHITE or { 0.6, 0.6, 0.6 },
-                    sub = B.KitText(flat, pct) .. (seen and "" or " · web"),
+                    sub = by and ("replaced by " .. by.name) or (gives .. (seen and "" or " · web")),
                     cols = { on and "on" or "off" }, colColors = { on and W.GREEN or W.GREY },
                     dim = not on,
                     onClick = function() T.KitToggle(e.id) end,
@@ -757,8 +760,19 @@ function T.KitRows(styleId)
                         tt:AddDoubleLine("From", e.from or "", 1, 0.82, 0, 0.91, 0.89, 0.78)
                         if seen then
                             tt:AddLine("Seen on you in game: these numbers were read from its own tooltip.", 0.12, 1, 0, true)
+                        elseif e.camp then
+                            tt:AddLine("Web value for your level. The next time your Camp Benefits buff has this object, the addon reads its numbers from your game and this turns white.", 1, 0.5, 0, true)
                         else
                             tt:AddLine("Standard value (highest rank). The next time you have this buff, the addon reads its numbers from your game and this turns white.", 1, 0.5, 0, true)
+                        end
+                        if e.camp then
+                            tt:AddLine("Part of the Camp Benefits buff: sit 1 min at a campfire with this object placed near it. Lasts 1 hour (2 hours with Violet Flames).", 0.91, 0.89, 0.78, true)
+                            local names = {}
+                            for _, id in ipairs(e.yields or {}) do names[#names + 1] = B.KIT_BY_ID[id].name end
+                            if #names > 0 then
+                                tt:AddLine(("Doesn't stack with %s: the stronger class buff wins and takes this piece off the camp buff."):format(table.concat(names, " or ")), 0.91, 0.89, 0.78, true)
+                            end
+                            if by then tt:AddLine(("Counts as nothing now: %s is switched on too."):format(by.name), 1, 0.5, 0, true) end
                         end
                         if e.one then tt:AddLine("Only one food at a time: switching this on switches the other food off.", 0.91, 0.89, 0.78, true) end
                         if not forYou then tt:AddLine("Mostly for the other play style, so the presets leave it off.", 0.6, 0.6, 0.6, true) end
@@ -784,7 +798,9 @@ function T.KitTooltip(tt, info)
         if state[e.id] then
             any = true
             local flat, pct, seen = B.KitValues(e)
-            tt:AddDoubleLine("   " .. e.name, B.KitText(flat, pct), seen and 1 or 0.6, seen and 1 or 0.6, seen and 1 or 0.6, 1, 1, 1)
+            local by = B.ReplacedBy(e, state)
+            tt:AddDoubleLine("   " .. e.name, by and ("replaced by " .. by.name) or B.KitText(flat, pct),
+                seen and 1 or 0.6, seen and 1 or 0.6, seen and 1 or 0.6, 1, 1, 1)
         end
     end
     if not any then tt:AddLine("No kit buffs switched on yet.", 0.6, 0.6, 0.6, true) end
@@ -1416,7 +1432,16 @@ function T.BuffTooltip(tt, info, mode)
     else
         tt:AddLine(gear and "Taken out" or "Buffs counted in your stats", 1, 0.82, 0)
         for _, b in ipairs(info.used) do
-            tt:AddDoubleLine("   " .. b.name, ns.BuffMath.Describe(b), 0.91, 0.89, 0.78, 1, 1, 1)
+            if b.camp and #b.camp > 0 then
+                -- The camp buff: one line per camp object it holds.
+                tt:AddLine("   " .. b.name, 0.91, 0.89, 0.78)
+                for _, pc in ipairs(b.camp) do
+                    local d = ns.BuffMath.Describe(pc)
+                    tt:AddDoubleLine("      " .. pc.name, d ~= "" and d or "no stats for damage", 0.91, 0.89, 0.78, 1, 1, 1)
+                end
+            else
+                tt:AddDoubleLine("   " .. b.name, ns.BuffMath.Describe(b), 0.91, 0.89, 0.78, 1, 1, 1)
+            end
         end
         if gear and info.gear and #info.why > 0 then
             tt:AddLine(" ")

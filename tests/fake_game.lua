@@ -2914,4 +2914,61 @@ do
     print("fit row: On me now = " .. widths[page.buffButtons.with] .. ", all buttons " .. total)
     print("v1.0.1 button fit tests passed")
   end
+  -- v1.0.4: the camp buff (Camp Benefits), text as Angel's game exported it
+  do
+    local B = ns.BuffMath
+    local oldLevel, oldAuras, oldTT = UnitLevel, C_UnitAuras, C_TooltipInfo.GetUnitAura
+    UnitLevel = function() return 56 end
+    local CAMP = "Gained the following camp benefits:\r\n\r\nEnchanted Lute: Armor increased by 260, all attributes increased by 12, and all resistances increased by 16.\r\n\r\nFirst Aid Kit: Stamina increased by 45.\r\n\r\nCamp Chair: Critical strike chance with all spells and attacks increased by 2%.\r\n\r\n"
+    C_UnitAuras = { GetAuraDataByIndex = function(u, i)
+      if i == 1 then return { name = "Camp Benefits", spellId = 1229741, duration = 7200, expirationTime = 0 } end
+    end }
+    C_TooltipInfo.GetUnitAura = function(u, i)
+      return { lines = { { leftText = "Camp Benefits" }, { leftText = CAMP }, { leftText = "2 hours remaining" } } }
+    end
+    local list = B.Read()
+    local b = list[1]
+    assert(b and b.stats, "camp buff has stats")
+    assert(b.flat.str == 12 and b.flat.agi == 12 and b.flat.int == 12 and b.flat.spi == 12 and b.flat.sta == 57, "lute all stats + kit stamina")
+    assert(b.flat.crit == 2, "camp chair crit")
+    assert(#b.camp == 3 and b.camp[1].name == "Enchanted Lute" and b.camp[3].name == "Camp Chair", "3 pieces in order")
+    assert(b.camp[2].flat.sta == 45 and not b.camp[2].flat.str, "first aid kit piece alone")
+    for _, pc in ipairs(b.camp) do print("camp piece: " .. pc.name .. " = " .. B.Describe(pc)) end
+    -- seen numbers saved per piece, and used by the kit (white)
+    local f, pc, seen = B.KitValues(B.KIT_BY_ID.camplute)
+    assert(seen and f.str == 12, "lute seen in game")
+    local f2, _, seen2 = B.KitValues(B.KIT_BY_ID.campcandle)
+    assert(not seen2 and f2.int == 25, "candle web value at 56")
+    -- other wordings we expect for pieces not seen yet
+    local fl, pp = B.ParseText("Fish Bowl: All stats increased by 8%.")
+    assert(pp.str == 8 and pp.spi == 8, "fish bowl %")
+    fl = B.ParseText("Lodestone: Melee attack power increased by 90.")
+    assert(fl.ap == 90, "lodestone ap")
+    fl = B.ParseText("Mana Well: Regenerate 29 mana every 5 sec.")
+    assert(fl.mp5 == 29, "mana well mp5")
+    -- kit: piece switched on adds; its class buff switched on replaces it
+    local style = ns.Rotation.Style().id
+    B.KitPreset("clear", style)
+    B.SetKit("campfish", true, style)
+    local p = { str = 100, agi = 50, int = 80, spi = 60 }
+    local add, used = B.KitAdd(p, style)
+    assert(math.abs(add.str - 8) < 0.01, "fish bowl 8% of 100 str")
+    B.SetKit("bok", true, style)
+    add, used = B.KitAdd(p, style)
+    assert(math.abs(add.str - 10) < 0.01, "kings replaces fish bowl")
+    local rep
+    for _, u in ipairs(used) do if u.entry.id == "campfish" then rep = u.replacedBy end end
+    assert(rep and rep.id == "bok", "fish bowl says replaced by kings")
+    -- Mana Well: mp5 reaches fight regen
+    local q = ns.SimMath.Apply({ level = 56, mana = 1000, regenBase = 10, regenCasting = 2, spi = 100, int = 100 }, { mp5 = 29 })
+    assert(q.mp5Add == 29, "mp5 kept")
+    -- Stat Lab rows still build with the camp group
+    local rows = T.KitRows(style)
+    local saw = false
+    for _, r in ipairs(rows) do if r.name == "Fish Bowl" then saw = r.sub end end
+    assert(saw == "replaced by Blessing of Kings", "row shows replaced: " .. tostring(saw))
+    T.Update(T.page)
+    UnitLevel, C_UnitAuras, C_TooltipInfo.GetUnitAura = oldLevel, oldAuras, oldTT
+    print("v1.0.4 camp buff tests passed")
+  end
 end

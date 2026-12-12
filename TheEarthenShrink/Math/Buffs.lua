@@ -23,11 +23,13 @@ ns.BuffMath = B
 
 -- Stat words in buff text -> the Stat Lab's stat keys.
 local STAT_WORDS = {
-    { "strength", "str" }, { "agility", "agi" }, { "intellect", "int" },
+    { "strength", "str" }, { "agility", "agi" }, { "stamina", "sta" }, { "intellect", "int" }, { "spirit", "spi" },
 }
-local ALL_STATS = { "str", "agi", "int" }
--- UnitStat index for each stat (1 = Strength, 2 = Agility, 4 = Intellect).
-local STAT_INDEX = { str = 1, agi = 2, int = 4 }
+-- "All attributes" / "all stats" = these five. Stamina only shows in the
+-- text (it doesn't change damage); Spirit changes your mana regen.
+local ALL_STATS = { "str", "agi", "sta", "int", "spi" }
+-- UnitStat index for each stat (1 Strength, 2 Agility, 3 Stamina, 4 Intellect, 5 Spirit).
+local STAT_INDEX = { str = 1, agi = 2, sta = 3, int = 4, spi = 5 }
 
 local function n(s) return tonumber(s) end
 
@@ -37,7 +39,7 @@ local function n(s) return tonumber(s) end
 function B.ParseText(text)
     local flat, pct = {}, {}
     if type(text) ~= "string" or text == "" then return flat, pct end
-    local low = text:lower():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|n", " "):gsub("\n", " ")
+    local low = text:lower():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|n", " "):gsub("\r", ""):gsub("\n", " ")
     local function add(t, k, v) if v and v ~= 0 then t[k] = (t[k] or 0) + v end end
 
     -- A flat number: "<pattern>" captures it, and it must NOT be a %
@@ -55,7 +57,9 @@ function B.ParseText(text)
         -- that's "X% of your Intellect" (talents like Mental Quickness).
         if not sentence:find("extra attack", 1, true) and not sentence:find("%% of your", 1) then
             -- All stats at once: "all attributes by 12", "stats by 10%".
+            -- Forever's camp buff says "all attributes increased by 12".
             local allN, allPct = sentence:match("attributes by (%d+)(%%?)")
+            if not allN then allN, allPct = sentence:match("attributes increased by (%d+)(%%?)") end
             if not allN then allN, allPct = sentence:match("stats by (%d+)(%%?)") end
             if not allN then allN, allPct = sentence:match("stats increased by (%d+)(%%?)") end
             if allN then
@@ -72,7 +76,8 @@ function B.ParseText(text)
             -- Spell power: "spell damage by up to 35", "damage and healing done by
             -- magical spells and effects by up to 23", "spell power by 20".
             local sp = flatNum(sentence, "magical spells and effects by up to (%d+)", "spell damage by up to (%d+)",
-                "spell damage by (%d+)", "spell power by (%d+)", "%+(%d+) spell power", "%+(%d+) spell damage")
+                "spell damage by (%d+)", "spell power by (%d+)", "spell power increased by (%d+)",
+                "spell damage increased by (%d+)", "%+(%d+) spell power", "%+(%d+) spell damage")
             if sp then
                 add(flat, "sp", sp)
                 -- "Damage AND healing" lines count for healing too.
@@ -82,7 +87,11 @@ function B.ParseText(text)
                     "healing done by up to (%d+)", "healing by up to (%d+)", "%+(%d+) healing"))
             end
             -- Attack power: "Increases attack power by 115", "grants 140 attack power".
-            add(flat, "ap", flatNum(sentence, "attack power by (%d+)", "grants (%d+) attack power", "%+(%d+) attack power"))
+            add(flat, "ap", flatNum(sentence, "attack power by (%d+)", "attack power increased by (%d+)",
+                "grants (%d+) attack power", "%+(%d+) attack power"))
+            -- Mana every 5 sec (Blessing of Wisdom, the camp's Mana Well):
+            -- "Restores 33 mana every 5 seconds", "regenerate 29 mana every 5 sec".
+            add(flat, "mp5", flatNum(sentence, "(%d+) mana every 5 sec", "(%d+) mana per 5 sec", "%+(%d+) mana per 5"))
             -- Crit and hit, in %. Forever uses one crit and one hit for melee
             -- and spells, so we take the first number only.
             local crit = sentence:match("critical[%a ,]- by (%d+)%%") or sentence:match("crit[%a ]- by (%d+)%%")
@@ -133,6 +142,8 @@ function B.Read()
             if expires and expires > 0 and GetTime then left = math.max(0, expires - GetTime()) end
             local b = { name = name, icon = aura.icon, text = text, flat = flat, pct = pct,
                         stats = next(flat) ~= nil or next(pct) ~= nil, left = left, duration = duration }
+            -- Forever's campfire: ONE buff, one line per camp object.
+            if B.IsCamp(name, ns.clean(aura.spellId)) then b.camp = B.CampPieces(text) end
             out[#out + 1] = b
             if b.stats then B.NoteSeen(b) end
         end
@@ -171,9 +182,9 @@ function B.Removal(p, list)
 end
 
 -- One short line, like "Arcane Intellect +31 Int, Well Fed +12 Agi".
-local LABEL = { str = "Str", agi = "Agi", int = "Int", sp = "spell power", heal = "healing", ap = "AP",
-                crit = "% crit", hit = "% hit" }
-local ORDER = { "str", "agi", "int", "sp", "heal", "ap", "crit", "hit" }
+local LABEL = { str = "Str", agi = "Agi", sta = "Stam", int = "Int", spi = "Spirit", sp = "spell power", heal = "healing",
+                ap = "AP", crit = "% crit", hit = "% hit", mp5 = "mana per 5 sec" }
+local ORDER = { "str", "agi", "sta", "int", "spi", "sp", "heal", "ap", "crit", "hit", "mp5" }
 function B.Describe(b)
     local bits = {}
     for _, k in ipairs(ORDER) do
@@ -238,6 +249,7 @@ B.KIT_GROUPS = {
     { id = "class", name = "Class buffs" },
     { id = "totem", name = "Totems (yours or another shaman's)" },
     { id = "use", name = "Elixirs, flasks and food" },
+    { id = "camp", name = "Camp (one switch per camp object)" },
     { id = "world", name = "World buffs" },
 }
 local I = "Interface\\Icons\\"
@@ -258,6 +270,8 @@ B.KIT = {
       icon = I .. "Spell_Nature_UnyeildingStamina", only = "melee", presets = { raid = true } },
     { id = "moonkin", group = "class", name = "Moonkin Aura", web = { scrit = 3 }, from = "Balance druid",
       icon = I .. "Spell_Nature_MoonGlow", only = "caster", presets = { raid = true } },
+    { id = "bow", group = "class", name = "Blessing of Wisdom", names = { "Blessing of Wisdom", "Greater Blessing of Wisdom" },
+      web = { mp5 = 33 }, from = "Paladin", icon = I .. "Spell_Holy_SealOfWisdom" },
     { id = "tsa", group = "class", name = "Trueshot Aura", web = { ap = 100 }, from = "Hunter",
       icon = I .. "Ability_TrueShot", only = "melee", presets = { raid = true } },
 
@@ -287,6 +301,42 @@ B.KIT = {
     { id = "foodint", group = "use", name = "Food: Intellect", names = { "Well Fed" }, match = "int", one = "food",
       web = { int = 10 }, from = "Food (Runn Tum Tuber Surprise)", icon = I .. "INV_Misc_Food_63", only = "caster", presets = { raid = true } },
 
+    -- Forever's campfire (Camp Benefits): each camp object adds one piece,
+    -- a weaker copy of a class buff. camp = the name its line starts with
+    -- in the buff's tooltip ("Enchanted Lute: Armor increased by 260, ...").
+    -- band = the web's value for each level step ({ from level, stats });
+    -- the level 56 numbers were checked in game (Lute, First Aid Kit, Camp
+    -- Chair). yields = kit buffs that replace this piece: the stronger class
+    -- buff wins, and the game takes that line off the camp buff.
+    -- Never in a preset: it depends on which objects your camp has.
+    { id = "campfish", group = "camp", name = "Fish Bowl", camp = "Fish Bowl", from = "Camp object (Fishing)",
+      webPct = { str = 8, agi = 8, sta = 8, int = 8, spi = 8 }, yields = { "bok" }, icon = I .. "INV_Misc_Fish_02" },
+    { id = "campore", group = "camp", name = "Lodestone", camp = "Lodestone", from = "Camp object (Mining)", only = "melee",
+      band = { { 1, { ap = 12 } }, { 12, { ap = 20 } }, { 22, { ap = 32 } }, { 32, { ap = 49 } }, { 42, { ap = 67 } }, { 52, { ap = 90 } } },
+      yields = { "bom" }, icon = I .. "INV_Ore_Iron_01" },
+    { id = "campwheel", group = "camp", name = "Sharpening Wheel", camp = "Sharpening Wheel", from = "Camp object (Blacksmithing)", only = "melee",
+      band = { { 1, { str = 6 } }, { 24, { str = 11 } }, { 38, { str = 20 } }, { 52, { str = 34 } } },
+      yields = { "soe" }, icon = I .. "INV_Stone_SharpeningStone_01" },
+    { id = "campchair", group = "camp", name = "Camp Chair", camp = "Camp Chair", from = "Camp object (Skinning)",
+      web = { crit = 2 }, yields = { "lotp", "moonkin" }, icon = I .. "INV_Misc_Pelt_Wolf_01" },
+    { id = "campcandle", group = "camp", name = "Incense Candle", camp = "Incense Candle", from = "Camp object (Herbalism)",
+      band = { { 1, { int = 2 } }, { 14, { int = 6 } }, { 28, { int = 12 } }, { 42, { int = 18 } }, { 56, { int = 25 } } },
+      yields = { "ai" }, icon = I .. "INV_Misc_Candle_01" },
+    { id = "camplute", group = "camp", name = "Enchanted Lute", camp = "Enchanted Lute", from = "Camp object (Enchanting)",
+      band = { { 1, {} }, { 10, { str = 2, agi = 2, sta = 2, int = 2, spi = 2 } }, { 20, { str = 4, agi = 4, sta = 4, int = 4, spi = 4 } },
+               { 30, { str = 7, agi = 7, sta = 7, int = 7, spi = 7 } }, { 40, { str = 9, agi = 9, sta = 9, int = 9, spi = 9 } },
+               { 50, { str = 12, agi = 12, sta = 12, int = 12, spi = 12 } }, { 60, { str = 13, agi = 13, sta = 13, int = 13, spi = 13 } } },
+      yields = { "motw" }, icon = I .. "INV_Enchant_EssenceMagicLarge" },
+    { id = "campwell", group = "camp", name = "Mana Well", camp = "Mana Well", from = "Camp object (Alchemy)",
+      band = { { 1, { mp5 = 10 } }, { 24, { mp5 = 15 } }, { 34, { mp5 = 20 } }, { 44, { mp5 = 24 } }, { 54, { mp5 = 29 } } },
+      yields = { "bow" }, icon = I .. "INV_Potion_72" },
+    { id = "campbanner", group = "camp", name = "Faction Banner", camp = "Faction Banner", from = "Camp object (Tailoring, your own faction)",
+      band = { { 1, { spi = 14 } }, { 40, { spi = 19 } }, { 50, { spi = 27 } }, { 60, { spi = 32 } } },
+      yields = { "ds" }, icon = I .. "INV_BannerPVP_01" },
+    { id = "campkit", group = "camp", name = "First Aid Kit", camp = "First Aid Kit", from = "Camp object (First Aid)",
+      band = { { 1, { sta = 3 } }, { 12, { sta = 8 } }, { 24, { sta = 21 } }, { 36, { sta = 34 } }, { 48, { sta = 45 } }, { 60, { sta = 56 } } },
+      icon = I .. "INV_Misc_Bandage_15" },
+
     { id = "rallying", group = "world", name = "Rallying Cry of the Dragonslayer", web = { ap = 140, mcrit = 5, scrit = 10 },
       from = "World buff (Onyxia / Nefarian head)", icon = I .. "INV_Misc_Head_Dragon_01" },
     { id = "zandalar", group = "world", name = "Spirit of Zandalar", webPct = { str = 15, agi = 15, int = 15 },
@@ -303,6 +353,67 @@ B.KIT = {
 B.KIT_BY_ID = {}
 for _, e in ipairs(B.KIT) do B.KIT_BY_ID[e.id] = e end
 
+---------------------------------------------------------------------------
+-- The camp buff (Forever only)
+---------------------------------------------------------------------------
+-- Sitting 1 min at a campfire gives ONE buff, "Camp Benefits" (spell
+-- 1229741), for 1 hour (2 with the purple Violet Flames). Its tooltip,
+-- as Angel's game showed it (level 56):
+--   Gained the following camp benefits:
+--   Enchanted Lute: Armor increased by 260, all attributes increased by 12, ...
+--   First Aid Kit: Stamina increased by 45.
+--   Camp Chair: Critical strike chance with all spells and attacks increased by 2%.
+-- Any number of lines: a bigger campfire holds more objects.
+B.CAMP_SPELL = 1229741
+local function lower(s) return type(s) == "string" and s:lower() or "" end
+
+function B.IsCamp(name, spellId)
+    return tonumber(spellId) == B.CAMP_SPELL or lower(name) == "camp benefits"
+end
+
+-- The camp buff's text cut into one piece per camp object we know.
+-- Returns a list of { id, name, text, flat, pct }. C# picture: find where
+-- each "Name:" starts, sort those places, and cut the text between them.
+function B.CampPieces(text)
+    local out, low = {}, lower(text)
+    local marks = {}
+    for _, e in ipairs(B.KIT) do
+        if e.camp then
+            local at = low:find(e.camp:lower() .. ":", 1, true)
+            if at then marks[#marks + 1] = { at = at, e = e } end
+        end
+    end
+    table.sort(marks, function(a, b) return a.at < b.at end)
+    for i, m in ipairs(marks) do
+        local stop = marks[i + 1] and (marks[i + 1].at - 1) or #text
+        local part = text:sub(m.at + #m.e.camp + 1, stop)
+        local flat, pct = B.ParseText(part)
+        out[#out + 1] = { id = m.e.id, name = m.e.name, text = part, flat = flat, pct = pct }
+    end
+    return out
+end
+
+local function myLevel()
+    local level = UnitLevel and ns.try(UnitLevel, "player")
+    return tonumber(ns.clean and ns.clean(level) or level) or 60
+end
+
+-- A camp piece's web value at a level (the last step at or below it).
+function B.BandValue(e, level)
+    local best = {}
+    for _, step in ipairs(e.band or {}) do
+        if level >= step[1] then best = step[2] end
+    end
+    return best
+end
+
+-- The kit buff (switched on) that replaces camp piece e, if any.
+function B.ReplacedBy(e, state)
+    for _, id in ipairs(e.yields or {}) do
+        if state[id] then return B.KIT_BY_ID[id] end
+    end
+end
+
 B.PRESETS = {
     { id = "solo", name = "Solo", tip = "Questing on your own: only your own Strength of Earth Totem (Grace of Air for Caster and Healer), once your level has it. No food: switch on what you use." },
     { id = "dungeon", name = "Dungeon", tip = "A 5-player group: the common class buffs and your totem. No elixirs or food: switch on what you use." },
@@ -310,17 +421,31 @@ B.PRESETS = {
     { id = "clear", name = "Clear", tip = "Every buff off, Strength of Earth too. Then switch on only the ones you want." },
 }
 
-local function lower(s) return type(s) == "string" and s:lower() or "" end
-
 -- A buff seen on you with stats in its text: if it's a kit buff, remember
 -- its real numbers (they win over the web numbers from then on).
 function B.NoteSeen(b)
     local db = ns.db and ns.db()
     if not db then return end
     local name = lower(b.name)
+    -- The camp buff: each piece is saved on its own, with your level (the
+    -- numbers grow with it).
+    if b.camp then
+        db.kitSeen = db.kitSeen or {}
+        for _, pc in ipairs(b.camp) do
+            if next(pc.flat) or next(pc.pct) then
+                local flat, pct = {}, {}
+                for k, v in pairs(pc.flat) do flat[k] = v end
+                for k, v in pairs(pc.pct) do pct[k] = v end
+                db.kitSeen[pc.id] = { flat = flat, pct = pct, name = pc.name, level = myLevel() }
+            end
+        end
+        return
+    end
     for _, e in ipairs(B.KIT) do
         local hit = false
-        for _, n in ipairs(e.names or { e.name }) do if lower(n) == name then hit = true end end
+        if not e.camp then
+            for _, n in ipairs(e.names or { e.name }) do if lower(n) == name then hit = true end end
+        end
         if hit and (not e.match or b.flat[e.match]) then
             db.kitSeen = db.kitSeen or {}
             local flat, pct = {}, {}
@@ -334,7 +459,10 @@ end
 -- A kit buff's numbers: flat, pct, and whether they were seen in game.
 function B.KitValues(e)
     local seen = ns.db().kitSeen and ns.db().kitSeen[e.id]
+    -- A camp piece seen at another level: its number has changed since.
+    if seen and e.band and seen.level and seen.level ~= myLevel() then seen = nil end
     if seen then return seen.flat or {}, seen.pct or {}, true end
+    if e.band then return B.BandValue(e, myLevel()), e.webPct or {}, false end
     return e.web or {}, e.webPct or {}, false
 end
 
@@ -400,9 +528,13 @@ function B.KitAdd(p, styleId)
     for _, e in ipairs(B.KIT) do
         if state[e.id] then
             local f, pc, seen = B.KitValues(e)
-            used[#used + 1] = { entry = e, flat = f, pct = pc, seen = seen }
-            for k, v in pairs(f) do flat[k] = (flat[k] or 0) + v end
-            for k, v in pairs(pc) do pct[k] = (pct[k] or 0) + v end
+            -- A camp piece and its class buff don't stack: the class buff wins.
+            local by = B.ReplacedBy(e, state)
+            used[#used + 1] = { entry = e, flat = f, pct = pc, seen = seen, replacedBy = by }
+            if not by then
+                for k, v in pairs(f) do flat[k] = (flat[k] or 0) + v end
+                for k, v in pairs(pc) do pct[k] = (pct[k] or 0) + v end
+            end
         end
     end
     local add = {}
@@ -415,9 +547,10 @@ function B.KitAdd(p, styleId)
 end
 
 -- "+185 AP", "+10% Str, Agi, Int", "+3% spell crit".
-local KIT_LABEL = { str = "Str", agi = "Agi", int = "Int", spi = "Spirit", sp = "spell power", heal = "healing",
-    ap = "AP", crit = "% crit", mcrit = "% melee crit", scrit = "% spell crit", dmg = "% damage", hit = "% hit" }
-local KIT_ORDER = { "str", "agi", "int", "spi", "ap", "sp", "heal", "crit", "mcrit", "scrit", "hit", "dmg" }
+local KIT_LABEL = { str = "Str", agi = "Agi", sta = "Stam", int = "Int", spi = "Spirit", sp = "spell power", heal = "healing",
+    ap = "AP", crit = "% crit", mcrit = "% melee crit", scrit = "% spell crit", dmg = "% damage", hit = "% hit",
+    mp5 = "mana per 5 sec" }
+local KIT_ORDER = { "str", "agi", "sta", "int", "spi", "ap", "sp", "heal", "crit", "mcrit", "scrit", "hit", "dmg", "mp5" }
 function B.KitText(flat, pct)
     local bits = {}
     for _, k in ipairs(KIT_ORDER) do
@@ -428,9 +561,10 @@ function B.KitText(flat, pct)
         end
     end
     local ps, first = {}, nil
-    for _, k in ipairs({ "str", "agi", "int" }) do
+    for _, k in ipairs({ "str", "agi", "sta", "int", "spi" }) do
         if pct and pct[k] then ps[#ps + 1] = KIT_LABEL[k]; first = first or pct[k] end
     end
+    if #ps == 5 then ps = { "all stats" } end
     if first then bits[#bits + 1] = ("+%s%% %s"):format(ns.fmt(first), table.concat(ps, ", ")) end
     return table.concat(bits, ", ")
 end
