@@ -692,12 +692,30 @@ function W.StatSlider(parent, width, opts)
     end
 
     local quiet = false   -- true while we move the slider ourselves (no callback)
+    -- opts.applyOnRelease: while you drag the knob, only the number moves.
+    -- The change is used when you let go of the mouse button (good for a
+    -- Size slider: the thing you are resizing doesn't jump around mid-drag).
+    local dragging, pending = false, nil
+    local function finishDrag()
+        if not dragging then return end
+        dragging = false
+        local v = pending
+        pending = nil
+        if v ~= nil and opts.onChange then opts.onChange(v) end
+    end
     s:SetScript("OnValueChanged", function(_, v)
         local step = opts.step or 1
         v = math.floor(v / step + 0.5) * step
         show(v)
-        if not quiet and opts.onChange then opts.onChange(v) end
+        if quiet or not opts.onChange then return end
+        if dragging then pending = v else opts.onChange(v) end
     end)
+    if opts.applyOnRelease then
+        s:SetScript("OnMouseDown", function() dragging, pending = true, nil end)
+        s:SetScript("OnMouseUp", finishDrag)
+        -- Safety: if the panel closes mid-drag, still use the last value.
+        s:SetScript("OnHide", finishDrag)
+    end
     s:SetScript("OnSizeChanged", function() show(row:Get()) end)
     s:SetScript("OnMouseWheel", function(_, delta) row:Set(row:Get() + delta * (opts.step or 1), true) end)
     row.minus:SetScript("OnClick", function() row:Set(row:Get() - (opts.step or 1), true) end)

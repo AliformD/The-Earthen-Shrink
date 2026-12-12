@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.5
+
+- Totem mode options: dragging the Size slider no longer resizes the totem box while you drag. Only the number changes; the box takes the new size when you let go of the mouse button. The + and - buttons and the mouse wheel still change it one step at a time.
+- The options panel now stays still on the screen when the box changes size, so the + and - buttons no longer slide away from your mouse while you click them.
+
 ## 1.0.3
 
 - Stat Lab starts from your character: the first time you open it after logging in, it reads your real talents (no more pressing Real), picks Melee, Caster or Healer from where your talent points are, and starts on Same level, On me now, a 20 sec fight and the Stats view. Your buff kit switches and test gear are kept. Turn this off in Settings ("Stat Lab starts from my character") to keep your last picks.

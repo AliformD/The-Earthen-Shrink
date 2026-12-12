@@ -324,6 +324,7 @@ end
 local function buildOptions()
     local s = TM.Settings
     options = W.Panel(UIParent)
+    TM._options = options   -- so the test file can look at it
     options:SetSize(250, 196)
     options:SetFrameStrata("DIALOG")
     options:EnableMouse(true)
@@ -349,6 +350,7 @@ local function buildOptions()
 
     options.scale = W.StatSlider(options, 230, {
         label = "Size", min = 50, max = 200, step = 5, compact = true, labelWidth = 60, valueWidth = 38,
+        applyOnRelease = true,   -- drag: the box resizes when you let go
         format = function(v) return v .. "%" end,
         onChange = function(v) s().scale = v / 100; TM.Refresh() end,
     })
@@ -387,6 +389,14 @@ local function placeOptions()
     else
         options:SetPoint("BOTTOMLEFT", box, "TOPLEFT", 0, 4)
     end
+    -- Then pin it to that spot on the screen, so it stays still when the
+    -- box changes size (before, the panel and its + and - buttons moved
+    -- with the box while you were clicking them).
+    local left, top = options:GetLeft(), options:GetTop()
+    if left and top then
+        options:ClearAllPoints()
+        options:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
+    end
 end
 
 function TM.ToggleOptions(show)
@@ -416,7 +426,7 @@ function TM.Refresh()
     applyLook()
     box.title:SetText(TM.Settings().locked and "Totems |cff9d9d9d(locked)|r" or "Totems")
     TM.Update()
-    if options and options:IsShown() then placeOptions() end
+    -- The options panel stays where it opened (see placeOptions).
 end
 
 function TM.SetOn(on)

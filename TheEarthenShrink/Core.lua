@@ -6,7 +6,7 @@
 -- Think of it like a static class in C# that every file can add methods to.
 
 local ADDON, ns = ...
-ns.VERSION = "1.0.3"   -- keep in step with "## Version" in the .toc files
+ns.VERSION = "1.0.5"   -- keep in step with "## Version" in the .toc files
 
 ---------------------------------------------------------------------------
 -- Small helpers
