@@ -1,11 +1,17 @@
 # Changelog
 
-## 1.0.6
+## 1.0.8
 
 - Stat Lab, **On me now**: clicking it opens the Buffs box on the left, which now lists every buff on you right now that changes your stats, with the numbers read from the buff itself: class buffs (Blessing of Kings and the rest), your totems, food, world buffs and each Camp Benefits object. Buffs the kit doesn't know show under "Other buffs on you". Before, it kept showing your saved buff kit, so buffs you had on looked missed.
 - New world buffs in the kit: Might of Stormwind (Alliance) and Warchief's Blessing (Horde), each shown only to its own faction, and Mol'dar's Moxie. The math counts their mana for now; their attack and casting speed and health are not in the damage math yet (the tooltip says so).
 - Buff text with "total stats ... by 10%", health and speed is read too.
 - Enemy armor: the default follows your level (about 29% for a mob your level from level 10 to 35, about 39% from 45 to 60). When you set your own number, the row says "(yours)" and the default; far from the default (more than 10 points) it turns red and the line under every Stat Lab view warns that DPS may be wrong. Clicking now starts just above the default instead of jumping to 0%, and a full round of clicks goes back to the default.
+## 1.0.7
+
+- No more word boxes (BEST, SKIP, GOOD, DEPENDS) on the Spells, Healing, Totems and Weapon Buffs lists. The tick, the colours and the tooltips still carry the same information, so you can read it and decide.
+- Searing Totem (and any damage totem that doesn't pay back its mana) is no longer called "not worth its mana". Its tooltip now says it does less damage per mana than your best spell but adds damage the whole time it's down, so it is worth dropping in any fight that ends before your mana runs out. Only a fight long enough to run you out of mana is a reason to think about leaving it off.
+- Searing Totem's tooltip also says that every totem set (Call of the Elements, Call of the Spirits, Call of the Ancestors) needs a Fire totem, and Searing is the usual pick when you don't need one for defense or for many enemies.
+- Older ranks: "never worth casting" now reads "Rank N does as well or better", and the tooltip says when the older rank can still help (not enough mana for the bigger one).
 
 ## 1.0.5
 

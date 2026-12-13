@@ -732,7 +732,7 @@ function T.KitToggle(id)
 end
 
 -- The rows of the kit list.
--- "On me now" (v1.0.6): the left box lists the buffs that are on you
+-- "On me now" (v1.0.8): the left box lists the buffs that are on you
 -- right now, matched to the kit's names, with the numbers read from the
 -- buff itself. Angel had Blessing of Kings and Might of Stormwind on and
 -- the list still showed the saved kit, which looked like they were missed.
@@ -1412,7 +1412,7 @@ end
 function T.SetBuffs(mode)
     ns.db().simBuffs = (mode == "gear" or mode == "kit") and mode or "with"
     -- The kit's switches are in the left box: show them.
-    -- On me now shows the buffs on you there (v1.0.6).
+    -- On me now shows the buffs on you there (v1.0.8).
     if mode == "kit" or mode == "with" then ns.db().simLeftMode = "buffs" end
     if T.page then T.Update(T.page) end
 end
@@ -1558,7 +1558,7 @@ function T.ContextText(info, p)
     end
     bits[#bits + 1] = (p and p.target == "boss") and "vs raid boss" or "vs same level"
     if T.setup then bits[#bits + 1] = T.setup.short end
-    -- Your own enemy armor number: say so where every view shows it (v1.0.6).
+    -- Your own enemy armor number: say so where every view shows it (v1.0.8).
     local kind, armor, def = nil, nil, nil
     if ns.Rotation.Style().id ~= "resto" then kind, armor, def = ns.Rotation.ArmorFlag(p) end
     if kind == "far" then

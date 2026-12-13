@@ -164,7 +164,7 @@ function R.ArmorCut(q)
     if not v or (q and q.targetLevel) then return (R.AutoArmorCut(q)), true end
     return math.max(0, math.min(R.ARMOR.max, v)), false
 end
--- Your own armor number vs the game's for your level (v1.0.6).
+-- Your own armor number vs the game's for your level (v1.0.8).
 -- Returns nil (auto, nothing to say), or kind, yours, default:
 --   kind = "far"     more than R.ARMOR.far points away: results may be wrong
 --          "changed" your own number, close to the default

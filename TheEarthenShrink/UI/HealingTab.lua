@@ -32,7 +32,7 @@ local COLS = {
 T.HELP = {
     "Every heal and rank you know, and how much healing each gives for your mana.",
     "",
-    "BEST = the most healing for your mana. Grey = much weaker than your top rank. SKIP = another rank you know is better in every way.",
+    "Tick and green = the most healing for your mana. Grey = much weaker than your top rank. Red = another rank you know does at least as well on every count. Hover a row for the numbers and decide for yourself.",
     "Per Mana = healing for each point of mana. HPS = healing per second while you cast it.",
     "",
     "Click a spell's name to fold up its ranks. Hover any row to see the math.",
@@ -48,7 +48,7 @@ function T.Build(page)
     page.note:SetPoint("BOTTOMLEFT", 0, 4)
     page.note:SetPoint("RIGHT", -276, 0)
     W.OneLine(page.note)
-    page.note:SetText("Tick = most healing per mana. Grey = low rank. Red = never worth casting.")
+    page.note:SetText("Tick = most healing per mana. Grey = low rank. Red = another rank does as well.")
     page.fold = W.Button(page, "Collapse all", 110)
     page.fold:SetPoint("BOTTOMRIGHT", -158, 0)
     page.fold:SetScript("OnClick", function()
@@ -79,7 +79,6 @@ local function makeRow(e, p, best, maxHpm)
     if spell.key == "CH" then sub = sub .. " · first target only" end
     return {
         icon = rank.icon, badge = isBest, dim = dim,
-        tag = isBest and "BEST" or (never and "SKIP") or nil,
         name = spell.name, nameColor = dim and DIM or (isBest and W.GREEN or nil),
         sub = sub,
         cols = {
