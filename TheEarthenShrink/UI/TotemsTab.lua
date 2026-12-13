@@ -18,7 +18,7 @@ local VERDICT_COLOR = { ok = W.GREEN, mid = W.GOLD, bad = { 1, 0.29, 0.23 }, inf
 local VERDICT_TEXT = {
     ok = "Worth it: pays off before it runs out.",
     mid = "Only worth it in the right fight (more enemies or more people hurt).",
-    bad = "Not worth its mana compared with your best spell.",
+    bad = "Less damage per mana than your best spell. Your mana and the fight decide if it's worth it.",
     info = "No mana comparison for this one.",
 }
 local ELEMENTS = { "Fire", "Water", "Earth", "Air" }
@@ -35,7 +35,7 @@ T.HELP = {
     "Top: the totems you have down right now, with a timer. The white line on a bar is where that totem has paid back its mana.",
     "",
     "The list: every totem at your best rank, and how long it must stay down (or how many enemies it must hit) to be worth its mana next to your best spell.",
-    "GOOD = pays for itself in time. DEPENDS = worth it in the right fight (more enemies, or more people hurt). SKIP = your best spell is better.",
+    "The Break-even column turns green when the totem pays for itself in time, gold when it depends on the fight (more enemies, or more people hurt), and red when your best spell gives more per mana. Red is not a \"don't use\": hover the row and decide.",
     "",
     "The button next to the window's X shrinks the addon to a small totem box. Hover any row to see the math.",
 }
@@ -307,13 +307,10 @@ function T.UpdateLive(page)
     page.logLine:SetText("|cff3fc7ebMana Spring:|r " .. (line or "no drops logged yet. Drop one and the timer starts on its own."))
 end
 
-local VERDICT_TAG = { ok = "GOOD", mid = "DEPENDS", bad = "SKIP" }
-
 local function row(name, rank, p, res, extraTooltip)
     local col = VERDICT_COLOR[res.verdict or "info"]
     return {
         icon = rank and rank.icon,
-        tag = VERDICT_TAG[res.verdict or "info"],
         name = name,
         sub = (rank and ("Rank " .. rank.rank) or "") .. (res.sub and (" · " .. res.sub) or ""),
         cols = {

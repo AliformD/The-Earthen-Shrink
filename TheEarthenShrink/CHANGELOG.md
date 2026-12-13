@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.7
+
+- No more word boxes (BEST, SKIP, GOOD, DEPENDS) on the Spells, Healing, Totems and Weapon Buffs lists. The tick, the colours and the tooltips still carry the same information, so you can read it and decide.
+- Searing Totem (and any damage totem that doesn't pay back its mana) is no longer called "not worth its mana". Its tooltip now says it does less damage per mana than your best spell but adds damage the whole time it's down, so it is worth dropping in any fight that ends before your mana runs out. Only a fight long enough to run you out of mana is a reason to think about leaving it off.
+- Searing Totem's tooltip also says that every totem set (Call of the Elements, Call of the Spirits, Call of the Ancestors) needs a Fire totem, and Searing is the usual pick when you don't need one for defense or for many enemies.
+- Older ranks: "never worth casting" now reads "Rank N does as well or better", and the tooltip says when the older rank can still help (not enough mana for the bigger one).
+
 ## 1.0.5
 
 - Totem mode options: dragging the Size slider no longer resizes the totem box while you drag. Only the number changes; the box takes the new size when you let go of the mouse button. The + and - buttons and the mouse wheel still change it one step at a time.

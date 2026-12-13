@@ -458,7 +458,7 @@ local COLS = {
 T.HELP = {
     "Each row is a weapon buff. The two columns show how much damage per second it adds with Windfury Totem down, or with Flametongue Totem down.",
     "",
-    "BEST marks the one to use. The green box at the top says the same.",
+    "The tick marks the one with the most damage. The green box at the top says the same.",
     "Strength of Earth Totem is counted as down. The row under the buffs says if it changes the answer.",
     "Your stats for this page are on the Stat Lab, Stats.",
     "",
