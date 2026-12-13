@@ -2987,7 +2987,9 @@ do
     local function colFor(id)
       for _, r in ipairs(T.KitRows(styleId)) do if r.name == first.name then return r.cols[1] end end
     end
-    assert(colFor() == "saved", "kit buff shows saved with On me now")
+    -- v1.0.8: On me now lists the buffs on you instead; Gear only keeps "saved".
+    db.simBuffs = "gear"
+    assert(colFor() == "saved", "kit buff shows saved with Gear only")
     db.simBuffs = "kit"
     assert(colFor() == "on", "kit buff shows on with Buff kit")
     db.simBuffs = "with"
@@ -3071,12 +3073,85 @@ do
     local q = ns.SimMath.Apply({ level = 56, mana = 1000, regenBase = 10, regenCasting = 2, spi = 100, int = 100 }, { mp5 = 29 })
     assert(q.mp5Add == 29, "mp5 kept")
     -- Stat Lab rows still build with the camp group
+    ns.db().simBuffs = "kit"   -- v1.0.8: On me now lists the buffs on you instead
     local rows = T.KitRows(style)
+    ns.db().simBuffs = "with"
     local saw = false
     for _, r in ipairs(rows) do if r.name == "Fish Bowl" then saw = r.sub end end
     assert(saw == "replaced by Blessing of Kings", "row shows replaced: " .. tostring(saw))
     T.Update(T.page)
     UnitLevel, C_UnitAuras, C_TooltipInfo.GetUnitAura = oldLevel, oldAuras, oldTT
     print("v1.0.4 camp buff tests passed")
+  end
+  -- v1.0.8: On me now lists the buffs on you (Kings, Might of Stormwind,
+  -- the campfire) in the left box; armor flag when your number is far off.
+  do
+    local B = ns.BuffMath
+    local T = ns.Tabs.simlab
+    local db = ns.db()
+    local oldLevel, oldAuras, oldTT, oldFac = UnitLevel, C_UnitAuras, C_TooltipInfo.GetUnitAura, UnitFactionGroup
+    UnitLevel = function() return 56 end
+    UnitFactionGroup = function() return "Alliance", "Alliance" end
+    local AURAS = {
+      { a = { name = "Blessing of Kings", spellId = 20217, icon = 1 }, text = "Increases total stats by 10%." },
+      { a = { name = "Might of Stormwind", spellId = 460940, icon = 2 }, text = "Maximum health increased by 300, attack and casting speed increased by 15%, and restores 10 mana every 5 seconds." },
+      { a = { name = "Camp Benefits", spellId = 1229741, icon = 3 }, text = "Gained the following camp benefits:\r\n\r\nFish Bowl: All stats increased by 8%.\r\n\r\nCamp Chair: Critical strike chance with all spells and attacks increased by 2%.\r\n" },
+      { a = { name = "Well Fed", spellId = 1, icon = 4 }, text = "Increases spell damage by up to 22 and Spirit by 6 for 15 min." },
+      { a = { name = "Water Shield", spellId = 2, icon = 5 }, text = "Restores mana when hit." },
+    }
+    C_UnitAuras = { GetAuraDataByIndex = function(u, i) return AURAS[i] and AURAS[i].a end }
+    C_TooltipInfo.GetUnitAura = function(u, i) return { lines = { { leftText = AURAS[i].a.name }, { leftText = AURAS[i].text } } } end
+    local list = B.Read()
+    local onMe, extras = B.OnMe(list)
+    assert(onMe.bok and onMe.bok.pct.str == 10, "kings found, 10%")
+    assert(onMe.mightsw and onMe.mightsw.flat.mp5 == 10 and onMe.mightsw.flat.haste == 15 and onMe.mightsw.flat.hp == 300, "might of stormwind read")
+    assert(onMe.campfish and onMe.campchair, "camp pieces found")
+    assert(#extras == 1 and extras[1].name == "Well Fed", "sp food is an extra")
+    db.simBuffs = "with"
+    local rows, count = T.OnMeRows(ns.Rotation.Style().id)
+    assert(count == 5, "5 buffs listed, got " .. tostring(count))
+    local names = {}
+    for _, r in ipairs(rows) do if r.name then names[r.name] = r end end
+    assert(names["Blessing of Kings"] and names["Might of Stormwind"] and names["Fish Bowl"] and names["Well Fed"], "rows present")
+    assert(not names["Water Shield"], "no-stat buff not listed")
+    assert(names["Blessing of Kings"].cols[1] == "on me", "on me column")
+    print("on me: Might of Stormwind = " .. names["Might of Stormwind"].sub)
+    -- Clicking On me now shows the Buffs box.
+    db.simLeftMode = "stats"
+    T.SetBuffs("with")
+    assert(db.simLeftMode == "buffs", "on me now opens buffs box")
+    -- Horde city buff hidden for an Alliance character in the kit list.
+    db.simBuffs = "kit"
+    local seenWar, seenMight = false, false
+    for _, r in ipairs(T.KitRows(ns.Rotation.Style().id)) do
+      if r.name == "Warchief's Blessing" then seenWar = true end
+      if r.name == "Might of Stormwind" then seenMight = true end
+    end
+    assert(seenMight and not seenWar, "faction filter")
+    db.simBuffs = "with"
+    -- Armor: default follows your level, a far-off number is flagged.
+    local Ro = ns.Rotation
+    local d10 = Ro.AutoArmorCut({ level = 10, target = "same" })
+    local d56 = Ro.AutoArmorCut({ level = 56, target = "same" })
+    assert(d10 > 28 and d10 < 30 and d56 > 39 and d56 < 40, "armor follows level")
+    local q = { level = 56, target = "same" }
+    assert(Ro.ArmorFlag(q) == nil, "auto: no flag")
+    assert(Ro.NextArmorCut(q) == 40, "first click near default")
+    Ro.SetArmorCut(40, "same")
+    assert(Ro.ArmorFlag(q) == "changed", "40 is close")
+    Ro.SetArmorCut(5, "same")
+    local kind, a, def = Ro.ArmorFlag(q)
+    assert(kind == "far" and a == 5, "5% flagged far")
+    local ctx = T.ContextText({ mode = "with", used = {} }, q)
+    assert(ctx:find("DPS may be wrong", 1, true), "note warns: " .. ctx)
+    -- full round of clicks comes back to auto
+    Ro.SetArmorCut(nil, "same")
+    local v, n = Ro.NextArmorCut(q), 0
+    while v and n < 30 do Ro.SetArmorCut(v, "same"); v = Ro.NextArmorCut(q); n = n + 1 end
+    assert(v == nil and n == 13, "round trip back to auto after 13 clicks, got " .. n)
+    Ro.SetArmorCut(nil, "same")
+    T.Update(T.page)
+    UnitLevel, C_UnitAuras, C_TooltipInfo.GetUnitAura, UnitFactionGroup = oldLevel, oldAuras, oldTT, oldFac
+    print("v1.0.8 on me now + armor flag tests passed")
   end
 end
