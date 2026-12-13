@@ -1585,7 +1585,7 @@ do
   assert(list[2].never.fisher, "with Elemental Focus the cheaper rank is a fisher")
   assert(RC.Label(list[2]):find("Clearcasting"))
   RC.Mark(list, get, RC.SpellFisher({ talentPoints = {} }))
-  assert(not list[2].never.fisher and RC.Label(list[2]):find("never"), "without the talent it's never")
+  assert(not list[2].never.fisher and RC.Label(list[2]):find("does as well"), "without the talent it says a higher rank does as well")
   -- No arrows or emoji in the in-game text (the font can't draw them).
   for _, l in ipairs(RC.Lines(list[2], {})) do
     local s = type(l) == "table" and (l[1] .. l[2]) or l
@@ -2864,17 +2864,20 @@ do
   for _, r in ipairs(F.pages.weapon.list.rows) do
     if r._shown and r.data.badge then best = r end
   end
-  assert(best and best.tag._shown and best.tag._text == "BEST", "best weapon buff row has the BEST tag")
+  assert(best and not best.tag._shown and best.badge._shown, "best weapon buff row: tick, no BEST box (v1.0.7)")
   assert(F.pages.weapon.chips[2].label._text == "USE THIS", "answer chip")
   assert(F.sub._text ~= "" and F.head._text == "WEAPON BUFFS", "heading and subtitle")
   tlines = {}; ns.UI.HelpTooltip(F.help)
   assert(#tlines > 3, "Help tooltip has text")
   assert(not F.pages.weapon.note._shown, "grey hint line moved into Help")
-  -- Spells: tags for best and skip ranks
+  -- No word boxes (BEST, SKIP, GOOD, DEPENDS) on any list page (v1.0.7).
+  for _, page in ipairs({ "spells", "healing", "totems", "weapon" }) do
+    SlashCmdList.THEEARTHENSHRINK(page)
+    for _, r in ipairs(F.pages[page].list.rows) do
+      assert(not (r._shown and r.tag._shown), page .. " shows a word box: " .. tostring(r.tag._text))
+    end
+  end
   SlashCmdList.THEEARTHENSHRINK("spells")
-  local tags = {}
-  for _, r in ipairs(F.pages.spells.list.rows) do if r._shown and r.tag._shown then tags[r.tag._text] = true end end
-  assert(tags.BEST, "spells have a BEST tag")
   -- Settings page: tick boxes save
   SlashCmdList.THEEARTHENSHRINK("settings")
   assert(ns.UI.IsShowing("settings"))

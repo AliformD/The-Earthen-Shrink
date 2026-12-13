@@ -1,4 +1,4 @@
--- The Earthen Shrink: "never worth casting" rows for the Weapon Buffs and
+-- The Earthen Shrink: "a higher rank does as well" rows for the Weapon Buffs and
 -- Totems tabs.
 --
 -- Those tabs only show your top rank. These rows look back at the older
@@ -36,14 +36,13 @@ local function groupRow(g, words, ncols, valueOf)
     end
     local cols = {}
     for i = 1, ncols - 1 do cols[i] = "" end
-    cols[ncols] = ("skip %d"):format(#never)
+    cols[ncols] = ("%d older"):format(#never)
     local colColors = {}
     colColors[ncols] = { 1, 0.35, 0.24 }
     return {
         icon = top.rank.icon,
-        tag = "SKIP",
         name = g.spell.name,
-        sub = ("|cffff5a3cRank %s: never worth casting|r · use the higher rank"):format(rankList(never)),
+        sub = ("|cffff5a3cRank %s: your higher rank does as well|r"):format(rankList(never)),
         cols = cols, colColors = colColors,
         tooltip = function(tt)
             tt:AddLine(g.spell.name .. ": ranks you know", 1, 1, 1)
@@ -53,7 +52,7 @@ local function groupRow(g, words, ncols, valueOf)
                 local v = valueOf(e)
                 tt:AddDoubleLine(("Rank %d (level %s)"):format(e.rank.rank, e.rank.level or "?"),
                     ("%s · %s mana%s"):format(v and f(v, words.valueDecimals or 0) or "?", f(e.rank.mana or 0),
-                        e.never and "  |cffff5a3cnever|r" or ""), 1, 0.82, 0, 1, 1, 1)
+                        e.never and "  |cffff5a3coutdone|r" or ""), 1, 0.82, 0, 1, 1, 1)
             end
             for _, e in ipairs(never) do
                 tt:AddLine(" ")
@@ -83,7 +82,7 @@ end
 -- Weapon Buffs tab (2 columns).
 function ns.ImbueRankRows(p)
     if not RC() then return {} end
-    return rowsFor(RC().Imbues(p), "Older ranks you know that are never worth casting", 2,
+    return rowsFor(RC().Imbues(p), "Older ranks you know: a higher rank does as well", 2,
         function() return WORDS.imbue end,
         function(e) return e.c and e.c.dps end)
 end
@@ -91,7 +90,7 @@ end
 -- Totems tab (4 columns).
 function ns.TotemRankRows(p)
     if not RC() then return {} end
-    return rowsFor(RC().Totems(p), "Older totem ranks that are never worth casting", 4,
+    return rowsFor(RC().Totems(p), "Older totem ranks: a higher rank does as well", 4,
         function(g) return WORDS[g.what or "dmg"] or WORDS.dmg end,
         function(e) return e.value end)
 end

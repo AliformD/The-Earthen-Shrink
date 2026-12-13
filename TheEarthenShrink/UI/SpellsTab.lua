@@ -87,7 +87,7 @@ local function multiTarget(spell) return spell.aoe or spell.key == "MT" or spell
 T.HELP = {
     "Every damage spell and rank you know, and how much damage each gives for your mana.",
     "",
-    "BEST = the most damage for your mana. Grey = much weaker than your top rank. SKIP = another rank you know is better in every way.",
+    "Tick and green = the most damage for your mana. Grey = much weaker than your top rank. Red = another rank you know does at least as well on every count. Hover a row for the numbers and decide for yourself.",
     "Per Mana = damage for each point of mana. DPS = damage per second if it was the only thing you pressed. Burst = damage per second of your own time.",
     "",
     "Enemies: how many enemies Fire Nova, Magma Totem and Chain Lightning hit.",
@@ -105,7 +105,7 @@ function T.Build(page)
     page.note:SetPoint("BOTTOMLEFT", 0, 4)
     page.note:SetPoint("RIGHT", -530, 0)
     W.OneLine(page.note)
-    page.note:SetText("Tick = best per mana. Red = never worth casting.")
+    page.note:SetText("Tick = best per mana. Red = another rank does as well.")
 
     -- How many enemies Fire Nova, Magma Totem and Chain Lightning hit.
     page.enemies = W.Button(page, "Enemies: 1", 92)
@@ -180,7 +180,6 @@ local function makeRow(e, p, best, maxDpm, refDmg)
     local grey = dim and DIM or nil
     return {
         icon = rank.icon, badge = isBest, dim = dim,
-        tag = isBest and "BEST" or (never and "SKIP") or nil,
         name = spell.name, nameColor = dim and DIM or (isBest and W.GREEN or nil),
         sub = sub,
         cols = {

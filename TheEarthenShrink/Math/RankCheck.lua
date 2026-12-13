@@ -125,7 +125,7 @@ local RED, GOLD = "|cffff5a3c", "|cffffd100"
 function M.Label(e)
     if not e.never then return nil end
     if e.never.fisher then return GOLD .. "only to fish for Clearcasting|r" end
-    return RED .. "never worth casting|r"
+    return RED .. ("Rank %d does as well or better"):format(e.never.by.rank.rank) .. "|r"
 end
 
 -- Tooltip lines that explain why.
@@ -143,7 +143,7 @@ function M.Lines(e, words)
     if n.fisher then
         L[#L + 1] = GOLD .. "Only worth it to fish for Clearcasting.|r"
     else
-        L[#L + 1] = RED .. "Never worth casting.|r"
+        L[#L + 1] = RED .. "Another rank you know does as well or better.|r"
     end
     L[#L + 1] = ("%s is at least as good on every count:"):format(theirs)
     local pmNote = ""
@@ -156,8 +156,8 @@ function M.Lines(e, words)
     if n.fisher then
         L[#L + 1] = ("You have Elemental Focus: each damage spell has a 10%% chance to make your next one free. %s costs less, so it's a cheaper way to try for that. Only do it when you have time to spare, and spend the free cast on a big spell."):format(mine)
     else
-        L[#L + 1] = ("So there's no reason to cast %s. Put %s on your bars instead."):format(mine, theirs)
-        L[#L + 1] = ("The one exception: you don't have %s mana left for %s."):format(f(n.by.rank.mana or 0), theirs)
+        L[#L + 1] = ("So %s usually gives you more for your button. Most players put %s on their bars."):format(theirs, theirs)
+        L[#L + 1] = ("%s can still help when you don't have %s mana left for %s."):format(mine, f(n.by.rank.mana or 0), theirs)
     end
     return L
 end

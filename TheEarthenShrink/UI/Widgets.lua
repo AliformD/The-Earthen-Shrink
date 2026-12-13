@@ -118,8 +118,8 @@ function W.Chips(parent, count, width, hero)
 end
 
 ---------------------------------------------------------------------------
--- Tags: a short word on a row ("BEST", "SKIP"), so you don't need to
--- tell colours apart. Each tag also has its own lightness.
+-- Tags: a short word box on a row. Not used since v1.0.7 (Angel asked
+-- for no "BEST"/"SKIP" boxes); kept so a row could still show one.
 ---------------------------------------------------------------------------
 
 W.TAGS = {
@@ -246,7 +246,7 @@ function W.List(parent, width, height, columns, meterAfter)
         r.subRight = W.Text(r, "GameFontHighlightSmall", nil, "RIGHT")
         r.subRight:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT", -6, 4)
 
-        -- The tag ("BEST", "SKIP"): right end of the name area.
+        -- The tag (unused since v1.0.7): right end of the name area.
         r.tag = W.Text(r, "GameFontNormalSmall", nil, "CENTER")
         r.tagBg = r:CreateTexture(nil, "ARTWORK", nil, -1)
         r.tagBg:SetPoint("TOPLEFT", r.tag, "TOPLEFT", -5, 3)
@@ -379,8 +379,9 @@ function W.List(parent, width, height, columns, meterAfter)
                 r.subRight:SetTextColor(1, 1, 1)
             end
             r.badge:SetShown(not isHeader and data.badge and true or false)
-            -- The word tag. A row marked best gets "BEST" unless it says otherwise.
-            local tag = not isHeader and (data.tag or (data.badge and "BEST")) or nil
+            -- The word tag. No page sets one any more (Angel, v1.0.7: the
+            -- tooltips say it all, players decide), so this stays hidden.
+            local tag = not isHeader and data.tag or nil
             local look = tag and W.TAGS[tag]
             if look then
                 r.tag:SetText(tag)

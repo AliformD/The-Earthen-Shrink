@@ -77,13 +77,24 @@ function M.Calc(spell, rank, p, refDmg, refHeal)
         local hits = math.ceil(need / perHit)
         local maxHits = t.duration and math.floor(t.duration / interval) or nil
         out.breakEven = ("%d hits / %ss"):format(hits, f(hits * interval))
-        out.verdict = (maxHits and hits <= maxHits) and "ok" or "bad"
+        -- Not paying off per mana is NOT a "don't use" (Angel, v1.0.7): a
+        -- damage totem still adds damage while it's down, so it only costs
+        -- you anything in a fight long enough to run you out of mana.
+        local paysOff = maxHits and hits <= maxHits
+        out.verdict = paysOff and "ok" or "mid"
+        if not paysOff then
+            out.verdictText = "Less damage per mana than your best spell, but it adds damage the whole time it's down. If the fight ends before your mana runs out, putting it down is more total damage. Only think about leaving it off in a fight long enough to run you out of mana."
+        end
         L[#L + 1] = { "Damage per hit", f(perHit, 1) }
         L[#L + 1] = ("Same mana on %s R%d: %s × %s = %s damage"):format(refDmg.spell.name, refDmg.rank.rank, f(rank.mana), f(refDmg.c.dpm, 2), f(need))
         L[#L + 1] = ("%s ÷ %s per hit = %d hits"):format(f(need), f(perHit, 1), hits)
         L[#L + 1] = ("%d hits × %s sec = %s sec on the ground%s"):format(hits, f(interval, 1), f(hits * interval),
             t.interval and "" or " (standard attack speed)")
         if maxHits then L[#L + 1] = ("It can hit %d times before it ends."):format(maxHits) end
+        if spell.key == "ST" then
+            L[#L + 1] = " "
+            L[#L + 1] = "Every totem set needs a Fire totem (Call of the Elements, Call of the Spirits and Call of the Ancestors drop all four at once). When you don't need a Fire totem for defense or for many enemies, Searing Totem is the usual pick."
+        end
 
     elseif spell.totem == "aoe" then
         if not refDmg then out.breakEven, out.verdict = "?", "info"; return out end

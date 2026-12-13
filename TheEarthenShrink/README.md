@@ -18,7 +18,7 @@ Type **/es** in game (or click the lightning button on the minimap) to open it.
 | Page | What it shows |
 |------|---------------|
 | **Weapon Buffs** | Rockbiter, Flametongue, Frostbrand and Windfury at your highest rank, best first. Each is shown with Windfury Totem and with Flametongue Totem. Also: how much attack power or spell power would change the best buff. Hover a row for all the math. "Post to chat" shares a short summary. |
-| **Spells** | Every damage spell and rank: mana, damage, damage per mana, DPS and burst. The best rank per mana has a **BEST** tag. Old ranks with no upside left have a **SKIP** tag. |
+| **Spells** | Every damage spell and rank: mana, damage, damage per mana, DPS and burst. The best rank per mana has a green tick. Old ranks that another rank you know matches on every count are marked in red. Hover any row for the numbers and decide for yourself. |
 | **Healing** | The same for your heals: healing, healing per mana and per second. |
 | **Totems** | Every totem at your level: cost, and how long it must stay down (or how many hits or enemies it needs) to beat your best spell or heal. Live timer bars for the totems you have down, and a log of how long each stayed and how many Mana Spring ticks you got. |
 | **Stat Lab** | Your stats, stat weights and DPS. Try more or less of a stat with the sliders, test other talents, or **shift-click items** to try a whole set of gear at once. **Run 100 fights** plays out real fights with your mix. **Weights** gives you one weight per stat and a scale to copy into Pawn. |
