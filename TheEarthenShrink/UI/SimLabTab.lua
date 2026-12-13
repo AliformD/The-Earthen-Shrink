@@ -609,7 +609,7 @@ local function buildSliders(page, top, height)
     local MODE_TIPS = {
         stats = "Change your stats with the sliders.",
         talents = "Every talent your play style can reach, also ones you haven't taken. Try points and see the total change.",
-        buffs = "The buff kit: raid and dungeon buffs you can switch on and off. Used when Buffs is set to Buff kit in the top bar.",
+        buffs = "With Buffs = On me now: the buffs on you right now (Kings, world buffs, the campfire). With Buff kit: raid and dungeon buffs you can switch on and off.",
     }
     for i, m in ipairs({ { id = "stats", label = "Stats" }, { id = "talents", label = "Talents" }, { id = "buffs", label = "Buffs" } }) do
         local b = W.Button(outer, m.label, 70)
@@ -732,15 +732,73 @@ function T.KitToggle(id)
 end
 
 -- The rows of the kit list.
+-- "On me now" (v1.0.6): the left box lists the buffs that are on you
+-- right now, matched to the kit's names, with the numbers read from the
+-- buff itself. Angel had Blessing of Kings and Might of Stormwind on and
+-- the list still showed the saved kit, which looked like they were missed.
+function T.OnMeRows(styleId)
+    local B = ns.BuffMath
+    local onMe, extras = B.OnMe(B.Read())
+    local rows, count = {}, 0
+    local GREEN = W.GREEN
+    local function tipLines(tt, name, flat, pct, from, note, buff)
+        tt:AddLine(name, 1, 1, 1)
+        local gives = B.KitText(flat, pct)
+        tt:AddDoubleLine("Gives", gives ~= "" and gives or "no stats read", 1, 0.82, 0, 1, 1, 1)
+        if from then tt:AddDoubleLine("From", from, 1, 0.82, 0, 0.91, 0.89, 0.78) end
+        if buff and buff.left then tt:AddDoubleLine("Time left", B.TimeLeft(buff.left), 1, 0.82, 0, 1, 1, 1) end
+        tt:AddLine("On you right now. With Buffs = On me now, \"Now\" already has it: the game's own numbers include it.", 0.12, 1, 0, true)
+        if gives == "" then
+            tt:AddLine("The addon couldn't read any stat numbers from this buff's tooltip, so Gear only can't take it out. Please send a screenshot of its tooltip.", 1, 0.5, 0, true)
+        end
+        if note then tt:AddLine(note, 1, 0.5, 0, true) end
+        tt:AddLine("To try buffs you don't have, pick Buff kit in the top bar.", 0.6, 0.6, 0.6, true)
+    end
+    for _, g in ipairs(B.KIT_GROUPS) do
+        local header = false
+        for _, e in ipairs(B.KIT) do
+            local m = e.group == g.id and onMe[e.id]
+            if m then
+                if not header then rows[#rows + 1] = { header = g.name }; header = true end
+                count = count + 1
+                local gives = B.KitText(m.flat, m.pct)
+                rows[#rows + 1] = {
+                    icon = (m.buff and m.buff.icon) or e.icon, name = e.name, nameColor = W.WHITE,
+                    sub = gives ~= "" and gives or "|cffff8000no stats read from its tooltip|r",
+                    cols = { "on me" }, colColors = { GREEN },
+                    tooltip = function(tt) tipLines(tt, e.name, m.flat, m.pct, e.from, e.note, m.buff) end,
+                }
+            end
+        end
+    end
+    if #extras > 0 then
+        rows[#rows + 1] = { header = "Other buffs on you" }
+        for _, b in ipairs(extras) do
+            count = count + 1
+            rows[#rows + 1] = {
+                icon = b.icon, name = b.name, nameColor = W.WHITE,
+                sub = B.Describe(b), cols = { "on me" }, colColors = { GREEN },
+                tooltip = function(tt) tipLines(tt, b.name, b.flat, b.pct, nil, nil, b) end,
+            }
+        end
+    end
+    if count == 0 then
+        rows[#rows + 1] = { name = "No buffs that change your stats", nameColor = { 0.6, 0.6, 0.6 },
+            sub = "Buffs like Kings, a world buff or the campfire show here when they're on you.", cols = { "" }, dim = true }
+    end
+    return rows, count
+end
+
 function T.KitRows(styleId)
     local B = ns.BuffMath
+    if T.BuffMode() == "with" then return (T.OnMeRows(styleId)) end
     local state = B.KitState(styleId)
     local who = B.KitFor(styleId)
     local rows = {}
     for _, g in ipairs(B.KIT_GROUPS) do
         rows[#rows + 1] = { header = g.name }
         for _, e in ipairs(B.KIT) do
-            if e.group == g.id then
+            if e.group == g.id and B.ForMyFaction(e) then
                 local flat, pct, seen, how = B.KitValues(e)
                 local on = state[e.id] and true or false
                 -- With "On me now" or "Gear only" the kit isn't used: a
@@ -783,6 +841,7 @@ function T.KitRows(styleId)
                             end
                             if by then tt:AddLine(("Counts as nothing now: %s is switched on too."):format(by.name), 1, 0.5, 0, true) end
                         end
+                        if e.note then tt:AddLine(e.note, 1, 0.5, 0, true) end
                         if e.one then tt:AddLine("Only one food at a time: switching this on switches the other food off.", 0.91, 0.89, 0.78, true) end
                         if not forYou then tt:AddLine("Mostly for the other play style, so the presets leave it off.", 0.6, 0.6, 0.6, true) end
                         if on and not used then
@@ -979,6 +1038,13 @@ function T.Build(page)
         T.BuffTooltip(GameTooltip, T.buffInfo)
         GameTooltip:AddLine(" ")
         T.TargetTooltip(GameTooltip)
+        local kind, armor, def = ns.Rotation.ArmorFlag({ target = ns.db().simTarget or "same" })
+        if kind and ns.Rotation.Style().id ~= "resto" then
+            GameTooltip:AddLine(" ")
+            GameTooltip:AddLine(("Enemy armor: you set %s%%, the default for your level is %s%%."):format(f(armor, 1), f(def, 1)),
+                1, kind == "far" and 0.25 or 0.5, kind == "far" and 0.25 or 0, true)
+            if kind == "far" then GameTooltip:AddLine("That's far from real mobs, so melee DPS can be wrong. Change it on the DPS view (Enemy armor row).", 1, 0.25, 0.25, true) end
+        end
         GameTooltip:Show()
     end)
     hot:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -1346,7 +1412,8 @@ end
 function T.SetBuffs(mode)
     ns.db().simBuffs = (mode == "gear" or mode == "kit") and mode or "with"
     -- The kit's switches are in the left box: show them.
-    if mode == "kit" then ns.db().simLeftMode = "buffs" end
+    -- On me now shows the buffs on you there (v1.0.6).
+    if mode == "kit" or mode == "with" then ns.db().simLeftMode = "buffs" end
     if T.page then T.Update(T.page) end
 end
 
@@ -1491,6 +1558,14 @@ function T.ContextText(info, p)
     end
     bits[#bits + 1] = (p and p.target == "boss") and "vs raid boss" or "vs same level"
     if T.setup then bits[#bits + 1] = T.setup.short end
+    -- Your own enemy armor number: say so where every view shows it (v1.0.6).
+    local kind, armor, def = nil, nil, nil
+    if ns.Rotation.Style().id ~= "resto" then kind, armor, def = ns.Rotation.ArmorFlag(p) end
+    if kind == "far" then
+        table.insert(bits, 1, ("|cffff4040Armor %s%% (default %s%%): DPS may be wrong|r"):format(f(armor, 1), f(def, 1)))
+    elseif kind then
+        table.insert(bits, 1, ("|cffff8000Armor %s%% (yours)|r"):format(f(armor, 1)))
+    end
     return table.concat(bits, ", ")
 end
 
@@ -2229,24 +2304,37 @@ function T.SimRows(p, q, opts, style, info)
     end
     if style.id ~= "resto" then
         local armor, auto = Ro.ArmorCut(p)
-        local _, mobArmor, mobLvl = Ro.AutoArmorCut(p)
-        rows[#rows + 1] = { icon = "Interface\\Icons\\INV_Shield_06", name = ("Enemy armor: -%s%% physical damage"):format(f(armor, 1)),
-            sub = auto and ("Game's armor for a level %d mob (%s). Click to set your own."):format(mobLvl, f(mobArmor))
-                or "Your own number. Click to change (past 60% = back to the game's number).", cols = { "", "", "" },
+        local def, mobArmor, mobLvl = Ro.AutoArmorCut(p)
+        local flag = Ro.ArmorFlag(p)
+        local sub
+        if auto then
+            sub = ("Default: the game's armor for a level %d mob (%s). Click to set your own."):format(mobLvl, f(mobArmor))
+        elseif flag == "far" then
+            sub = ("|cffff4040Your own number, far from the %s%% default for a level %d mob. DPS may be wrong.|r"):format(f(def, 1), mobLvl)
+        else
+            sub = ("|cffff8000Your own number (default %s%% for a level %d mob). Click to change.|r"):format(f(def, 1), mobLvl)
+        end
+        rows[#rows + 1] = { icon = "Interface\\Icons\\INV_Shield_06",
+            name = ("Enemy armor: -%s%% physical damage%s"):format(f(armor, 1), auto and "" or " (yours)"),
+            nameColor = (flag == "far" and { 1, 0.25, 0.25 }) or (flag and { 1, 0.5, 0 }) or nil,
+            sub = sub, cols = { "", "", "" },
             onClick = function()
-                if auto then
-                    Ro.SetArmorCut(0, p.target)
-                else
-                    local v = armor + Ro.ARMOR.step
-                    Ro.SetArmorCut(v <= Ro.ARMOR.max + 1e-9 and v or nil, p.target)
-                end
+                Ro.SetArmorCut(Ro.NextArmorCut(p), p.target)
                 if T.page then T.Update(T.page) end
             end,
             tooltip = function(tt)
                 tt:AddLine("Enemy armor", 1, 1, 1)
                 tt:AddLine("Mobs wear armor. It takes a share off your PHYSICAL damage: weapon swings, Windfury and Rockbiter hits, Windfury Totem's extra attack and Stormstrike. Shocks, Lightning Bolt, Searing Totem, Flametongue fire and Lightning Shield go through untouched.", 1, 0.82, 0, true)
                 tt:AddLine(("Auto: the armor Forever's game files give a level %d mob (%s), and the share it takes off a level %d attacker: armor / (armor + 400 + 85 x your level). Raid boss = your level + 3."):format(mobLvl, f(mobArmor), p.level or 0), 0.91, 0.89, 0.78, true)
-                tt:AddLine(auto and "Click: set your own number (starts at 0%, +5% a click)." or ("Click: +%s%% (past %s%% goes back to auto)."):format(f(Ro.ARMOR.step), f(Ro.ARMOR.max)), 0.6, 0.6, 0.6, true)
+                tt:AddLine("The default follows YOUR level: a mob your level has about 29% at levels 10 to 35, then it climbs to about 39% from level 45 to 60.", 0.91, 0.89, 0.78, true)
+                if not auto then
+                    tt:AddLine(("You set %s%%. The default for a level %d mob is %s%%."):format(f(armor, 1), mobLvl, f(def, 1)),
+                        flag == "far" and 1 or 1, flag == "far" and 0.25 or 0.5, flag == "far" and 0.25 or 0, true)
+                    if flag == "far" then
+                        tt:AddLine("That's far from what mobs really have, so melee DPS here can be quite wrong. Fine for a what-if test; click round to get back to the default.", 1, 0.25, 0.25, true)
+                    end
+                end
+                tt:AddLine(("Click: %s%% steps up to %s%%, then 0%%, and back to the default after a full round."):format(f(Ro.ARMOR.step), f(Ro.ARMOR.max)), 0.6, 0.6, 0.6, true)
             end }
         local parry = Ro.ParryCut(p)
         rows[#rows + 1] = { icon = "Interface\\Icons\\Ability_Parry", name = ("Parried from the front: -%s%% physical damage"):format(f(parry)),
@@ -3214,16 +3302,23 @@ function T.Update(page)
     page.kitBox:SetShown(mode == "buffs")
     if mode == "buffs" then
         local styleId = ns.Rotation.Style().id
-        page.kitList:SetRows(T.KitRows(styleId))
-        local pre = ns.db().kitPreset
+        local withMode = T.BuffMode() == "with"
+        local rows, onCount = T.KitRows(styleId)
+        page.kitList:SetRows(rows)
+        page.kitList:SetNameTitle(withMode and "Buffs on you right now" or "Click a buff to switch it")
+        local pre = (not withMode) and ns.db().kitPreset
         for id, b in pairs(page.kitPresets) do
             if id == pre then b:LockHighlight() else b:UnlockHighlight() end
         end
         local n = 0
         for _ in pairs(ns.BuffMath.KitState(styleId)) do n = n + 1 end
         local low = ns.BuffMath.KitLevelWarning() ~= nil
-        page.kitInfo:SetText(T.BuffMode() == "kit" and (low and "%d on · |cffff8000grey = level 60 number, too high for you|r" or "%d on · white = seen in game, grey = web number"):format(n)
-            or "|cffff8000Not used now (Buffs = " .. (T.BuffMode() == "gear" and "Gear only" or "On me now") .. "). Saved for Buff kit.|r")
+        if withMode then
+            page.kitInfo:SetText(("|cff20ff20%d on you now|r · already counted in Now"):format(onCount or 0))
+        else
+            page.kitInfo:SetText(T.BuffMode() == "kit" and (low and "%d on · |cffff8000grey = level 60 number, too high for you|r" or "%d on · white = seen in game, grey = web number"):format(n)
+                or "|cffff8000Not used now (Buffs = Gear only). Saved for Buff kit.|r")
+        end
     end
     for id, b in pairs(page.modeButtons) do
         if id == mode then b:LockHighlight() else b:UnlockHighlight() end

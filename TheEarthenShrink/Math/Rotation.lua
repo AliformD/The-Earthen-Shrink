@@ -164,6 +164,34 @@ function R.ArmorCut(q)
     if not v or (q and q.targetLevel) then return (R.AutoArmorCut(q)), true end
     return math.max(0, math.min(R.ARMOR.max, v)), false
 end
+-- Your own armor number vs the game's for your level (v1.0.6).
+-- Returns nil (auto, nothing to say), or kind, yours, default:
+--   kind = "far"     more than R.ARMOR.far points away: results may be wrong
+--          "changed" your own number, close to the default
+R.ARMOR.far = 10
+function R.ArmorFlag(q)
+    local armor, auto = R.ArmorCut(q)
+    if auto then return nil end
+    local def = R.AutoArmorCut(q)
+    local kind = math.abs(armor - def) > R.ARMOR.far and "far" or "changed"
+    return kind, armor, def
+end
+-- The next number when you click the armor row. It starts just above the
+-- game's number (not at 0), goes up 5 at a time to the top, then 0, 5, ...
+-- and back to auto once it reaches the start again, so every number can
+-- be picked but a single click never jumps far away.
+function R.NextArmorCut(q)
+    local armor, auto = R.ArmorCut(q)
+    local def = R.AutoArmorCut(q)
+    local step, max = R.ARMOR.step, R.ARMOR.max
+    local first = math.floor(def / step + 1e-9) * step + step
+    if first > max then first = 0 end
+    if auto then return first end
+    local v = armor + step
+    if v > max + 1e-9 then v = 0 end
+    if math.abs(v - first) < 1e-9 then return nil end
+    return v
+end
 -- v = nil goes back to auto.
 function R.SetArmorCut(v, enemy)
     local a = (enemy or R.Enemy()) == "boss" and R.ARMOR.boss or R.ARMOR.same

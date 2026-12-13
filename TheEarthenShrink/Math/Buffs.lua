@@ -61,6 +61,8 @@ function B.ParseText(text)
             local allN, allPct = sentence:match("attributes by (%d+)(%%?)")
             if not allN then allN, allPct = sentence:match("attributes increased by (%d+)(%%?)") end
             if not allN then allN, allPct = sentence:match("stats by (%d+)(%%?)") end
+            -- Kings may say "total stats of the target by 10%".
+            if not allN then allN, allPct = sentence:match("total stats[%a ]- by (%d+)(%%?)") end
             if not allN then allN, allPct = sentence:match("stats increased by (%d+)(%%?)") end
             if allN then
                 for _, k in ipairs(ALL_STATS) do add(allPct == "%" and pct or flat, k, n(allN)) end
@@ -98,6 +100,11 @@ function B.ParseText(text)
             add(flat, "crit", n(crit))
             local hit = sentence:match("chance to hit[%a ,]- by (%d+)%%") or sentence:match("hit chance by (%d+)%%")
             add(flat, "hit", n(hit))
+            -- Might of Stormwind / Warchief's Blessing: "maximum health by
+            -- 300", "attack and casting speed by 15%". Shown in the lists;
+            -- the damage math doesn't use speed or health yet.
+            add(flat, "hp", flatNum(sentence, "maximum health by (%d+)", "health increased by (%d+)", "%+(%d+) health"))
+            add(flat, "haste", n(sentence:match("speed by (%d+)%%") or sentence:match("speed increased by (%d+)%%")))
         end
     end
     return flat, pct
@@ -183,13 +190,13 @@ end
 
 -- One short line, like "Arcane Intellect +31 Int, Well Fed +12 Agi".
 local LABEL = { str = "Str", agi = "Agi", sta = "Stam", int = "Int", spi = "Spirit", sp = "spell power", heal = "healing",
-                ap = "AP", crit = "% crit", hit = "% hit", mp5 = "mana per 5 sec" }
-local ORDER = { "str", "agi", "sta", "int", "spi", "sp", "heal", "ap", "crit", "hit", "mp5" }
+                ap = "AP", crit = "% crit", hit = "% hit", mp5 = "mana per 5 sec", hp = "health", haste = "% speed" }
+local ORDER = { "str", "agi", "sta", "int", "spi", "sp", "heal", "ap", "crit", "hit", "mp5", "hp", "haste" }
 function B.Describe(b)
     local bits = {}
     for _, k in ipairs(ORDER) do
         if b.flat[k] then
-            local pctUnit = (k == "crit" or k == "hit")
+            local pctUnit = (k == "crit" or k == "hit" or k == "haste")
             bits[#bits + 1] = ("+%s%s%s"):format(ns.fmt(b.flat[k]), pctUnit and "" or " ", LABEL[k])
         end
     end
@@ -253,6 +260,7 @@ B.KIT_GROUPS = {
     { id = "world", name = "World buffs" },
 }
 local I = "Interface\\Icons\\"
+local SPEED_NOTE = "The damage math counts the mana only for now: the extra attack and casting speed (haste) and the health are not in it yet, so your real damage with this buff is higher."
 B.KIT = {
     { id = "bom", group = "class", name = "Blessing of Might", names = { "Blessing of Might", "Greater Blessing of Might" },
       web = { ap = 185 }, from = "Paladin", icon = I .. "Spell_Holy_FistOfJustice", only = "melee", presets = { dungeon = true, raid = true } },
@@ -347,6 +355,16 @@ B.KIT = {
       icon = I .. "Spell_Nature_UndyingStrength", only = "melee" },
     { id = "slipkik", group = "world", name = "Slip'kik's Savvy", web = { scrit = 3 }, from = "World buff (Dire Maul)",
       icon = I .. "Spell_Holy_LesserHeal02", only = "caster" },
+    -- Forever's city buffs (1 hour, also in every capital city since the
+    -- Dec 9 hotfix). Same numbers for both factions (web, not checked in
+    -- game yet). The damage math doesn't use speed (haste) or health yet,
+    -- only the mana. faction = only shown to that faction.
+    { id = "mightsw", group = "world", name = "Might of Stormwind", web = { hp = 300, mp5 = 10, haste = 15 },
+      from = "World buff (Alliance cities)", faction = "Alliance", note = SPEED_NOTE, icon = I .. "Spell_Holy_GreaterBlessingofKings" },
+    { id = "warchief", group = "world", name = "Warchief's Blessing", web = { hp = 300, mp5 = 10, haste = 15 },
+      from = "World buff (Horde cities)", faction = "Horde", note = SPEED_NOTE, icon = I .. "Spell_Arcane_TeleportOrgrimmar" },
+    { id = "moldar", group = "world", name = "Mol'dar's Moxie", webPct = { sta = 15 }, from = "World buff (Dire Maul)",
+      icon = I .. "Spell_Nature_MassTeleport" },
     { id = "sayge", group = "world", name = "Sayge's Dark Fortune of Damage", web = { dmg = 10 },
       from = "World buff (Darkmoon Faire)", icon = I .. "INV_Misc_Orb_02" },
 }
@@ -412,6 +430,52 @@ function B.ReplacedBy(e, state)
     for _, id in ipairs(e.yields or {}) do
         if state[id] then return B.KIT_BY_ID[id] end
     end
+end
+
+-- Your faction: "Alliance" or "Horde" (nil if the game won't say).
+function B.MyFaction()
+    local f = UnitFactionGroup and ns.try(UnitFactionGroup, "player")
+    return type(f) == "string" and f or nil
+end
+
+-- A kit entry for the other faction (a city buff you can't get) is hidden.
+function B.ForMyFaction(e)
+    local mine = B.MyFaction()
+    return not (e.faction and mine and e.faction ~= mine)
+end
+
+-- Which kit buffs are on you RIGHT NOW (for the left box with "On me now").
+-- list = B.Read(). Returns:
+--   onMe   = { [kit id] = { flat, pct, buff } } with the numbers read from
+--            the buff on you (each camp object is its own piece);
+--   extras = stat buffs on you that the kit doesn't know (any food that
+--            isn't one of the kit's three, a trinket buff, ...).
+-- Matching is by the buff's NAME, like everywhere else in this file.
+function B.OnMe(list)
+    local onMe, extras = {}, {}
+    for _, b in ipairs(list or {}) do
+        local found = false
+        if b.camp then
+            for _, pc in ipairs(b.camp) do
+                onMe[pc.id] = { flat = pc.flat, pct = pc.pct, buff = b }
+            end
+            found = #b.camp > 0
+        else
+            local name = lower(b.name)
+            for _, e in ipairs(B.KIT) do
+                if not e.camp then
+                    local hit = false
+                    for _, nm in ipairs(e.names or { e.name }) do if lower(nm) == name then hit = true end end
+                    if hit and (not e.match or b.flat[e.match]) then
+                        onMe[e.id] = { flat = b.flat, pct = b.pct, buff = b }
+                        found = true
+                    end
+                end
+            end
+        end
+        if not found and b.stats then extras[#extras + 1] = b end
+    end
+    return onMe, extras
 end
 
 B.PRESETS = {
@@ -600,8 +664,8 @@ end
 -- "+185 AP", "+10% Str, Agi, Int", "+3% spell crit".
 local KIT_LABEL = { str = "Str", agi = "Agi", sta = "Stam", int = "Int", spi = "Spirit", sp = "spell power", heal = "healing",
     ap = "AP", crit = "% crit", mcrit = "% melee crit", scrit = "% spell crit", dmg = "% damage", hit = "% hit",
-    mp5 = "mana per 5 sec" }
-local KIT_ORDER = { "str", "agi", "sta", "int", "spi", "ap", "sp", "heal", "crit", "mcrit", "scrit", "hit", "dmg", "mp5" }
+    mp5 = "mana per 5 sec", hp = "health", haste = "% speed" }
+local KIT_ORDER = { "str", "agi", "sta", "int", "spi", "ap", "sp", "heal", "crit", "mcrit", "scrit", "hit", "dmg", "mp5", "hp", "haste" }
 function B.KitText(flat, pct)
     local bits = {}
     for _, k in ipairs(KIT_ORDER) do
