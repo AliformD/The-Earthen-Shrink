@@ -60,8 +60,6 @@ local DEFAULTS = {
     tooltipIncludesSpellPower = true,
     -- Ranks and levels learned from the class trainer window (real Forever data).
     trainer = {},
-    -- Play a sound when Windfury procs. Switch with /es sound.
-    windfurySound = true,
     -- Stat Lab (v0.9 and older): Mental Dexterity tick and Mental Quickness
     -- points. Only read once, to carry them over into simTalents.
     simMentalDex = false,
@@ -161,6 +159,8 @@ function ns.db()
         if EarthenShrinkDB.swings == 50 then EarthenShrinkDB.swings = 75 end
         EarthenShrinkDB.swings75 = true
     end
+    -- the Windfury proc sound was removed in 1.0.9; forget its old setting.
+    EarthenShrinkDB.windfurySound = nil
     -- the Stat Lab opens on Stats now. Move
     -- the old default view once; after that it remembers your pick.
     if not EarthenShrinkDB.statLab38 then
@@ -295,8 +295,6 @@ SlashCmdList.THEEARTHENSHRINK = function(msg)
     elseif msg == "spells" or msg == "weapon" or msg == "inspect" or msg == "totems" or msg == "healing" then
         ns.UI.Show(msg)
         if msg == "inspect" then ns.Inspect.Start("target") end
-    elseif msg == "sound" or msg:match("^sound%s") then
-        ns.Windfury.Slash(msg:match("^sound%s+(%a+)"))
     elseif msg:match("^aoe") then
         local n = tonumber(msg:match("^aoe%s+(%d+)"))
         if n then ns.SpellMath.SetEnemies(n) end

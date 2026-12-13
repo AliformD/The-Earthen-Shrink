@@ -521,21 +521,14 @@ TheEarthenShrinkFrame:Hide()
 for _, fn in ipairs(HOOKS.ChatEdit_InsertLink) do fn("|Hitem:3|h[Thinking Cap]|h") end
 assert(ns.Tabs.simlab.SetCount() == 0, "ignored while closed")
 
--- Windfury sound (the events here are FAKE)
-SOUNDS = 0
+-- Fake clock and spell names (used by later tests)
 function GetTime() return (FAKE_TIME or 0) end
-function PlaySound(id, ch) SOUNDS = SOUNDS + 1; print("PlaySound", id, ch) end
 C_Spell.GetSpellName = function(id) return ({ [25584] = "Windfury Attack", [8232] = "Windfury Weapon" })[id] end
-fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-1", 8232)   -- buffing the weapon: no sound
-FAKE_TIME = 10
-fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-2", 25584)  -- proc: sound
-fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-3", 25584)  -- same proc again: no 2nd sound
-FAKE_TIME = 14
-SlashCmdList.THEEARTHENSHRINK("sound")                         -- switch off
-fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-4", 25584)  -- off: no sound
-SlashCmdList.THEEARTHENSHRINK("sound on")             -- plays it once to hear it
-print("sounds played (expect 2: 1 proc + switching on):", SOUNDS)
-assert(SOUNDS == 2)
+-- The Windfury proc sound was removed in 1.0.9: /es sound does nothing now
+-- and its saved setting is cleared.
+EarthenShrinkDB.windfurySound = true
+assert(ns.db().windfurySound == nil, "old Windfury sound setting cleared")
+assert(ns.Windfury == nil, "no Windfury proc alert")
 
 -- Weapon buff comparison tests -------------------------------------------
 local function compare()
@@ -2883,13 +2876,16 @@ do
   assert(ns.UI.IsShowing("settings"))
   assert(ns.db().lastTab == "spells", "Settings is not saved as the last page")
   local c = F.pages.settings.controls
-  local sound
-  for _, ctl in ipairs(c) do if ctl.label and tostring(ctl.label._text):match("Windfury") then sound = ctl end end
-  assert(sound, "Windfury sound tick box")
-  local was = ns.db().windfurySound
-  sound:SetChecked(not was); sound._scripts.OnClick(sound)
-  assert(ns.db().windfurySound == not was, "Windfury sound tick box saves")
-  sound:SetChecked(was); sound._scripts.OnClick(sound)
+  for _, ctl in ipairs(c) do
+    assert(not (ctl.label and tostring(ctl.label._text):match("Windfury Weapon procs")), "Windfury sound tick box is gone")
+  end
+  local warn
+  for _, ctl in ipairs(c) do if ctl.label and tostring(ctl.label._text):match("wasted") then warn = ctl end end
+  assert(warn, "wasted totem tick box")
+  local was = ns.db().wastedWarn ~= false
+  warn:SetChecked(not was); warn._scripts.OnClick(warn)
+  assert((ns.db().wastedWarn ~= false) == not was, "wasted totem tick box saves")
+  warn:SetChecked(was); warn._scripts.OnClick(warn)
   -- Enemies stepper
   local en = c[#c - 1]
   en:Set(3, true); assert(ns.SpellMath.Enemies() == 3); en:Set(1, true)

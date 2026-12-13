@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.9
+
+- Removed the Windfury Weapon proc sound: the "Sound when Windfury Weapon procs" tick box in Settings, the `/es sound` command, and the code that listened for procs. The game doesn't let addons see the combat log in Forever, so it could not reliably tell when Windfury procs. Your old setting for it is cleared.
+- The Settings section "Sounds and warnings" is now just "Warnings" (the wasted totem warning is still there).
+- The Windfury math is unchanged: Weapon Buffs and the Stat Lab still count Windfury Weapon and Windfury Totem the same as before.
+
 ## 1.0.7
 
 - No more word boxes (BEST, SKIP, GOOD, DEPENDS) on the Spells, Healing, Totems and Weapon Buffs lists. The tick, the colours and the tooltips still carry the same information, so you can read it and decide.
