@@ -96,7 +96,7 @@ function S.Build(page)
     local c = page.controls
     local db = ns.db
 
-    -- Left: General, then Sounds and warnings.
+    -- Left: General, then Warnings.
     local general = section(page, "General", 0, 0, 26 + 6 * ROW + 8)
     checkRow(general, c, "Show the minimap button", "The round button on the edge of the minimap. Left-click opens the addon.",
         function() return not (db().minimap or {}).hide end,
@@ -119,11 +119,8 @@ function S.Build(page)
     buttonRow(general, "Welcome page", "Show it", "The page you saw the first time, with what each page does.",
         function() ns.UI.Show("welcome") end)
 
-    local sounds = section(page, "Sounds and warnings", 0, -(26 + 6 * ROW + 8) - 10, 26 + 2 * ROW + 8)
-    checkRow(sounds, c, "Sound when Windfury Weapon procs", "Plays a short sound each time Windfury Weapon gives you extra attacks.",
-        function() return db().windfurySound end,
-        function(on) db().windfurySound = on end)
-    checkRow(sounds, c, "Warn when a totem is wasted", "Windfury Totem and Flametongue Totem can't both work: the one dropped last wins. This warns when both are down.",
+    local warnings = section(page, "Warnings", 0, -(26 + 6 * ROW + 8) - 10, 26 + 1 * ROW + 8)
+    checkRow(warnings, c, "Warn when a totem is wasted", "Windfury Totem and Flametongue Totem can't both work: the one dropped last wins. This warns when both are down.",
         function() return db().wastedWarn ~= false end,
         function(on) db().wastedWarn = on end)
 

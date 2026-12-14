@@ -394,8 +394,6 @@ Hover a row to see the parts: a normal hit, a crit, the average for your crit ch
 | `/es talents` | Print which of your talents change the spells, totems, weapon buffs and mana regen the addon uses, and by how much (read from each talent's text), plus your mana regen as the game reports it |
 | `/es tuning` | Print which parts of the December 2026 Shaman tuning (Call of Thunder, Lightning Mastery, Maelstrom Weapon) your game has right now |
 | `/es check` | Print what the addon could read from the game (helps find problems) |
-| `/es sound` (or `on` / `off`) | Turn the Windfury proc sound on or off (on by default) |
-| `/es sound test` | Test mode: prints what the game tells the addon, so you can see if Windfury procs are detected |
 | `/es tm` | Totem mode on or off (the small totem box) |
 | `/es tm options` | Totem mode options: lock, size, background, when it shows |
 | `/es tm lock`, `/es tm unlock`, `/es tm reset` | Lock the box, unlock it, or put it back in the middle at normal size |

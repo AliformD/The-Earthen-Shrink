@@ -9,7 +9,7 @@
 --
 -- How the game tells us things:
 --   1. "UNIT_SPELLCAST_SUCCEEDED": you cast a spell. If it's a totem, the
---      stopwatch starts. (The same event the Windfury sound uses.)
+--      stopwatch starts. (A built-in game event.)
 --   2. "PLAYER_TOTEM_UPDATE" + GetTotemInfo(slot): the game's own totem
 --      timer (the little icons under your portrait). It tells us when a
 --      totem appears or disappears, and how long it lasts.
