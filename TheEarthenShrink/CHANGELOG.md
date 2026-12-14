@@ -6,6 +6,13 @@
 - The Settings section "Sounds and warnings" is now just "Warnings" (the wasted totem warning is still there).
 - The Windfury math is unchanged: Weapon Buffs and the Stat Lab still count Windfury Weapon and Windfury Totem the same as before.
 
+## 1.0.8
+
+- Stat Lab, **On me now**: clicking it opens the Buffs box on the left, which now lists every buff on you right now that changes your stats, with the numbers read from the buff itself: class buffs (Blessing of Kings and the rest), your totems, food, world buffs and each Camp Benefits object. Buffs the kit doesn't know show under "Other buffs on you". Before, it kept showing your saved buff kit, so buffs you had on looked missed.
+- New world buffs in the kit: Might of Stormwind (Alliance) and Warchief's Blessing (Horde), each shown only to its own faction, and Mol'dar's Moxie. The math counts their mana for now; their attack and casting speed and health are not in the damage math yet (the tooltip says so).
+- Buff text with "total stats ... by 10%", health and speed is read too.
+- Enemy armor: the default follows your level (about 29% for a mob your level from level 10 to 35, about 39% from 45 to 60). When you set your own number, the row says "(yours)" and the default; far from the default (more than 10 points) it turns red and the line under every Stat Lab view warns that DPS may be wrong. Clicking now starts just above the default instead of jumping to 0%, and a full round of clicks goes back to the default.
+
 ## 1.0.7
 
 - No more word boxes (BEST, SKIP, GOOD, DEPENDS) on the Spells, Healing, Totems and Weapon Buffs lists. The tick, the colours and the tooltips still carry the same information, so you can read it and decide.
