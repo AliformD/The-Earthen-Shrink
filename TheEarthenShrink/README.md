@@ -22,7 +22,7 @@ Type **/es** in game (or click the lightning button on the minimap) to open it.
 | **Healing** | The same for your heals: healing, healing per mana and per second. |
 | **Totems** | Every totem at your level: cost, and how long it must stay down (or how many hits or enemies it needs) to beat your best spell or heal. Live timer bars for the totems you have down, and a log of how long each stayed and how many Mana Spring ticks you got. |
 | **Stat Lab** | Your stats, stat weights and DPS. Try more or less of a stat with the sliders, test other talents, or **shift-click items** to try a whole set of gear at once. **Run 100 fights** plays out real fights with your mix. **Weights** gives you one weight per stat and a scale to copy into Pawn. |
-| **Settings** | Every option in one place: minimap button, sounds and warnings, the small totem box, and the numbers the math uses (enemies for area spells, how often the enemy hits you). |
+| **Settings** | Every option in one place: minimap button, warnings, the small totem box, and the numbers the math uses (enemies for area spells, how often the enemy hits you). |
 | **Inspect** | Target a player and press **Inspect target**. For a Shaman: their best weapon buff, worked out from their gear. For other classes: the totems that help them most, the buffs they can give you, and an **Ask for buffs** button. |
 
 **Totem mode:** a small box with only your four totems, for use in a fight. Turn it on with the
@@ -44,7 +44,6 @@ edges to add room.
 | `/es tm`, `/es tm options` | Totem mode and its options |
 | `/es settings` | Open the Settings page (every option below is there too) |
 | `/es minimap`, `/es minimap reset` | Show or hide the minimap button, or put it back |
-| `/es sound on` or `off` | A sound when Windfury Weapon procs |
 | `/es wastedwarn on` or `off` | Warn when Windfury Totem and Flametongue Totem cancel each other out |
 | `/es aoe 3` | How many enemies you fight at once (Fire Nova, Magma Totem, Chain Lightning) |
 | `/es swing 1.7` | How often the mob hits you, in seconds (for Lightning Shield) |

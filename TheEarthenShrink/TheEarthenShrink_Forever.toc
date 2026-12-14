@@ -29,7 +29,6 @@ Math/Rotation.lua
 Math/FightSim.lua
 Math/Setup.lua
 Chat.lua
-WindfuryAlert.lua
 TotemTracker.lua
 UI/Widgets.lua
 UI/RankRows.lua
