@@ -228,10 +228,51 @@ local function castSeconds(info, lines)
     return nil
 end
 
+-- Which rank a spell ID is. First our own list (Data/Ranks.lua), then the
+-- game's "Rank N" text. nil if neither knows.
+local RANK_OF_ID = {}
+for _, s in ipairs(ns.RANKS) do
+    for _, r in ipairs(s.ranks) do RANK_OF_ID[r.id] = r.rank end
+end
+local function rankOfId(id)
+    if not id then return nil end
+    if RANK_OF_ID[id] then return RANK_OF_ID[id] end
+    local sub = C_Spell and ns.clean(ns.try(C_Spell.GetSpellSubtext, id))
+    return sub and tonumber(tostring(sub):match("(%d+)")) or nil
+end
+SD.RankOfId = rankOfId
+
+-- Before v1.0.10 the trainer reader didn't get the rank number from
+-- Forever's trainer window, so every rank was saved as "rank 1". The last
+-- one won, so "Lightning Bolt rank 1" said level 56 and a new level 1
+-- character looked like it had no spells. This moves each saved entry to
+-- the rank its spell ID really is, and drops entries we can't place.
+local function repairTrainer()
+    local db = ns.db()
+    local fixed = {}
+    for name, ranks in pairs(db.trainer) do
+        local count = ns.RANKS_BY_NAME[name] and #ns.RANKS_BY_NAME[name].ranks or 0
+        for rank, t in pairs(ranks) do
+            local real = rankOfId(t.id) or (count == 1 and 1) or nil
+            -- No ID, or a Forever-only spell we have no rank list for
+            -- (Riptide, Mana Tide Totem): keep it as it was.
+            if real == nil and (not t.id or count == 0) then real = rank end
+            if real then
+                fixed[name] = fixed[name] or {}
+                fixed[name][real] = t
+            end
+        end
+    end
+    db.trainer = fixed
+end
+
 local function levelFor(name, rank, id, guess)
     local db = ns.db()
     local t = db.trainer[name]
-    if t and t[rank] and t[rank].level then return t[rank].level, "trainer" end
+    -- Only trust the trainer's level if it's for this very spell ID.
+    if t and t[rank] and t[rank].level and (not t[rank].id or t[rank].id == id) then
+        return t[rank].level, "trainer"
+    end
     if C_Spell and C_Spell.GetSpellLevelLearned then
         local lv = ns.try(C_Spell.GetSpellLevelLearned, id)
         if type(lv) == "number" and lv > 0 then return lv, "game" end
@@ -344,7 +385,10 @@ local function spellbookRanks()
                 local item = ns.try(C_SpellBook.GetSpellBookItemInfo, i, bank)
                 if type(item) == "table" and item.spellID and ns.RANKS_BY_NAME[item.name or ""] then
                     local sub = item.subName or (C_Spell and ns.try(C_Spell.GetSpellSubtext, item.spellID)) or ""
-                    local rank = tonumber(tostring(sub):match("(%d+)")) or 1
+                    -- A spell with only one rank learned shows no "Rank 1"
+                    -- text at all (a new level 1 character's Lightning Bolt).
+                    local rank = tonumber(tostring(ns.clean(sub) or ""):match("(%d+)"))
+                        or rankOfId(item.spellID) or 1
                     found[#found + 1] = { name = item.name, id = item.spellID, rank = rank }
                 end
             end
@@ -366,6 +410,8 @@ function SD.Rebuild()
         local s = ns.RANKS_BY_NAME[name]
         if s then
             for rank, t in pairs(ranks) do
+                -- An ID that's really another rank goes to that rank.
+                rank = rankOfId(t.id) or rank
                 if t.id then
                     local c = candidates[s.key][rank] or {}
                     c.id, c.level = t.id, t.level or c.level
@@ -378,6 +424,7 @@ function SD.Rebuild()
         local s = ns.RANKS_BY_NAME[b.name]
         local c = candidates[s.key][b.rank] or {}
         c.id = b.id
+        c.inBook = true
         candidates[s.key][b.rank] = c
     end
 
@@ -386,7 +433,15 @@ function SD.Rebuild()
         local list = {}
         for rank, c in pairs(candidates[s.key]) do
             local rec = c.id and readRank(s, c.id, rank, c.level)
-            if rec then list[#list + 1] = rec end
+            if rec then
+                -- It's in your spellbook, so you can cast it now, whatever
+                -- level a saved list says.
+                local mine = UnitLevel and ns.clean(ns.try(UnitLevel, "player"))
+                if c.inBook and mine and rec.level and rec.level > mine then
+                    rec.level, rec.levelSource = mine, "spellbook"
+                end
+                list[#list + 1] = rec
+            end
         end
         table.sort(list, function(a, b) return a.rank < b.rank end)
         SD.byKey[s.key] = list
@@ -423,20 +478,31 @@ local function readTrainer()
         pcall(SetTrainerServiceTypeFilter, "unavailable", 1)
         pcall(SetTrainerServiceTypeFilter, "used", 1)
     end
-    local db, saved = ns.db(), 0
+    local db, saved, seen = ns.db(), 0, {}
     for i = 1, (ns.try(GetNumTrainerServices) or 0) do
         local name, rankText = ns.try(GetTrainerServiceInfo, i)
         if name and ns.RANKS_BY_NAME[name] then
-            local rank = tonumber(tostring(rankText or ""):match("(%d+)")) or 1
             local level = ns.try(GetTrainerServiceLevelReq, i)
             local id
             if C_TooltipInfo and C_TooltipInfo.GetTrainerService then
                 local data = ns.try(C_TooltipInfo.GetTrainerService, i)
                 if type(data) == "table" and type(data.id) == "number" then id = data.id end
             end
-            db.trainer[name] = db.trainer[name] or {}
-            db.trainer[name][rank] = { level = level, id = id }
-            saved = saved + 1
+            -- Forever's trainer list often has no "Rank N" text, so the
+            -- spell ID decides the rank. Never guess "rank 1": that's how
+            -- rank 1 of Lightning Bolt ended up saved as level 56.
+            local rank = tonumber(tostring(rankText or ""):match("(%d+)")) or rankOfId(id)
+            local count = #ns.RANKS_BY_NAME[name].ranks
+            seen[name] = (seen[name] or 0) + 1
+            if not rank and count == 1 then rank = 1 end
+            -- Forever-only spells we have no list for: the trainer shows
+            -- ranks lowest first, so count them.
+            if not rank and count == 0 then rank = seen[name] end
+            if rank then
+                db.trainer[name] = db.trainer[name] or {}
+                db.trainer[name][rank] = { level = level, id = id }
+                saved = saved + 1
+            end
         end
     end
     if saved > 0 then
@@ -458,6 +524,7 @@ local function queueRebuild()
 end
 
 function SD.Init()
+    repairTrainer()
     SD.Rebuild()
     -- Spell text loads in the background. Try again a few seconds later.
     C_Timer.After(3, SD.Rebuild)
