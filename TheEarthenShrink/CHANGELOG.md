@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.10
+
+- Fixed: a brand-new level 1 Shaman's Lightning Bolt (rank 1) wasn't found, so the Spells tab kept saying "Reading your spells from the game" as if you had no spells. Cause: Forever's trainer window has no "Rank N" text, so every rank the addon saved from the trainer was stored as rank 1, and the last one (Lightning Bolt rank 10, level 56) won. Rank 1 then looked like a level 56 spell. The same thing hid rank 1 of other spells on every character.
+- The trainer reader now gets the rank from the spell itself, and the wrong ranks saved before are moved to the right rank (or dropped) the first time you log in. Nothing for you to do; visiting your trainer again refreshes the levels.
+- Any spell in your spellbook now always counts as usable at your level, whatever a saved list says.
+
 ## 1.0.9
 
 - Removed the Windfury Weapon proc sound: the "Sound when Windfury Weapon procs" tick box in Settings, the `/es sound` command, and the code that listened for procs. The game doesn't let addons see the combat log in Forever, so it could not reliably tell when Windfury procs. Your old setting for it is cleared.
